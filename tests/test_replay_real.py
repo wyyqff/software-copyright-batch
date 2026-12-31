@@ -76,3 +76,87 @@ class RealReplay(unittest.TestCase):
             scenes[-1]["steps"][-1]["contains"] = "wrong"
             with self.assertRaisesRegex(ValueError, "下载文件缺失"):
                 replay.replay(root, entry, scenes)
+
+    def test_unpacked_narrow_screen_dependency(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "app.html").write_text(
+                """<!doctype html><meta charset="utf-8">
+                <p>Ready</p><script>if (innerWidth<1300) {
+                document.write('<script src="missing-narrow.js"><'+'/script>');}</script>""",
+                encoding="utf8",
+            )
+            scene = dict(
+                file="test.png",
+                features=["layout"],
+                steps=[dict(action="reload")],
+                checks=[dict(selector="p", text="Ready")],
+            )
+            with self.assertRaisesRegex(ValueError, "1280×720"):
+                replay.replay(root, "app.html", [scene])
+
+    def test_keyboard_label_and_layout_guards(self):
+        from playwright.sync_api import expect, sync_playwright
+
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(channel="chrome", headless=True)
+            try:
+                page = browser.new_page()
+                page.set_content("""<!DOCTYPE html><meta charset="utf-8">
+                    <style>
+                    #save {position:fixed; top:60px; left:40px; width:150px; height:50px}
+                    #mask {position:fixed; top:60px; left:40px; width:150px; height:50px;
+                           background:white; z-index:1}
+                    #cut {width:26px; white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+                    </style>
+                    <label for="title">方案名称</label>
+                    <input id="title">
+                    <button id="save" onclick="document.querySelector('output').textContent='已保存'"><span>保存</span></button>
+                    <output></output>
+                    <div id="cut">此处文字很长</div>
+                    <div style="height:12px; overflow:hidden"><div id="inside" style="height:24px">嵌套文本</div></div>
+                    <div id="mask" hidden></div>""")
+
+                def run(checks, *keys):
+                    replay.act(
+                        page,
+                        dict(
+                            steps=[dict(action="key", value=k) for k in keys],
+                            checks=checks,
+                        ),
+                        expect,
+                    )
+
+                run(
+                    [
+                        dict(selector="#title", focused=True),
+                        dict(selector="#title", accessible_name="方案名称"),
+                    ],
+                    "Tab",
+                )
+                run(
+                    [
+                        dict(selector="#save", focused=True),
+                        dict(selector="#save", unobstructed=True),
+                        dict(selector="#save", unclipped=True),
+                    ],
+                    "Tab",
+                )
+                run([dict(selector="output", text="已保存")], "Enter")
+                run([dict(selector="#title", focused=True)], "Shift+Tab")
+                page.evaluate("document.querySelector('#mask').hidden=false")
+                for sel, key, message in [
+                    ("#save", "unobstructed", "遮挡"),
+                    ("#cut", "unclipped", "截断"),
+                    ("#inside", "unclipped", "裁切"),
+                ]:
+                    with (
+                        self.subTest(sel=sel),
+                        self.assertRaisesRegex(ValueError, message),
+                    ):
+                        run([{"selector": sel, key: True}])
+                page.evaluate("document.querySelector('label').remove()")
+                with self.assertRaises(AssertionError):
+                    run([dict(selector="#title", accessible_name="方案名称")])
+            finally:
+                browser.close()

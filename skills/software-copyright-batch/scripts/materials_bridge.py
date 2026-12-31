@@ -28,6 +28,8 @@ TOOLS = (
     "confirm_stage",
 )
 OUTPUT = "软件著作权申请资料"
+ALL_CODE = ["代码-全部.md"]
+SPLIT_CODE = ["代码-前30页.md", "代码-后30页.md"]
 
 
 class ReviewRequired(Exception):
@@ -72,13 +74,8 @@ def fingerprint(value):
     ).hexdigest()
 
 
-def confirmed(path, flag):
-    if not path.is_file():
-        return False
-    data = load(path)
-    if data.get(flag) is not True or not data.get("confirmed_at"):
-        return False
-    # Compare the public confirmation record, never set or patch it.
+def payload_hash(data):
+    # Ignore only the metadata fields that upstream 2.5 writes at confirmation.
     ignored = {
         "user_confirmed",
         "confirmation_note",
@@ -86,7 +83,16 @@ def confirmed(path, flag):
         "confirmed_content_sha256",
     }
     content = {k: v for k, v in data.items() if k not in ignored}
-    return data.get("confirmed_content_sha256") == fingerprint(content)
+    return fingerprint(content)
+
+
+def confirmed(path, flag):
+    if not path.is_file():
+        return False
+    data = load(path)
+    if data.get(flag) is not True or not data.get("confirmed_at"):
+        return False
+    return data.get("confirmed_content_sha256") == payload_hash(data)
 
 
 def files_under(folder, project=False):
@@ -209,7 +215,7 @@ class Bridge:
             self.business,
         )
 
-    def call(self, tool, *args):
+    def call(self, tool, *args, on_success=None):
         cmd = [sys.executable, "-B", "-X", "utf8", self.scripts / (tool + ".py"), *args]
         env = dict(
             os.environ, OFFICECLI_SKIP_UPDATE="1", OFFICECLI_NO_AUTO_RESIDENT="1"
@@ -227,6 +233,10 @@ class Bridge:
             timeout=900,
         )
         print(run.stdout, end="")
+        if run.returncode == 0 and on_success is not None:
+            # Upstream can both write a valid unconfirmed draft and signal STOP.
+            # Record only the inputs/outputs, never a confirmation.
+            on_success()
         if "STOP_FOR_USER" in run.stdout.splitlines():
             raise ReviewRequired
         need(run.returncode == 0, f"{tool} 未完成，退出码 {run.returncode}")
@@ -262,6 +272,7 @@ class Bridge:
                 "source": stamp,
                 "analysis": digest(self.analysis),
                 "evidence": digest(self.draft / "业务理解证据.json"),
+                "evidence_md": digest(self.draft / "业务理解证据.md"),
             },
         )
 
@@ -273,6 +284,11 @@ class Bridge:
             and state["evidence"] == digest(self.draft / "业务理解证据.json"),
             "项目或证据已变更，请重新采集。已有正式流程草稿时另建项目 ID",
         )
+        if "evidence_md" in state:
+            need(
+                state["evidence_md"] == digest(self.draft / "业务理解证据.md"),
+                "业务证据说明已变更，请重新采集并审查",
+            )
         extra = load(checked(self.case, "business.json"))
         context = model_context(self.cfg, extra)
         return state, context
@@ -287,7 +303,29 @@ class Bridge:
             )
         model = self.case / "bridge-model.json"
         save(model, context)
-        save(self.state, {**state, "model": fingerprint(context)})
+
+        def record():
+            data = load(self.business)
+            need(
+                not data.get("user_confirmed")
+                and data["software_name"] == self.cfg["name"],
+                "本次生成的业务稿状态或软件名称异常",
+            )
+            need(
+                self.snapshot() == state["source"]
+                and digest(self.draft / "业务理解证据.json") == state["evidence"],
+                "生成业务稿期间项目或证据已变化",
+            )
+            save(
+                self.state,
+                {
+                    **state,
+                    "model": fingerprint(context),
+                    "evidence_md": digest(self.draft / "业务理解证据.md"),
+                    "draft": self.draft_hashes(),
+                },
+            )
+
         self.call(
             "generate_business_context",
             *self.project_arg,
@@ -296,8 +334,39 @@ class Bridge:
             self.draft,
             "--model-context",
             model,
+            on_success=record,
         )
         stop(load(self.business)["next_action"])
+
+    def draft_hashes(self):
+        return {
+            "md": digest(self.draft / "业务理解.md"),
+            "json": payload_hash(load(self.business)),
+        }
+
+    def output_hashes(self, extracts):
+        need(
+            extracts in (ALL_CODE, SPLIT_CODE),
+            "原版代码选材卷次不完整",
+        )
+        name = self.cfg["name"]
+        final = self.out / "正式资料"
+        expected = {name + "_操作手册.docx"}
+        labels = ("全部",) if extracts == ALL_CODE else ("前30页", "后30页")
+        expected.update(f"{name}-代码({label}).docx" for label in labels)
+        need(
+            expected == {p.name for p in final.glob("*.docx")},
+            "正式 Word 文件缺失、名称不符或存在旧卷",
+        )
+        hashes = {}
+        for filename in sorted(expected | {"申请表信息.txt", "生成报告.md"}):
+            path = final / filename
+            need(
+                path.is_file() and not link(path) and path.stat().st_size > 0,
+                f"正式资料缺失或空文件 {filename}",
+            )
+            hashes[filename] = digest(path)
+        return hashes
 
     def resume(self):
         state, context = self.verify_inputs()
@@ -305,6 +374,19 @@ class Bridge:
             state.get("model") == fingerprint(context),
             "业务输入已变更，需重新核对业务稿",
         )
+        if "draft" in state:
+            need(
+                state["draft"] == self.draft_hashes(),
+                "业务稿已变更。未确认时请核实 business.json 后重新生成业务稿，已确认时用新 ID 复核",
+            )
+        elif not state.get("business"):
+            if load(self.business).get("user_confirmed"):
+                raise ValueError(
+                    "旧版未记录业务稿快照，无法确认内容一致性，请使用新 ID 重新核查"
+                )
+            stop(
+                "旧版未记录业务稿快照。请先另存未确认稿，按 materials_bridge.py business 重新生成，再核实两份业务稿。"
+            )
         if not confirmed(self.business, "user_confirmed"):
             stop("请核实草稿/业务理解.md 与 JSON，确认后由原版记录 business。")
 
@@ -315,8 +397,9 @@ class Bridge:
                 state.get(label, current) == current,
                 f"{label} 已变化，请用新项目 ID 重新审核",
             )
-            state[label] = current
-            save(self.state, state)
+            if label not in state:
+                state[label] = current
+                save(self.state, state)
 
         answers = self.case / "answers.json"
         if not answers.exists():
@@ -373,12 +456,8 @@ class Bridge:
             )
         extracts = load(manifest)["outputs"]
         need(
-            extracts
-            and all(
-                p in {"代码-全部.md", "代码-前30页.md", "代码-后30页.md"}
-                for p in extracts
-            ),
-            "上游代码选材清单包含未知文件",
+            extracts in (ALL_CODE, SPLIT_CODE),
+            "上游代码选材卷次缺失、顺序不符或混入其他文件",
         )
         bind("extract", [manifest, *(self.draft / name for name in extracts)])
         application = self.draft / "申请表信息.md"
@@ -459,19 +538,63 @@ class Bridge:
                     "截图不在本项目内",
                 )
 
-        if not confirmed(self.draft / "最终生成确认.json", "markdown_confirmed"):
+        approval = self.draft / "最终生成确认.json"
+        if not confirmed(approval, "markdown_confirmed"):
             stop("请核实完整 Markdown 草稿，确认后由原版记录 markdown。")
-        need(not (self.out / "正式资料").exists(), "正式资料目录已存在，请先核对并另存")
+        approval_hash = digest(approval)
+        if "final" in state:
+            # The builder already checks the snapshot on a fresh run. Recheck
+            # the recorded inputs here too when we avoid rewriting the outputs.
+            self.verify_final(state, extracts, approval)
+            print(
+                "已核对原版生成文件，未再次写入。仍须复核报告、分页、图文和签章条件。"
+            )
+            return
+        need(
+            not (self.out / "正式资料").exists(),
+            "正式资料目录已存在且无本次回执，请先核对并另存",
+        )
         self.call("check_environment", "--out-dir", self.out)
         self.call("build_docx_from_md", "--workdir", self.out, *self.release)
-        final = self.out / "正式资料"
         need(
-            (final / "申请表信息.txt").is_file()
-            and (final / "生成报告.md").is_file()
-            and len(list(final.glob("*.docx"))) >= 2,
-            "未找到完整正式资料",
+            self.snapshot() == state["source"], "构建期间运行源码变化，请勿沿用本次输出"
         )
+        state["final"] = {
+            "approval": approval_hash,
+            "files": self.output_hashes(extracts),
+        }
+        self.verify_final(state, extracts, approval)
+        save(self.state, state)
         print("原版文件已生成，仍须复查报告、实际页数、图文和签章条件。")
+
+    def verify_final(self, state, extracts, approval):
+        receipt = state["final"]
+        need(
+            receipt["approval"] == digest(approval),
+            "上游最终确认记录已变化，不能沿用原版文件",
+        )
+        hashes = load(approval)["draft_file_sha256"]
+        need(hashes and isinstance(hashes, dict), "缺少最终确认的输入摘要")
+        current = {
+            p.relative_to(self.out).as_posix()
+            for p in files_under(self.draft)
+            if p.name != approval.name and p.suffix.lower() in {".md", ".json"}
+        }
+        need(
+            current == {k for k in hashes if k.startswith("草稿/")},
+            "原版草稿文件清单已变化，请重新核实",
+        )
+        for key, value in hashes.items():
+            file = checked(self.out, key)
+            need(digest(file) == value, f"原版输入已变化 {key}，请重新审核")
+        need(
+            receipt["files"] == self.output_hashes(extracts),
+            "原版生成文件已变化，请核对并另存",
+        )
+        report = (self.out / "正式资料/生成报告.md").read_text(encoding="utf-8-sig")
+        warnings = report.partition("## 警告")[2].partition("## DOCX 校验")[0].strip()
+        if warnings and warnings != "- 无":
+            print(f"原版报告有待核事项，请勿直接提交。\n{warnings}")
 
 
 def main(argv=None):

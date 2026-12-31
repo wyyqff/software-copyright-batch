@@ -1,4 +1,6 @@
-# Skill 的迭代与验证
+# V2.0 的迭代与验证
+
+这是历史基线。[V2.1 改进清单与最新复验](iteration-v21.md)单独记录。
 
 项目采用 [Agent Skills 的分层加载](https://agentskills.io/home)和 [OpenAI Skill Creator](https://github.com/openai/skills/blob/main/skills/.system/skill-creator/SKILL.md) 的组织方法。入口只负责识别任务、确定路线与执行边界，字段、技术细节和示例在需要时读取。可重复验证的步骤用脚本，业务决策保留给执行者。开发评测放在仓库外层，不占用日常技能上下文。
 

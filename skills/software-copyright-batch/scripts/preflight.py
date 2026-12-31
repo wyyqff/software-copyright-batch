@@ -4,10 +4,11 @@ import hashlib
 import json
 import zipfile
 
-from batch import BLANK, FIELDS, need, select
+from batch import BLANK, FIELDS, need, select, manual_sections
+from word_review import audit_documents
 
 
-def audit_bundle(path, cfg, files, mode):
+def audit_bundle(path, cfg, files, mode, proof):
     with zipfile.ZipFile(path) as z:
         prefix = z.namelist()[0].split("/")[0] + "/"
 
@@ -26,6 +27,22 @@ def audit_bundle(path, cfg, files, mode):
             and receipt["app"] == files
             and receipt["entry"] == entry,
             "核对记录不是本次产物",
+        )
+        variables = json.loads(read(folder + "权属与经办变量.json"))
+        need(
+            variables["登记字段"] == dict.fromkeys(BLANK, "")
+            and isinstance(variables["著作权人"], list)
+            and len(variables["著作权人"]) == 1
+            and all(
+                group and all(value == "" for value in group.values())
+                for group in (*variables["著作权人"], variables["经办人"])
+            ),
+            "交接变量有填充值或结构异常",
+        )
+        need(
+            receipt["checks"] == cfg["checks"]
+            and receipt["title"] == f"{name} {version}",
+            "核对记录和实测信息不符",
         )
         form = "01_登记材料（内部核对稿）/"
         info = read(form + "01_填表参考.txt").splitlines()[-len(FIELDS) :]
@@ -74,13 +91,25 @@ def audit_bundle(path, cfg, files, mode):
         )
         chapters = cfg["manual"]["chapters"]
         need(len(chapters) == len(receipt["images"]), "图片和章节数量不符")
+        need(
+            receipt["chapters"] == [[c["title"], c["evidence"]] for c in chapters],
+            "章节与源码索引不一致",
+        )
+        for k in ("intro", "features", "requirements", "faq", "glossary"):
+            need(cfg["manual"][k] in manual, "手册缺少必要段落 " + k)
         for chapter, (image, want) in zip(chapters, receipt["images"].items()):
             need(
                 chapter["body"] in manual
                 and f"![{chapter['title']}]({image})" in manual
+                and want == proof["images/" + chapter["image"]]
                 and hashlib.sha256(z.read(prefix + folder + image)).hexdigest() == want,
                 "图文核对失败",
             )
+        if mode != "draft":
+            sections = manual_sections(
+                cfg["manual"], [proof["images/" + c["image"]] for c in chapters]
+            )
+            audit_documents(z, prefix, cfg, parts, sections)
         return dict(
             fields=len(parsed),
             source_files=len(sources),

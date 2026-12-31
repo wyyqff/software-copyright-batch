@@ -103,6 +103,17 @@ class PipelineTest(unittest.TestCase):
         (b / "images" / "01.png").write_bytes(b"invalid PNG")
         self.assertEqual(self.build(), (1, {"p1": "unchanged", "p2": "blocked"}))
 
+    def test_handoff_excludes_profile_and_template(self):
+        for key, bad in [
+            ("manual", {"chapters": [{"body": "【截图预留 01】"}]}),
+            ("fields", {"软件的主要功能": "适配 {{软件名称}}"}),
+            ("checks", {"smoke_test": "在 /home/example/code/ 启动"}),
+            ("handoff", r"打开 D:\Users\example\app"),
+        ]:
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, key):
+                batch.check_handoff({key: bad})
+        batch.check_handoff({"handoff": "在软件本体中双击启动，数据保存在本机"})
+
     def test_package_privacy_and_layout(self):
         case, cfg = self.create()
         self.assertIn(

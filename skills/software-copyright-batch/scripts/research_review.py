@@ -1,0 +1,488 @@
+"""Offline advice on source quality, topic choice and testable product plans."""
+
+import argparse
+from datetime import date
+import ipaddress
+import json
+from pathlib import Path
+import re
+import sys
+import unicodedata
+from urllib.parse import parse_qsl, urlsplit
+
+from batch import checked, digest, link, load, need, slug
+
+FACTORS = ["需求", "差异", "验证", "业务深度", "可行", "体验", "可追溯"]
+NOTES = "research-notes.json"
+
+
+def norm(s):
+    return re.sub(r"[\W_]", "", unicodedata.normalize("NFKC", s).casefold())
+
+
+def example_text(text):
+    """Preserve signs, units and decimals in business examples."""
+    return " ".join(unicodedata.normalize("NFKC", text).casefold().split()).rstrip("。")
+
+
+def repeated(pairs):
+    first = {}
+    for where, key in pairs:
+        if key and key in first:
+            yield first[key], where
+        first.setdefault(key, where)
+
+
+def reference(url):
+    """Produce a comparison key, not an assurance that a URL works."""
+    try:
+        parsed = urlsplit(url)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        if (
+            parsed.scheme != "https"
+            or "." not in host
+            or parsed.username is not None
+            or parsed.port not in (None, 443)
+            or re.search(r"[\s\\\x00-\x1f]", url)
+            or host.endswith((".local", ".internal", ".invalid", ".localhost"))
+            or any(not re.fullmatch(r"[\w-]+", part) for part in host.split("."))
+        ):
+            return None
+        try:
+            if not ipaddress.ip_address(host).is_global:
+                return None
+        except ValueError:
+            pass
+        path = parsed.path.rstrip("/")
+        query = tuple(
+            sorted(
+                (k, v)
+                for k, v in parse_qsl(parsed.query, keep_blank_values=True)
+                if not k.lower().startswith("utm_")
+                and k.lower() not in {"fbclid", "gclid"}
+            )
+        )
+        if (
+            (not path and not query)
+            or (host in {"www.baidu.com", "baidu.com"} and path == "/s")
+            or path.lower()
+            in {
+                "/search",
+                "/login",
+                "/signin",
+            }
+        ):
+            return None
+        if host == "github.com":
+            parts = path.strip("/").split("/")
+            if len(parts) < 2 or parts[0].lower() in {
+                "orgs",
+                "users",
+                "topics",
+                "features",
+                "marketplace",
+                "search",
+                "collections",
+                "settings",
+                "sponsors",
+            }:
+                return None
+            parts[:2] = [p.casefold() for p in parts[:2]]
+            path = "/" + "/".join(parts)
+        return host, path, query
+    except ValueError:
+        return None
+
+
+def eligible(decision):
+    return [
+        r["name"]
+        for r in decision["ranking"]
+        if not r.get("exclude") and not r["similar"] and r["points"] > 0
+    ]
+
+
+def template(brief, spec, decision):
+    sources = {}
+    for source in brief["sources"]:
+        ref = sources.setdefault(
+            source["url"], dict(access="", checked_on="", purpose="")
+        )
+        if source["kind"] == "github":
+            ref.update(use="", revision="", license="", obligations="")
+    return dict(
+        sources=sources,
+        shortlist={
+            name: dict(evidence=[], trial="", switch_if="")
+            for name in eligible(decision)[:2]
+        },
+        flows={
+            flow["flow"]: dict(features=[], failure_ref="")
+            for flow in spec.get("benchmarks", [])
+            if flow["flow"].strip()
+        },
+    )
+
+
+def source_review(sources, notes, add, today):
+    by_url = {}
+    rules = False
+    for i, source in enumerate(sources, 1):
+        url = source["url"]
+        place = f"来源 {i}"
+        key = reference(url)
+        if not key:
+            add("R01", place, "改用可定位的 HTTPS 原文，复核主机、端口及页面类型。")
+        record = notes.get(url, {})
+        opened = record.get("access") == "read"
+        if not opened:
+            add(
+                "R03",
+                place,
+                "区分读过的全文与摘要、受限或无法打开的内容。未读原文不能支撑选择。",
+            )
+        when = record.get("checked_on", "")
+        try:
+            recent = 0 <= (today - date.fromisoformat(when)).days <= 7
+        except (TypeError, ValueError):
+            recent = False
+        if not recent:
+            add("R04", place, "按实际复核日更新 checked_on，核查过期或未来日期。")
+        purpose = record.get("purpose")
+        if purpose == "rule":
+            if (
+                key
+                and source["kind"] == "official"
+                and any(
+                    key[0] == d or key[0].endswith("." + d)
+                    for d in ("gov.cn", "ccopyright.com.cn")
+                )
+            ):
+                rules = rules or (opened and recent)
+            else:
+                add(
+                    "R06",
+                    place,
+                    "这条线索不能单独作为登记规定，沿引用找到主管机构原文。",
+                )
+        if key and opened and recent:
+            by_url[url] = (purpose, source["kind"])
+        if source["kind"] == "github":
+            use = record.get("use")
+            if use == "reuse":
+                if not re.fullmatch(r"[a-f0-9]{40}", record.get("revision", ""), re.I):
+                    add(
+                        "R07",
+                        place,
+                        "复用文件时记录核过的 Git 提交，避免分支移动后引用失效。",
+                    )
+                if not all(
+                    concrete(record.get(k, "")) for k in ("license", "obligations")
+                ):
+                    add(
+                        "R08",
+                        place,
+                        "逐项核实复用部分的许可与履约办法，不明确时不引入。",
+                    )
+            elif use != "ideas":
+                add("R08", place, "标明只借鉴思路还是复用文件，再决定许可核对范围。")
+    if not rules:
+        add("R06", "规则依据", "补读主管机构原文，核实适用范围后再标记 rule。")
+    for a, b in repeated((i, reference(s["url"])) for i, s in enumerate(sources, 1)):
+        add(
+            "R02",
+            f"来源 {a} 和 {b}",
+            "忽略锚点、跟踪参数后指向同一页面，请勿重复当作独立依据。",
+        )
+    for a, b in repeated(
+        (i, example_text(s["finding"])) for i, s in enumerate(sources, 1)
+    ):
+        add(
+            "R05",
+            f"来源 {a} 和 {b}",
+            "归纳内容高度相似，复核是否转述同一材料，分别注明新增信息。",
+        )
+    return by_url
+
+
+def concrete(text):
+    return bool(norm(text)) and norm(text) not in {
+        "无",
+        "未知",
+        "待查",
+        "待核实",
+        "不确定",
+        "不详",
+        "待定",
+        "todo",
+        "unknown",
+        "none",
+        "na",
+        "正常",
+        "不正常",
+        "功能正常",
+        "正常运行",
+        "运行正常",
+        "正确",
+        "结果正确",
+        "显示正确",
+        "通过",
+        "成功",
+        "失败",
+        "报错",
+        "错误",
+        "异常",
+        "失败提示",
+        "提示错误",
+        "操作失败",
+    }
+
+
+def choice_review(brief, decision, spec, notes, valid, add):
+    topics = brief["topics"]
+    top = eligible(decision)
+    scores = {item["name"]: item["scores"] for item in topics}
+    winner = decision["selected"]
+    if not top or winner != top[0] or winner != spec["topic"]:
+        raise ValueError("题目不一致，请先核实决策与规格")
+    for name in top[:2]:
+        row = notes.get(name, {})
+        if not any(
+            valid.get(url)
+            in {("need", "industry"), ("need", "failure"), ("incident", "failure")}
+            for url in row.get("evidence", [])
+        ):
+            add(
+                "R09",
+                name,
+                "为入围题关联已读的行业操作或实际问题原文，不能仅据仓库热度推测需求。",
+            )
+        trial, limit = row.get("trial", ""), row.get("switch_if", "")
+        if not concrete(trial) or not concrete(limit) or norm(trial) == norm(limit):
+            add("R14", name, "说明开发前如何试验关键假设，哪种结果会转向备选。")
+    for i, factor in enumerate(FACTORS):
+        reduced = {n: sum(scores[n]) - scores[n][i] for n in top}
+        if len(top) > 1:
+            second = max(top[1:], key=reduced.get)
+            if reduced[second] >= reduced[winner]:
+                add(
+                    "R10",
+                    factor,
+                    f"不计该项后「{second}」可追平或超过首选，复核该项评分依据。",
+                )
+    for a, b in repeated((f, norm(f)) for f in spec["features"]):
+        add(
+            "R11",
+            f"{a} / {b}",
+            "统一空白、符号、全半角后相同，请按实际业务结果拆分能力。",
+        )
+    for a, b in repeated(
+        (t["name"], re.sub(r"(管理系统|系统|软件|平台|工具)$", "", norm(t["name"])))
+        for t in topics
+    ):
+        add("R12", f"{a} / {b}", "去掉名称后缀后两题雷同，请比较涉及的用户和规则。")
+    for a, b in repeated((t["name"], norm(t["reason"])) for t in topics):
+        add("R13", f"{a} / {b}", "两题取舍理由相同，请写出各自实际成本或可核验收益。")
+
+
+def flow_key(bench):
+    return tuple(example_text(bench[k]) for k in ("initial", "action"))
+
+
+def compare_history(plan, spec, add):
+    def outcomes(data):
+        return {
+            (*flow_key(t), example_text(t["expected"]))
+            for t in data.get("benchmarks", [])
+            if all(example_text(t[k]) for k in ("initial", "action", "expected"))
+        }
+
+    current = outcomes(spec)
+    skipped = 0
+    for folder in sorted(plan.parent.iterdir()):
+        if folder == plan or not folder.is_dir() or link(folder):
+            continue
+        try:
+            old = load(checked(folder, "spec.json"))
+            same_data = bool(example_text(spec["data"])) and example_text(
+                old["data"]
+            ) == example_text(spec["data"])
+            same_flows = len(current & outcomes(old))
+            if same_data or same_flows:
+                add(
+                    "R15",
+                    folder.name,
+                    ("数据定义相同。" if same_data else "")
+                    + f"相同验收示例 {same_flows} 个。复核业务差异。",
+                )
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            skipped += 1
+    return skipped
+
+
+def benchmark_review(spec, flows, valid, add):
+    tests = spec.get("benchmarks", [])
+    if not tests:
+        add("R16", "规格", "暂无业务验收示例，先补可观察的结果和失败条件。")
+        return
+    covered = set()
+    for test in tests:
+        flow = test["flow"]
+        if not concrete(test["expected"]) or example_text(test["expected"]) in flow_key(
+            test
+        ):
+            add("R16", flow, "用具体输出、单位、状态或文件内容代替笼统成功或重复操作。")
+        if not concrete(test["failure"]) or example_text(
+            test["failure"]
+        ) == example_text(test["expected"]):
+            add("R18", flow, "给出可触发的反例和不应发生的结果。")
+        features = flows.get(flow, {}).get("features", [])
+        need(
+            isinstance(features, list) and all(isinstance(f, str) for f in features),
+            "流程 features 应为字符串数组",
+        )
+        if flow in flows and not features:
+            add("R17", flow, "这条流程未分配任何业务能力，请按实际计划补齐。")
+        covered.update(features)
+    unexpected = covered - set(spec["features"])
+    missing = set(spec["features"]) - covered
+    if missing or unexpected:
+        add(
+            "R17",
+            "能力映射",
+            "未设计验收的能力 "
+            + ("、".join(sorted(missing)) or "无")
+            + "。未列入规格的能力 "
+            + ("、".join(sorted(unexpected)) or "无")
+            + "。",
+        )
+    for a, b in repeated((t["flow"], flow_key(t)) for t in tests):
+        add("R19", f"{a} / {b}", "起点与动作相同，核实是否真的覆盖不同流程。")
+    linked = False
+    for t in tests:
+        url = flows.get(t["flow"], {}).get("failure_ref")
+        if not url:
+            continue
+        if valid.get(url) == ("incident", "failure"):
+            linked = True
+        else:
+            add(
+                "R20",
+                t["flow"],
+                "失败案例未关联已读的实际故障，请复核原文及对应的反例。",
+            )
+    if not linked:
+        add(
+            "R20",
+            "历史故障",
+            "至少把一条相关的已知故障转化为可复现反例。找不到时如实注明。",
+        )
+
+
+def review(work, ident, init=False):
+    root = work.resolve(strict=True)
+    plans = root / "plans"
+    plan = plans / slug(ident)
+    need(not link(plans) and not link(plan), "计划目录不能是链接")
+    brief_path = checked(plan, "brief.json")
+    brief = load(brief_path)
+    decision = load(checked(plan, "decision.json"))
+    need(decision["brief"] == digest(brief_path), "调研已变化，请先重新 rank")
+    spec = load(checked(plan, "spec.json"))
+    target = plan / NOTES
+    created = False
+    outline = template(brief, spec, decision)
+    if init and not target.exists():
+        with target.open("x", encoding="utf8") as out:
+            json.dump(outline, out, ensure_ascii=False, indent=2)
+            out.write("\n")
+        created = True
+    notes = load(checked(plan, NOTES)) if target.exists() else {}
+    changes = {}
+    for section in outline:
+        need(
+            isinstance(notes.get(section, {}), dict),
+            "证据索引需按来源、入围题和流程分组",
+        )
+        changes[section] = dict(
+            missing=len(outline[section].keys() - notes.get(section, {}).keys()),
+            obsolete=len(notes.get(section, {}).keys() - outline[section].keys()),
+        )
+    issues = []
+
+    def add(code, where, advice):
+        issues.append(dict(code=code, where=where, advice=advice))
+
+    sources = source_review(
+        brief["sources"], notes.get("sources", {}), add, date.today()
+    )
+    choice_review(brief, decision, spec, notes.get("shortlist", {}), sources, add)
+    skipped = compare_history(plan, spec, add)
+    benchmark_review(spec, notes.get("flows", {}), sources, add)
+    return dict(
+        project=ident,
+        selected=decision["selected"],
+        notes_created=created,
+        index=changes,
+        skipped_history=skipped,
+        findings=sorted(issues, key=lambda r: r["code"]),
+    )
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="离线复核调研与产品计划。提示项不更改选题或阻断制作。"
+    )
+    parser.add_argument("work", type=Path)
+    parser.add_argument("--id", required=True)
+    parser.add_argument(
+        "--init", action="store_true", help="仅在不存在时创建空白调研证据索引"
+    )
+    parser.add_argument("--json", action="store_true", help="输出结构化建议")
+    args = parser.parse_args(argv)
+    try:
+        data = review(args.work, args.id, args.init)
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        AttributeError,
+        KeyError,
+        IndexError,
+    ) as err:
+        if isinstance(err, ValueError) and not isinstance(
+            err, (UnicodeError, json.JSONDecodeError)
+        ):
+            msg = str(err)
+        else:
+            msg = f"核对计划目录、JSON 结构及读取权限（{type(err).__name__}）"
+        print(
+            json.dumps({"error": msg}, ensure_ascii=False) if args.json else msg,
+            file=sys.stderr,
+        )
+        return 1
+    if args.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    else:
+        print("选题复核　" + data["selected"] + "　仅提供建议，未联网核实")
+        if data["notes_created"]:
+            print("已新建空白 " + NOTES + "，请按已读原文填写。")
+        for section, counts in data["index"].items():
+            if any(counts.values()):
+                print(
+                    f"{section}　缺 {counts['missing']} 项，过时 {counts['obsolete']} 项，请核对 "
+                    + NOTES
+                )
+        if data["skipped_history"]:
+            print(f"有 {data['skipped_history']} 项历史规格不可读，需人工比对。")
+        groups = {}
+        for item in data["findings"]:
+            groups.setdefault((item["code"], item["advice"]), []).append(item["where"])
+        for (code, advice), locations in groups.items():
+            print(code, "、".join(locations), advice)
+        print(f"共 {len(data['findings'])} 条建议。请逐项复核，不能据此判断登记资格。")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

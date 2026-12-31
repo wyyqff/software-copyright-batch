@@ -170,6 +170,162 @@ class Lifecycle(unittest.TestCase):
         with self.assertRaises(ValueError):
             flow.start(self.base, "alpha", "other")
 
+    def test_ranking_veto_and_template(self):
+        path = self.plan / "brief.json"
+        data = batch.load(path)
+        data["topics"][0]["exclude"] = "requires unavailable device"
+        data["topics"][1]["scores"] = [20, 20, 0, 15, 10, 10, 10]
+        batch.save(path, data)
+        self.assertEqual(flow.rank(self.base, self.plan), "C")
+        p = self.plan / "spec.json"
+        spec = batch.load(p)
+        self.assertEqual(len(spec["benchmarks"]), 3)
+        batch.save(p, dict(spec, name="local edit"))
+        flow.rank(self.base, self.plan)
+        self.assertEqual(batch.load(p)["name"], "local edit")
+
+    def test_writer_excludes_competing_publishers(self):
+        with batch.writer(self.plan):
+            with self.assertRaises(ValueError), batch.writer(self.plan):
+                self.fail("parallel entry")
+        with batch.writer(self.plan):
+            self.assertTrue(self.plan.is_dir())
+
+    def test_dashboard_states_and_escaping(self):
+        self.setup_project()
+        self.update_material(
+            lambda c: c["manual"]["chapters"][1].update(title="<script>bad()</script>")
+        )
+        self.release()
+        self.begin("beta")
+        args = [
+            "flow",
+            "status",
+            str(self.base),
+            "--mode",
+            "draft",
+            "--report",
+            "--require-ready",
+        ]
+
+        def status():
+            with (
+                patch.object(sys, "argv", args),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                return flow.main()
+
+        self.assertEqual(status(), 1)
+        report = self.base / "验收工作台-draft.json"
+        self.assertEqual(
+            [p["status"] for p in batch.load(report)["projects"]],
+            ["verified", "pending"],
+        )
+        text = report.with_suffix(".html").read_text(encoding="utf8")
+        self.assertNotIn("<script>", text)
+        self.assertIn("&lt;script&gt;", text)
+        self.assertEqual(text.count(" download>"), 1)
+        args.extend(["--only", "alpha"])
+        self.assertEqual(status(), 0)
+        out = self.base / batch.load(report)["projects"][0]["archive"]
+        out.write_bytes(b"damaged")
+        self.assertEqual(status(), 1)
+        self.assertEqual(batch.load(report)["summary"]["blocked"], 1)
+        self.assertNotIn(
+            " download>", report.with_suffix(".html").read_text(encoding="utf8")
+        )
+
+    def test_cannot_report_on_active_release(self):
+        self.setup_project()
+        self.release()
+        args = ["flow", "status", str(self.base), "--mode", "draft", "--report"]
+        with (
+            batch.writer(self.plan),
+            patch.object(sys, "argv", args),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(flow.main(), 1)
+        report = self.base / "验收工作台-draft.json"
+        self.assertEqual(batch.load(report)["summary"]["blocked"], 1)
+
+    def test_compare_archive_screens_against_probe(self):
+        self.setup_project()
+        self.release()
+        img = self.case / "images/0.png"
+        img.write_bytes((self.case / "images/1.png").read_bytes())
+        probe = self.case / "probe.json"
+        data = batch.load(probe)
+        data["proof"]["images/0.png"] = batch.digest(img)
+        batch.save(probe, data)
+        audit = self.case / "review.json"
+        batch.save(audit, dict(batch.load(audit), probe=batch.digest(probe)))
+        path = self.plan / "release-draft.json"
+        batch.save(
+            path,
+            dict(
+                batch.load(path),
+                evidence=flow.snapshot(self.case),
+                review=batch.digest(audit),
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "图文核对失败"):
+            flow.inspect_project(self.base, self.plan, self.case, "draft")
+
+    @patch("sys.stdout", new_callable=io.StringIO)
+    def test_diagnostics_never_reuse_stale_or_failed_results(self, _stdout):
+        self.setup_project()
+        d = flow.diagnostics
+        args = (self.base, self.plan, self.case, flow.inputs)
+        stamp = batch.load(self.case / "probe.json")["stamp"]
+        with patch.object(
+            d.ui_review,
+            "examine",
+            return_value=dict(
+                complete=True,
+                errors=[],
+                inspected=["start"],
+                findings=[dict(id="U01", title="control", location="<a>", fix="test")],
+            ),
+        ):
+            d.run(*args)
+            notes = d.read_current(self.plan, self.case, stamp)
+            self.assertIn("<a>", notes["界面"][0])
+            batch.save(self.plan / "research-notes.json", {})
+            self.assertIsNone(d.read_current(self.plan, self.case, stamp))
+            d.run(*args)
+        with patch.object(
+            d.ui_review, "examine", return_value=dict(complete=False, errors=["failed"])
+        ):
+            with self.assertRaisesRegex(ValueError, "界面检查未完成"):
+                d.run(*args)
+        self.assertIsNone(d.read_current(self.plan, self.case, stamp))
+
+    def test_report_gives_recovery_for_damaged_decision(self):
+        batch.save(self.plan / "decision.json", {})
+        args = ["flow", "status", str(self.base), "--report", "--require-ready"]
+        with patch.object(sys, "argv", args), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(flow.main(), 1)
+        page = (self.base / "验收工作台-native.html").read_text(encoding="utf8")
+        self.assertIn("选题记录不完整", page)
+        self.assertNotIn(" download>", page)
+
+    def test_spec_and_scene_alignment(self):
+        self.setup_project()
+        path = self.plan / "spec.json"
+        bad = [
+            dict(
+                flow=x,
+                initial="test",
+                expected="check",
+                failure="error",
+                action="press",
+            )
+            for x in ("A", "B", "C")
+        ]
+        batch.save(path, dict(batch.load(path), benchmarks=bad))
+        with self.assertRaisesRegex(ValueError, "回放流程"):
+            flow.inputs(self.base, self.plan, self.case)
+
     def test_reject_bad_research(self):
         p = self.plan / "brief.json"
         data = batch.load(p)
@@ -194,6 +350,7 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(self.browser.call_count, 3)
         receipt = batch.load(self.plan / "release-draft.json")
         self.assertEqual(receipt["audit"]["chapters"], 3)
+        self.assertEqual(len(receipt["unpacked"]), len(flow.SIZES) * 3)
         out = self.base / "outputs/草稿包" / receipt["file"]
         out.write_bytes(b"modify")
         with self.assertRaisesRegex(ValueError, "覆盖"):
@@ -250,6 +407,97 @@ class Lifecycle(unittest.TestCase):
         (root / "outputs").mkdir()
         self.assertNotIn("another", [r["目录"] for r in batch.plan(self.base)])
         self.assertEqual(batch.plan(root), [])
+
+    def update_material(self, change):
+        path = self.case / "project.json"
+        cfg = batch.load(path)
+        change(cfg)
+        batch.save(path, cfg)
+        review = self.case / "review.json"
+        batch.save(review, dict(batch.load(review), material=batch.digest(path)))
+
+    def test_reject_reordered_images(self):
+        self.setup_project()
+
+        def swap(cfg):
+            a, b = cfg["manual"]["chapters"][:2]
+            a["image"], b["image"] = b["image"], a["image"]
+
+        self.update_material(swap)
+        with self.assertRaisesRegex(ValueError, "顺序"):
+            self.release()
+
+    def test_change_during_unpack(self):
+        self.setup_project()
+        real = self.browser.side_effect
+
+        def race(*args):
+            result = real(*args)
+            self.update_material(lambda cfg: cfg["manual"].update(intro="changed"))
+            return result
+
+        self.browser.side_effect = race
+        with self.assertRaisesRegex(ValueError, "变化"):
+            self.release()
+        self.assertFalse((self.base / "outputs").exists())
+
+    def test_damaged_receipt_rejected(self):
+        self.setup_project()
+        self.release()
+        path = self.plan / "release-draft.json"
+        original = batch.load(path)
+        for change in [
+            dict(mode="word"),
+            dict(unpacked=[]),
+            dict(audit={}),
+            dict(file="wrong.zip"),
+        ]:
+            batch.save(path, dict(original, **change))
+            with self.assertRaises(ValueError):
+                flow.progress(self.base, self.plan, self.case, "draft")
+
+    def test_crash_between_publish_and_receipt(self):
+        self.setup_project()
+        real_save = batch.save
+
+        def interrupt(path, data):
+            if path.name == "release-draft.json" and data.get("status") == "verified":
+                raise OSError("power loss")
+            return real_save(path, data)
+
+        with (
+            patch.object(flow, "save", side_effect=interrupt),
+            self.assertRaises(OSError),
+        ):
+            self.release()
+        self.assertNotIn(
+            "已复测", flow.progress(self.base, self.plan, self.case, "draft")
+        )
+        self.release()
+        self.assertIn("已复测", flow.progress(self.base, self.plan, self.case, "draft"))
+
+    def test_crash_between_staging_and_state(self):
+        self.setup_project()
+        real_save = batch.save
+
+        def interrupt(path, data):
+            if path.name == "draft.json":
+                raise OSError("power loss")
+            return real_save(path, data)
+
+        with (
+            patch.object(batch, "save", side_effect=interrupt),
+            self.assertRaises(OSError),
+        ):
+            self.release()
+        self.release()
+        self.assertIn("已复测", flow.progress(self.base, self.plan, self.case, "draft"))
+
+    def test_reject_failed_replay_evidence(self):
+        self.setup_project()
+        self.browser.side_effect = lambda *args: dict(replay=[], proof={})
+        with self.assertRaisesRegex(ValueError, "解压"):
+            self.release()
 
     def test_reject_incomplete_replay(self):
         self.setup_project()

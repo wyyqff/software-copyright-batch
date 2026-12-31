@@ -1,0 +1,109 @@
+"""Environment checks must not silently promote a detected binary to a passed test."""
+
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(
+    0,
+    str(
+        Path(__file__).resolve().parents[1] / "skills/software-copyright-batch/scripts"
+    ),
+)
+import doctor
+
+
+class DoctorTest(unittest.TestCase):
+    def test_default_does_not_launch_apps(self):
+        with (
+            patch("documents.office", return_value="1.0.151") as office,
+            patch("doctor.shutil.which", return_value="global"),
+            patch("documents.make_doc") as build,
+            patch("replay.replay") as replay,
+        ):
+            result = doctor.diagnose(["draft"])
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["capabilities"]["word"], "detected")
+        self.assertEqual(result["capabilities"]["materials"], "skipped")
+        office.assert_called_once_with("--version")
+        build.assert_not_called()
+        replay.assert_not_called()
+
+    def test_missing_office_does_not_block_offline_package(self):
+        with (
+            patch("doctor.shutil.which", return_value=None),
+            patch("doctor.playwright", side_effect=ImportError("X-SECRET")),
+            patch("replay.replay") as replay,
+        ):
+            result = doctor.diagnose(["draft"], smoke=True)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["capabilities"]["native"], "blocked")
+        self.assertEqual(result["capabilities"]["web"], "blocked")
+        self.assertNotIn("X-SECRET", json.dumps(result))
+        replay.assert_not_called()
+
+    def test_pinned_version_is_exact(self):
+        with (
+            patch("doctor.shutil.which", return_value="global"),
+            patch("documents.make_doc") as build,
+        ):
+            for ver in ("1.0.1510", "1.0.151-pre.1", "1.0.151.0", "1.0.152"):
+                with self.subTest(ver=ver), patch("documents.office", return_value=ver):
+                    self.assertFalse(doctor.diagnose(["word"])["ok"])
+            build.assert_not_called()
+
+    def test_failed_word_layout_can_still_make_word_copy(self):
+        with (
+            patch.object(doctor.sys, "platform", "win32"),
+            patch("doctor.shutil.which", return_value="global"),
+            patch("documents.make_doc") as build,
+            patch("documents.office", side_effect=["1.0.151", {"pages": True}]),
+        ):
+            result = doctor.diagnose(["native"])
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["capabilities"]["word"], "ready")
+        self.assertEqual(result["capabilities"]["native"], "blocked")
+        self.assertFalse(build.call_args.args[0].parent.exists())
+
+    def test_json_exit_code_and_upstream_metadata_only(self):
+        with (
+            patch.dict(os.environ, {"SCB_MATERIALS_SKILL": ""}),
+            patch("doctor.writer", return_value=doctor.check("ready", "test")),
+            patch("materials_bridge.locate", side_effect=ValueError("X-SECRET")),
+            patch("materials_bridge.Bridge") as adapter,
+            contextlib.redirect_stdout(io.StringIO()) as output,
+        ):
+            code = doctor.main(["--skill", "private", "--json"])
+        self.assertEqual(code, 1)
+        self.assertEqual(
+            json.loads(output.getvalue())["capabilities"]["materials"], "blocked"
+        )
+        self.assertNotIn("X-SECRET", output.getvalue())
+        adapter.assert_not_called()
+
+    def test_requires_explicit_verified_browser(self):
+        with (
+            patch("doctor.writer", return_value=doctor.check("blocked", "test")),
+            patch("doctor.playwright", return_value=doctor.check("ready", "test")),
+            patch(
+                "doctor.browser", return_value=doctor.check("detected", "test")
+            ) as browser,
+        ):
+            result = doctor.diagnose(["web"])
+            self.assertFalse(result["ok"])
+            browser.assert_called_once_with(True)
+
+    @unittest.skipUnless(
+        os.getenv("SCB_TEST_CHROME") == "1", "需要 Chrome 和 Playwright"
+    )
+    def test_real_offline_replay(self):
+        self.assertEqual(doctor.browser(True)["status"], "ready")
+
+
+if __name__ == "__main__":
+    unittest.main()

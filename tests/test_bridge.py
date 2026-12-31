@@ -123,6 +123,73 @@ class BridgeTest(unittest.TestCase):
         )
         self.assertFalse(mb.confirmed(p, "user_confirmed"))
 
+    def test_business_failure_cannot_rebind_previous_draft(self):
+        with patch.object(mb, "locate", return_value=self.root):
+            bridge = mb.Bridge(self.case, None)
+        mb.save(bridge.state, {"model": "old"})
+        mb.save(bridge.business, {"user_confirmed": False})
+        with (
+            patch.object(
+                bridge,
+                "verify_inputs",
+                return_value=(mb.load(bridge.state), {"new": True}),
+            ),
+            patch.object(bridge, "call", side_effect=ValueError("failed")),
+        ):
+            with self.assertRaisesRegex(ValueError, "failed"):
+                bridge.prepare()
+        self.assertNotEqual(
+            mb.load(bridge.state).get("model"), mb.fingerprint({"new": True})
+        )
+
+    def test_final_receipt_checks_both_volumes_and_prevents_overwrite(self):
+        with patch.object(mb, "locate", return_value=self.root):
+            bridge = mb.Bridge(self.case, None)
+        final = bridge.out / "正式资料"
+        final.mkdir(parents=True)
+        name = self.cfg["name"]
+        inputs = ["代码-前30页.md", "代码-后30页.md"]
+        for file in (
+            "申请表信息.txt",
+            "生成报告.md",
+            name + "_操作手册.docx",
+            name + "-代码(前30页).docx",
+        ):
+            (final / file).write_text("example", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "文件"):
+            bridge.output_hashes(inputs)
+        back = final / (name + "-代码(后30页).docx")
+        back.touch()
+        with self.assertRaisesRegex(ValueError, "空文件"):
+            bridge.output_hashes(inputs)
+        back.write_bytes(b"sample")
+        receipt = bridge.output_hashes(inputs)
+        self.assertEqual(len(receipt), 5)
+        with self.assertRaisesRegex(ValueError, "文件"):
+            bridge.output_hashes(["代码-全部.md"])
+        with self.assertRaisesRegex(ValueError, "选材"):
+            bridge.output_hashes(["代码-前30页.md"])
+        # This test exercises receipt validation only. No user confirmation is set.
+        record = bridge.draft / "最终生成确认.json"
+        source = bridge.draft / "操作手册.md"
+        source.parent.mkdir(exist_ok=True)
+        source.write_bytes(b"reviewed version")
+        mb.save(record, {"draft_file_sha256": {"草稿/操作手册.md": mb.digest(source)}})
+        state = {"final": {"approval": mb.digest(record), "files": receipt}}
+        before = back.stat().st_mtime_ns
+        bridge.verify_final(state, inputs, record)
+        self.assertEqual(back.stat().st_mtime_ns, before)
+        back.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "原版生成文件已变化"):
+            bridge.verify_final(state, inputs, record)
+        back.write_bytes(b"sample")
+        source.write_bytes(b"late edit")
+        with self.assertRaisesRegex(ValueError, "原版输入已变化"):
+            bridge.verify_final(state, inputs, record)
+        (source.parent / "extra.md").write_bytes(b"new draft")
+        with self.assertRaisesRegex(ValueError, "草稿文件清单已变化"):
+            bridge.verify_final(state, inputs, record)
+
     @unittest.skipUnless(
         os.getenv("SCB_TEST_MATERIALS"), "需显式选择本机上游 2.5 和 OfficeCLI 1.0.151"
     )
@@ -137,6 +204,22 @@ class BridgeTest(unittest.TestCase):
         self.assertFalse(mb.load(draft / "业务理解.json")["user_confirmed"])
         self.assertFalse((draft / "代码文件选择.json").exists())
         self.assertFalse((self.case / mb.OUTPUT / "正式资料").exists())
+        for name in ("业务理解证据.md", "业务理解.md", "业务理解.json"):
+            with self.subTest(name=name):
+                p = draft / name
+                old = p.read_bytes()
+                if name.endswith(".json"):
+                    mb.save(p, dict(mb.load(p), core_value="different"))
+                else:
+                    p.write_bytes(old + b"changed")
+                try:
+                    with (
+                        contextlib.redirect_stdout(io.StringIO()),
+                        contextlib.redirect_stderr(io.StringIO()),
+                    ):
+                        self.assertEqual(mb.main(["resume", *cli]), 1)
+                finally:
+                    p.write_bytes(old)
         (self.root / "button.js").write_text("changed", encoding="utf8")
         with contextlib.redirect_stderr(io.StringIO()) as err:
             self.assertEqual(mb.main(["resume", *cli]), 1)

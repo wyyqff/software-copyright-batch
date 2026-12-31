@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -182,12 +183,82 @@ def save(p, data):
     os.replace(f.name, p)
 
 
+def script_digest(name):
+    # Git may check out LF or CRLF; only normalize tool code, never product files.
+    return hashlib.sha256(
+        Path(__file__).with_name(name).read_text(encoding="utf8").encode()
+    ).hexdigest()
+
+
 def digest(p):
     h = hashlib.sha256()
     with p.open("rb") as f:
         for part in iter(lambda: f.read(1024 * 1024), b""):
             h.update(part)
     return h.hexdigest()
+
+
+@contextmanager
+def writer(directory):
+    """OS releases the advisory lock if the Python process dies."""
+    path = directory / ".scb-write.lock"
+    need(
+        not path.is_symlink() and (not path.exists() or not link(path)),
+        "锁文件不能是链接",
+    )
+    with path.open("a+b") as f:
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise ValueError("该工作区正在写入，请在当前任务完成后重试") from exc
+        yield
+
+
+def previous(state, dest):
+    """Accept an interrupted publication only if its intended ZIP is on disk."""
+    record = load(state) if state.exists() else {}
+    intent = state.with_suffix(".pending.json")
+    if intent.exists():
+        need(not link(intent), "写入记录不能是链接")
+        pending = load(intent)
+        if (
+            pending["name"] == dest.name
+            and dest.is_file()
+            and not link(dest)
+            and digest(dest) == pending["state"]["zip_sha256"]
+        ):
+            verify(dest)
+            return pending["state"]
+    return record
+
+
+def publish(staged, dest, state, metadata, prior, save_record):
+    intent = state.with_suffix(".pending.json")
+    save(intent, dict(name=dest.name, state=metadata))
+    need(
+        not dest.is_symlink()
+        and (
+            (prior is None and not dest.exists())
+            or (
+                prior is not None
+                and dest.is_file()
+                and not link(dest)
+                and digest(dest) == prior
+            )
+        ),
+        "发布期间目标文件发生变化，拒绝覆盖",
+    )
+    os.replace(staged, dest)
+    save_record(state, metadata)
+    intent.unlink(missing_ok=True)
 
 
 def inventory(root):
@@ -389,9 +460,49 @@ def manual_sections(manual, pictures):
 
 
 def one(case, work, mode, force):
+    need(case.is_dir() and not link(case), "缺少独立项目目录")
+    with writer(case):
+        return _one(case, work, mode, force)
+
+
+def check_handoff(cfg):
+    """Prevent accidentally embedding a local user profile or unresolved draft tokens."""
+    for field in ("manual", "fields", "checks", "handoff"):
+        if field not in cfg:
+            continue
+
+        def leaves(value):
+            if isinstance(value, dict):
+                for child in value.values():
+                    yield from leaves(child)
+            elif isinstance(value, list):
+                for child in value:
+                    yield from leaves(child)
+            elif isinstance(value, str):
+                yield value
+
+        for value in leaves(cfg[field]):
+            need(
+                not re.search(
+                    r"(?i)(?:[a-z]:[/\\]users[/\\]|/(?:home|Users)/)[^/\\\s]+[/\\]",
+                    value,
+                ),
+                f"{field} 可能含个人目录，改用相对位置或通用路径",
+            )
+            need(
+                not re.search(
+                    r"【截图预留|【待填写】|\{\{(?:著作权人|填写姓名|软件名称|版本号)\}\}",
+                    value,
+                ),
+                f"{field} 存在未处理的模板文字",
+            )
+
+
+def _one(case, work, mode, force):
     ident = slug(case.name)
     need(not link(case) and not link(case / "project.json"), "项目配置不能是链接")
     cfg = load(case / "project.json")
+    check_handoff(cfg)
     name, version = clean(cfg["name"]), clean(cfg["version"])
     title = f"{name} {version}"
     root = Path(cfg["root"]).resolve(strict=True)
@@ -463,7 +574,7 @@ def one(case, work, mode, force):
         all(fields[k] for k in ["软件分类", "编程语言", "开发目的", "面向领域 / 行业"]),
         "缺少分类、语言、目的或行业",
     )
-    engine = {p.name: digest(p) for p in Path(__file__).parent.glob("*.py")}
+    engine = {name: script_digest(name) for name in ("batch.py", "documents.py")}
     signature = hashlib.sha256(
         json.dumps(
             [engine, mode, cfg, hashes, photos], sort_keys=True, ensure_ascii=False
@@ -477,7 +588,7 @@ def one(case, work, mode, force):
     dest.parent.mkdir(exist_ok=True)
     need(not link(dest.parent) and not dest.is_symlink(), "输出位置不能是链接")
     state = case / (mode + ".json")
-    old = load(state) if state.exists() else {}
+    old = previous(state, dest)
     if not dest.exists():
         old = {}
     if dest.exists():
@@ -487,6 +598,10 @@ def one(case, work, mode, force):
         )
         if not force and old.get("fingerprint") == signature:
             verify(dest)
+            intent = state.with_suffix(".pending.json")
+            if intent.exists():
+                save(state, old)
+                intent.unlink()
             return "unchanged", str(dest)
     with tempfile.TemporaryDirectory(dir=case) as tmp:
         wd = Path(tmp)
@@ -623,8 +738,7 @@ def one(case, work, mode, force):
             "zip_sha256": digest(archive),
             "version": version,
         }
-        archive.replace(dest)
-        save(state, next_state)
+        publish(archive, dest, state, next_state, old.get("zip_sha256"), save)
     return "built", str(dest)
 
 

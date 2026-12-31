@@ -1,8 +1,15 @@
-# 软著项目全流程制作 · V2.0
+# 软著项目全流程制作 · V2.1
 
 给 Codex 一个方向，助手负责联网调研、选题、设计开发、测试和文档。脚本负责记录选择、回放操作、检查文件、生成 Word 核对稿、批量打包和解压复测。每个项目只交付一个中文 ZIP。
 
-[使用说明](skills/software-copyright-batch/SKILL.md) · [新项目流程](skills/software-copyright-batch/references/lifecycle.md) · [已有项目](skills/software-copyright-batch/references/commands.md) · [原版材料接口](skills/software-copyright-batch/references/materials-bridge.md) · [35 个项目调研](docs/research-v2.md) · [实测与迭代](docs/evaluation.md)
+[120 项改进与复验](docs/iteration-v21.md) · [使用说明](skills/software-copyright-batch/SKILL.md) · [新项目流程](skills/software-copyright-batch/references/lifecycle.md) · [已有项目](skills/software-copyright-batch/references/commands.md) · [原版材料接口](skills/software-copyright-batch/references/materials-bridge.md) · [35 个项目调研](docs/research-v2.md) · [实测与迭代](docs/evaluation.md)
+
+## 这版解决了什么
+
+- 助手从入围选题中检查哪些有需求原文、失败案例和可独立复算的结果。对反例和备选方案给出取舍理由。
+- 真实浏览器回放覆盖原目录与解压后的六组窗口。可核对 CSV、SVG、JSON 的内容，导出后再导入，检查业务数据能否恢复。
+- 交接核对稿前复查 Word 实际内容、截图、页眉、分卷和隐藏信息。离线工作台分别列出已复测、待完成和需修复的项目，展示可下载版本、图文场景和辅助复核建议。
+- 升级已有批次时保留原目录。回放器已更新，先查调研，再按[升级步骤](skills/software-copyright-batch/references/lifecycle.md#工作台与续跑)重新回放和复核，旧回执不能直接沿用。
 
 ## 用一句话开工
 
@@ -38,6 +45,7 @@ if (Test-Path -LiteralPath $dest) { throw '已有同名技能，请先比对' }
 New-Item -ItemType Directory -Force -Path $skills | Out-Null
 python -m pip install -r requirements-web.txt
 python -m unittest discover -s tests -v
+python skills/software-copyright-batch/scripts/doctor.py
 Copy-Item -LiteralPath 'skills/software-copyright-batch' -Destination $dest -Recurse
 ```
 
@@ -62,4 +70,4 @@ Copy-Item -LiteralPath 'skills/software-copyright-batch' -Destination $dest -Rec
 
 ## 维护与复验
 
-[实测与迭代](docs/evaluation.md)包括描述盲测、自动化回归、真实应用验证、已修复问题和下一轮评测建议。阅读[本轮调研](docs/research-v2.md)和[早期同类工具对照](docs/research.md)可追溯具体选择。仓库仅发布技能、脚本和测试，不含用户的软件及登记材料。
+先看 [V2.1 逐项复验](docs/iteration-v21.md)、[环境自检](skills/software-copyright-batch/references/environment.md)和[助手自查清单](skills/software-copyright-batch/references/self-review.md)。[V2.0 实测与迭代](docs/evaluation.md)包括描述盲测、自动化回归、真实应用验证、已修复问题和下一轮评测建议。阅读[本轮调研](docs/research-v2.md)和[早期同类工具对照](docs/research.md)可追溯具体选择。仓库仅发布技能、脚本和测试，不含用户的软件及登记材料。

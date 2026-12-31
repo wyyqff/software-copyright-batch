@@ -52,6 +52,12 @@ python scripts/materials_bridge.py business $case
 
 退出码 0 表示本次动作正常结束。3 表示待确认，保留原文并停止这条正式流程。1 表示执行或输入异常，2 为参数错误。请勿把 3 当作生成成功。用户有意继续时，查看原版草稿和待办。项目、版本、原始配置或已参与下一阶段生成的内容变更时重新核查，必要时用新 ID 存放新版本，不删除旧稿。
 
+## 业务稿校验与旧版衔接
+
+采集时记录证据 Markdown 与 JSON 的摘要。原版脚本成功生成业务理解的 Markdown 和 JSON 后，适配器才会记录业务输入与两份草稿的摘要。原版确认脚本写入的确认状态、说明、时间与指纹单独处理。需要修改未确认的业务稿时，先备份，再调整项目配置或 `business.json`，重跑 `materials_bridge.py business` 后核对两份新稿。已确认的业务稿发生变化时，另建项目 ID 保留旧记录。
+
+旧版未确认稿如缺少生成时的快照，先备份并核对，再按上述步骤重新生成。旧版已确认但尚未保存后续绑定记录时，无法核实此前审阅的内容，应另建 ID。
+
 ## 真实确认后的续作
 
 在明确收到相应阶段用户回复后，按原版 SKILL.md 用原版 `confirm_stage.py`、对应的 `--stage`、`--workdir` 与真实回复记录该次确认。每次只推进到下一个待办。
@@ -65,5 +71,11 @@ python scripts/materials_bridge.py resume $case
 3. 核对手册与自检记录。上游 [PR #41](https://github.com/Fokkyp/SoftwareCopyright-Skill/pull/41) 和 [PR #42](https://github.com/Fokkyp/SoftwareCopyright-Skill/pull/42) 提及默认配套文档和不适用的账号描述。2.5 版需要检查并改写这些内容。不得虚构配套资料。适配器在正式生成前检查常见残留，完整语义仍需人工复核。
 4. 按用户选择记录 `screenshot-method`。选择自动采图时，先用原版 check_playwright_cli.py 验证 CLI 0.1.20，按上游 playwright_cli_screenshots.md 用该 CLI 操作程序，图片放入 `截图原始/`。用户提供时用 `用户截图/`。恢复后由原版整理。明确跳过时核对可见预留文字。批量工具自己的 Playwright Python 采图不能冒称原版 CLI 采图。
 5. 截图及全部草稿最终通过用户复核后记录 `markdown`。再次恢复才会调用原版 Word/TXT 生成，输出在 `正式资料/`。已有同名目录时先核查上次结果。打开生成报告、逐页核对 Word、页眉、源码、示例数据和图文，原版构建通过不能证明符合登记或签署条件。
+
+## 复查已生成的文件
+
+根据上游选材清单核对代码全卷或前、后两卷，以及同名软件的操作手册、申请表信息和生成报告。缺卷、混入旧卷、空文件都会阻止写入生成回执。生成成功后再次执行 `resume` 会核对最终确认记录、草稿清单、各项输入和输出摘要，重显报告警告，保留原文件。没有回执的旧目录不会被脚本覆盖。
+
+[上游问题 #27](https://github.com/Fokkyp/SoftwareCopyright-Skill/issues/27) 和 [#32](https://github.com/Fokkyp/SoftwareCopyright-Skill/issues/32) 可用于排查选材和分页。回执只证明文件符合预期清单且未发生变化。仍需打开实物复核页数、每页内容、截图和占位提示。跳过截图时尤其要检查预留位置。
 
 可将 `SCB_TEST_MATERIALS` 指向可信安装目录，再从仓库根运行 `python -m unittest discover -s tests -p test_bridge.py -v`。包含一个使用真实原版的临时样例测试，只到等待用户核实业务稿，不会触碰用户的正式项目或写入确认。

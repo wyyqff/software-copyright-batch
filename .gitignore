@@ -31,3 +31,9 @@ __pycache__/
 **/review.json
 **/probe.json
 **/scenes.json
+**/验收工作台-*.html
+**/验收工作台-*.json
+**/.scb-write.lock
+**/*.pending.json
+**/research-notes.json
+**/diagnostics.json
