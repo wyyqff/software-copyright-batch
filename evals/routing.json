@@ -1,0 +1,62 @@
+[
+  {
+    "id": 1,
+    "prompt": "仓储软著想做一套能交接的程序，具体做什么你决定，从零做完。",
+    "should_trigger": true
+  },
+  {
+    "id": 2,
+    "prompt": "把这三个自研桌面程序的代码、实机图和填表依据分成三个登记核对包，不动程序。",
+    "should_trigger": true
+  },
+  {
+    "id": 3,
+    "prompt": "上次登记材料批次里只有 d4 解压失败，单独恢复它，不能覆盖上次手改包。",
+    "should_trigger": true
+  },
+  {
+    "id": 4,
+    "prompt": "软件著作权登记办法第十条说的鉴别材料是指什么？先讲清楚，不操作。",
+    "should_trigger": false
+  },
+  {
+    "id": 5,
+    "prompt": "帮我写个脚本批量给 PDF 加页码，不要动源码。",
+    "should_trigger": false
+  },
+  {
+    "id": 6,
+    "prompt": "做一个拼版报价页面的配色草图，暂时不用开发。",
+    "should_trigger": false
+  },
+  {
+    "id": 7,
+    "prompt": "按之前“每套软件一个交付压缩包”的流程，给新行业选题、实现、测试并整理软著预审材料。",
+    "should_trigger": true
+  },
+  {
+    "id": 8,
+    "prompt": "比较两个 GitHub 上的软著工具授权条款。",
+    "should_trigger": false
+  },
+  {
+    "id": 9,
+    "prompt": "我自己准备了操作手册，请只把这一段翻译成英文。",
+    "should_trigger": false
+  },
+  {
+    "id": 10,
+    "prompt": "给原来的软著登记交付包补一轮实机截图验证，然后重新打包。",
+    "should_trigger": true
+  },
+  {
+    "id": 11,
+    "prompt": "软件已写好，用本机 software-copyright-materials 2.5 接着预审项目并保留真实确认状态。",
+    "should_trigger": true
+  },
+  {
+    "id": 12,
+    "prompt": "只帮我处理软件著作权转让合同里的一句话，解释含义。",
+    "should_trigger": false
+  }
+]

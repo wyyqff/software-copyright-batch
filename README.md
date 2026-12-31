@@ -1,84 +1,65 @@
-# software-copyright-batch
+# 软著项目全流程制作 · V2.0
 
-一套给 Codex 使用的中文 Skill，把软件开发、成品验收、登记前材料核对和分项目交接串起来。既可只处理一个项目，也能把若干项目作为一批运行。每个项目独立生成一个 ZIP，能单独重做。
+给 Codex 一个方向，助手负责联网调研、选题、设计开发、测试和文档。脚本负责记录选择、回放操作、检查文件、生成 Word 核对稿、批量打包和解压复测。每个项目只交付一个中文 ZIP。
 
-**适用范围**　已获授权的真实软件项目。输出保留“内部核对稿”标识。工具不会替签、代报、虚构权属或承诺通过率。涉及生成式工具参与时，先核对登记机构现行承诺，留存真实记录。
+[使用说明](skills/software-copyright-batch/SKILL.md) · [新项目流程](skills/software-copyright-batch/references/lifecycle.md) · [已有项目](skills/software-copyright-batch/references/commands.md) · [原版材料接口](skills/software-copyright-batch/references/materials-bridge.md) · [35 个项目调研](docs/research-v2.md) · [实测与迭代](docs/evaluation.md)
 
-[技能入口](skills/software-copyright-batch/SKILL.md) · [完整工作流](skills/software-copyright-batch/references/workflow.md) · [命令与配置](skills/software-copyright-batch/references/commands.md) · [16 个同类仓库的考察](docs/research.md)
+## 用一句话开工
 
-## 在 Codex 里直接使用
+> 使用 $software-copyright-batch，方向是印刷制作。从零做一款能离线使用的软件，自己选具体场景，优先界面和交互。验收后接入本机材料 Skill 2.5，交付一个中文压缩包，标明待核实事项。
 
-安装后可以直接说：
+> 使用 $software-copyright-batch 分别做农业、办公、科研三个项目。比较已有产品，避免业务雷同。每个项目分别验收和打包，单项失败保留进度。
 
-> 使用 $software-copyright-batch 盘点指定目录，只做第 1 项。先读需求，界面排版和交互优先，补齐功能并增加至少五个真正有用的功能。完成验收后再整理材料。未知权属和日期留空，最后只给我一个包含登记核对稿、软件本体、中间材料的 ZIP。
+> 使用 $software-copyright-batch 只整理现有的第 1 项。不要修改程序。核对当前版本、实机截图和源码，给我一个登记前交接包。
 
-> 使用 $software-copyright-batch 处理本批已经完成的 A、B、C 三个项目。不要修改已有程序。分别核查可运行版本、截图、源码和文档。单项失败继续下一项，最后列出成功包及具体缺口。
+## 从方向到成品
 
-> 使用 $software-copyright-batch 从上次工作区续跑。先看 last-run.json，只修复失败项，不重复打包其余项目。
+| 阶段 | 可以检查的结果 |
+| --- | --- |
+| 联网、选题 | 至少十个细分方向，包含需求证据、失败案例、实现与许可。评分代表制作和验证的可行性 |
+| 设计、开发 | 新项目默认至少八项业务能力、三条完整流程。对照历史题名、功能、业务规则与界面 |
+| 实机、视觉 | 离线 HTML 在六组逻辑窗口回放，检查关键数据、导出内容、异常反馈、横向溢出，助手检查截图并改进 |
+| 材料、预审 | 核对名称版本、源程序量、章节与图片、选材出处。OfficeCLI 生成后回读。native 用桌面 Word 核页 |
+| 解压、交付 | 离线 HTML 从 ZIP 在新的中文空格路径重新运行，通过后进入输出目录。每项独立回执，失败可续做 |
 
-## 从一次交付归纳出的流程
+**适用边界**　新项目的自动回放驱动针对本地静态 HTML。原生程序、需要服务的应用沿用独立的开发与实机验收路线，按实际环境操作。单独运行 Python 命令无法替代联网阅读、开发和审美判断。项目事实、图片和复核记录应由执行者据实填写。测试不会判定法律资格。
 
-| 阶段 | 助手要解决的问题 | 可检查的结果 |
-| --- | --- | --- |
-| 01 范围 | 多项目中哪些已授权，哪些只有需求 | 盘点表、对应路径和下一步 |
-| 02 查证 | 当前规则、成功经验、常见补正与许可 | 来源、日期、适用性和疑问 |
-| 03 设计与开发 | 主要用户、核心任务、数据规则、界面和新增功能 | 可运行成品、与需求对应的验收样例 |
-| 04 优化 | 测试先行，整理重复实现，检查宽窄窗口、空状态和异常反馈 | 回归结果、旧数据兼容性 |
-| 05 成品复验 | 从发布版本启动，隔离测试数据，实际操作并采图 | 入口哈希、测试记录、真实截图 |
-| 06 组织证据 | 区分全部运行源码、选材范围和最终交存页数 | 一个项目一份配置，每章标明源码出处 |
-| 07 生成材料 | 统一名称版本，填表参考、代码、带图手册、空白变量 | 三种执行模式，区分是否核过页数 |
-| 08 检查与交付 | 重读正文、核查截图、校验 ZIP 和解压运行 | 单项目单包，单项失败可重跑 |
+## 安装
 
-**分工**　Codex 负责理解需求、写软件、评审界面、测试真实产品、查证资料、填写项目配置、撰写操作内容和目检文档。Python 负责发现、读取、折行、截图、生成、回读、打包和续跑。仅运行命令不会从一句话自动写出新软件。配置中的实测记录由执行者提供，工具不能证明记录本身属实。
-
-## 安装与首次运行
-
-Windows PowerShell 示例。仅复制实际 Skill 子目录。已有同名安装时先自行比较更改。
+Windows PowerShell 示例。Python 3.10+，安装到当前用户的 Codex 技能目录。首次安装时按下列步骤操作。已有同名安装请先备份并比对本地改动。
 
 ```powershell
 git clone https://github.com/wyyqff/software-copyright-batch.git
 Set-Location software-copyright-batch
-$root = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
-$skills = Join-Path $root 'skills'
+$homeDir = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
+$skills = Join-Path $homeDir 'skills'
 $dest = Join-Path $skills 'software-copyright-batch'
-if (Test-Path -LiteralPath $dest) { throw '已有同名 Skill，请先核对版本' }
+if (Test-Path -LiteralPath $dest) { throw '已有同名技能，请先比对' }
 New-Item -ItemType Directory -Force -Path $skills | Out-Null
-Copy-Item -LiteralPath 'skills/software-copyright-batch' -Destination $dest -Recurse
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-web.txt
 python -m unittest discover -s tests -v
+Copy-Item -LiteralPath 'skills/software-copyright-batch' -Destination $dest -Recurse
 ```
 
-使用 Python 3.10 或更高版本。运行脚本的解释器需能导入 Pillow。可选自动截图另装 `python -m pip install playwright`，使用本机 Chrome。生成 Word 需要全局 [OfficeCLI 1.0.151](https://github.com/iOfficeAI/OfficeCLI/releases/tag/v1.0.151)，实测分页另需 Windows 和 Microsoft Word。技能不静默安装这些组件。若当前会话没有发现新技能，请新开会话。
+重新打开会话后调用 `$software-copyright-batch`。只用原有批处理与底稿可安装 `requirements.txt`。自动回放另需桌面 Chrome。生成 Word 需要全局 [OfficeCLI 1.0.151](https://github.com/iOfficeAI/OfficeCLI/releases/tag/v1.0.151)。实测页数需要 Windows 上的 Microsoft Word。工具不会自动安装或升级这些组件。
 
-```powershell
-$tool = Join-Path $dest 'scripts/batch.py'
-python $tool plan 'D:/待处理项目'
-python $tool init 'D:/软著工作区' --id project-a --root 'D:/待处理项目/项目A' --name '项目全称' --version V1.0
-# 先让助手实测并完善 cases/project-a/project.json 和 images，然后运行
-python $tool build 'D:/软著工作区' --mode native --only project-a
-python $tool verify 'D:/软著工作区/交付/project-a.zip'
-```
+需要原版确认流程时，另行安装并核查 [software-copyright-materials 2.5](https://github.com/Fokkyp/SoftwareCopyright-Skill/tree/947d5963194bfda8ce57b8b454b486f13359dee4/software-copyright-materials)。向助手提供安装路径，或设置 `SCB_MATERIALS_SKILL`。适配器通过独立进程调用原版，检查版本、采集项目证据、生成业务稿，等待实际确认后按原版规则续做。上游主分支已有差异，不能直接混用。
 
-盘点时自动跳过本工具仓库、含项目配置的工作区和内置 Python 的 runtime 目录。会列出 EXE、CMD、BAT、SH 等候选入口，执行前仍需核对启动脚本。实际交付所需的运行环境要在配置中另行列出。
-
-批量运行时为每个项目初始化不同的 ID，省略 `--only` 即可串行处理全部已登记项目。完整输入样例见[配置说明](skills/software-copyright-batch/references/commands.md)。没有 Word 时用 `--mode word` 生成待核页版，没有 OfficeCLI 时用 `--mode draft` 生成底稿。三档使用不同目录，不会把估算页数写成实测页数。
-
-## 交付布局
+## 交付与登记
 
 ```text
-交付/
-└── project-a.zip
-    └── project-a_V1.0/
-        ├── 01_登记材料（内部核对稿）/  填表参考、源程序、图文手册
-        ├── 02_软件本体/              入口、配置中列出的源码及运行资源
-        └── 03_中间材料/              空白变量、手册与原图、代码底稿、核对记录
+软件全称_V1.0_项目ID.zip
+└── 软件全称_V1.0/
+    ├── 00_请先阅读.txt
+    ├── 01_登记材料（内部核对稿）/   填表参考、源程序和图文手册
+    ├── 02_软件本体/               程序、运行资源及授权交付的源码
+    └── 03_中间材料/               空白权属变量、底稿、截图与核对记录
 ```
 
-软件本体与中间材料用于授权交接，不应整包上传至登记平台。完整源码和程序仅在有权交付时提供。工作区、实机文件、个人信息和业务数据请保存在仓库之外。
+上面展示 V2 离线应用的 native 输出。`draft` 只有底稿，`word` 没有实测页数。内部包与原版正式资料分开。不要整包上传，交付前核实源代码分发权限。个人信息、业务项目和上游确认记录保存在仓库外。ZIP 摘要只能检测意外变化，不能证明身份或权利。
 
-## 检查与限制
+依据[登记办法](https://www.ncac.gov.cn/xxfb/flfg/bmgz/202410/t20241015_869486.html)，需核实申请主体、证明材料与交存范围。[签章文字调整对照](https://www.ssia.org.cn/page65?article_id=2588)涉及 AI 参与开发、文档与材料的声明。执行时复核当期表单和实际开发情况。无法如实作出声明时不得签署。此工具不代签、不提交、不承诺通过率。
 
-- 已执行本地单元测试，覆盖混合成功和失败批次、重跑、文件越界、重复图片、外部修改、源码首尾和归档异常等。另在 Windows 上用真实本地应用检验了 14 幅截图、两份各 30 页的源码和 Word 正文回读。公开库不含该应用。
-- 本地 Web 页面可选自动采图。原生桌面和移动端需提供真实截图。输出以中文图文手册为主，暂不支持无界面程序专用文档、手册自动分卷、例外交存和在线提交。
-- 对照[国家版权局登记办法](https://www.ncac.gov.cn/xxfb/flfg/bmgz/202410/P020241015604759788122.pdf)和[登记表变动参考](https://www.ssia.org.cn/page52?article_id=2588)核实当期要求。规则不是永久固定的。人工审核范围及各类使用情况请向登记机构核实。
-- 脚本仅拒绝部分常见敏感文件和不安全路径，不能替代隐私审查。ZIP 自带摘要用于发现意外变更，不提供签名认证。
+## 维护与复验
+
+[实测与迭代](docs/evaluation.md)包括描述盲测、自动化回归、真实应用验证、已修复问题和下一轮评测建议。阅读[本轮调研](docs/research-v2.md)和[早期同类工具对照](docs/research.md)可追溯具体选择。仓库仅发布技能、脚本和测试，不含用户的软件及登记材料。

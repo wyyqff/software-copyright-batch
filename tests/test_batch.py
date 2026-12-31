@@ -185,11 +185,14 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(self.build()[0], 1)
 
     def test_pagination(self):
-        for n in [1, 3299, 3300, 3301, 5632]:
+        for n in [1, 3245, 3246, 3299, 3300, 3301, 5632]:
             lines = [str(x) for x in range(n)]
             chunks, trace = batch.select({"a": lines}, ["a"])
             self.assertEqual(trace[0]["end"], n)
-            self.assertEqual(chunks[0][2], lines if n < 3300 else lines[:1650])
+            self.assertEqual(chunks[0][2], lines if n <= 3245 else lines[:1650])
+            if 3245 < n < 3300:
+                self.assertEqual(chunks[0][2] + chunks[1][2], lines)
+                self.assertEqual(chunks[1][1], 31)
             if n >= 3300:
                 self.assertEqual(chunks[1][2], lines[-1650:])
                 self.assertEqual(chunks[1][1], 31)

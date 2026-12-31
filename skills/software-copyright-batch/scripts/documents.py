@@ -67,6 +67,16 @@ def theme(path):
                 raise ValueError("主题字体复核失败")
 
 
+def ordinal(n):
+    units = "零一二三四五六七八九"
+    if n < 10:
+        return units[n]
+    if n >= 100:
+        return str(n)
+    tens, ones = divmod(n, 10)
+    return (units[tens] if tens > 1 else "") + "十" + (units[ones] if ones else "")
+
+
 def make_doc(path, title, start, rows, strict, code):
     office("create", path, "--locale", "zh-CN")
     actions = []
@@ -113,7 +123,7 @@ def make_doc(path, title, start, rows, strict, code):
         if kind == "image":
             add("/body", "paragraph", align="center", text="")
             img, _, w, h = shot
-            width = min(16, 18 * w / h)
+            width = min(16.8, 17 * w / h)
             add(
                 f"/body/p[{i}]",
                 "picture",
@@ -155,6 +165,8 @@ def make_doc(path, title, start, rows, strict, code):
             style.update(
                 size="11pt", lineSpacing="19pt", spaceAfter="6pt", firstLineChars="200"
             )
+        if kind == "step":
+            style.update(keepNext="true", keepLines="true")
         add("/body", "paragraph", text=text, **style)
         expected.append(text)
     instructions = path.with_suffix(".batch.json")
@@ -202,10 +214,12 @@ def render(folder, title, parts, sections, strict):
         files.append(path)
     rows = [("title", title + " 操作手册", None)]
     for n, (section, body, pic) in enumerate(sections, 1):
-        rows.append(("head", f"{n}　{section}", None))
-        rows.extend(("text", s, None) for s in body.splitlines() if s.strip())
+        rows.append(("head", f"{ordinal(n)}、{section}", None))
+        rows.extend(
+            ("step" if pic else "text", s, None) for s in body.splitlines() if s.strip()
+        )
         if pic:
             rows.append(("image", section, pic))
     manual = folder / f"{len(files) + 2:02}_操作手册.docx"
-    make_doc(manual, title, 1, rows, strict, False)
-    return files + [manual], counts
+    manual_pages = make_doc(manual, title, 1, rows, strict, False)
+    return files + [manual], counts, manual_pages

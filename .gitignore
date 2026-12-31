@@ -22,3 +22,12 @@ __pycache__/
 **/交付/
 **/草稿包/
 **/待核页/
+**/plans/
+**/answers.json
+**/business.json
+**/bridge-*.json
+**/软件著作权申请资料/
+**/outputs/
+**/review.json
+**/probe.json
+**/scenes.json

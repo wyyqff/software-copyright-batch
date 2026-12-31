@@ -1,4 +1,4 @@
 interface:
-  display_name: "软著项目批量制作与交接"
-  short_description: "从需求开发和实机验证到材料核对、分项目打包与失败续跑"
-  default_prompt: "使用 $software-copyright-batch 检查选定项目，按实际进度推进开发、验证和登记前交接，每个项目只保留一个交付包。"
+  display_name: "软著项目全流程制作"
+  short_description: "从行业选题、产品开发、实机回放到软著材料核对与多项目交付"
+  default_prompt: "使用 $software-copyright-batch 按我给的方向自行选题、开发和验收，核对登记要求、整理资料，每个项目交付一个中文 ZIP。"

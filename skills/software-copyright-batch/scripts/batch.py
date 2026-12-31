@@ -14,7 +14,7 @@ import tempfile
 import unicodedata
 import zipfile
 
-from documents import render
+from documents import render, ordinal
 
 SKIP = {
     ".git",
@@ -209,7 +209,17 @@ def inventory(root):
             try:
                 p = checked(root, key)
                 ext = p.suffix.lower()
-                if ext in {".exe", ".appimage", ".msi", ".apk", ".cmd", ".bat", ".sh"}:
+                if ext in {
+                    ".exe",
+                    ".appimage",
+                    ".msi",
+                    ".apk",
+                    ".cmd",
+                    ".bat",
+                    ".sh",
+                    ".html",
+                    ".htm",
+                }:
                     found["程序入口候选"].append(key)
                 if ext in TEXT_DOCS | {".pdf", ".docx", ".odt", ".doc", ".wps"}:
                     found["文档或配置"].append(key)
@@ -313,7 +323,12 @@ def select(source, keys):
             }
         )
     if len(lines) < 3300:
-        need(set(keys) == source.keys(), "未满60页，须将剩余运行源码纳入选择或核对范围")
+        need(
+            set(keys) == source.keys(),
+            "排版行不足两个满卷，须将剩余运行源码纳入选择或核对范围",
+        )
+        if len(lines) > 59 * 55:
+            return [("前30页", 1, lines[:1650]), ("后30页", 31, lines[1650:])], trace
         return [("全部", 1, lines)], trace
     return [("前30页", 1, lines[:1650]), ("后30页", 31, lines[-1650:])], trace
 
@@ -440,6 +455,7 @@ def one(case, work, mode, force):
         500 <= len("".join(fields["软件的主要功能"].split())) <= 1300,
         "请核对主要功能说明，当前模板要求 500–1300 个非空白字符",
     )
+    need(len(fields["编程语言"]) <= 120, "编程语言描述超过 120 字")
     need(0 < len(fields["软件的技术特点"]) <= 100, "技术特点须为 1–100 字")
     for k in FIELDS[12:18] + FIELDS[20:22]:
         need(len(fields[k]) <= 50, f"{k} 超过 50 字")
@@ -477,12 +493,13 @@ def one(case, work, mode, force):
         archive = wd / "delivery.zip"
         pages = []
         codefiles = []
+        manual_pages = None
         if mode != "draft":
-            codefiles, pages = render(
+            codefiles, pages, manual_pages = render(
                 wd, title, parts, sections, strict=(mode == "native")
             )
         fields["页数"] = str(sum(pages)) if pages and all(pages) else ""
-        prefix = f"{ident}_{version}/"
+        prefix = clean(f"{name if cfg.get('handoff') else ident}_{version}") + "/"
         form = "01_登记材料（内部核对稿）/"
         app = "02_软件本体/"
         mid = "03_中间材料/"
@@ -501,6 +518,27 @@ def one(case, work, mode, force):
             def record(key, obj):
                 write(key, json.dumps(obj, ensure_ascii=False, indent=2).encode())
 
+            if cfg.get("handoff"):
+                note(
+                    "00_请先阅读.txt",
+                    f"{title}\n\n"
+                    + f"解压整个文件夹，在「02_软件本体」中打开「{cfg['entry']}」。\n"
+                    + cfg["handoff"].strip()
+                    + "\n\n"
+                    + "01　登记材料为内部核对稿，未签章，不可直接提交。"
+                    + {
+                        "draft": "本包仅含底稿，未生成 Word。",
+                        "word": "Word 未实测分页。",
+                        "native": "已核对源程序 Word 总页数，仍需逐页复核。",
+                    }[mode]
+                    + "\n02　软件本体包含启动文件、源码及所需资源。移动时请保留目录结构。"
+                    + "\n03　中间材料含原始截图、操作手册底稿与空白权属变量。仅供授权交接，请勿将整包上传至登记平台。"
+                    + "\n\n开发记录　"
+                    + checks["development_record"]
+                    + "\n登记核对　"
+                    + checks["rule_review"]
+                    + "\n请核实权属、日期、开发方式和当期签章要求。无法如实作出的声明请勿签署。\n",
+                )
             note(
                 form + "01_填表参考.txt",
                 "内部核对稿，非签署件。请核实开发过程、申报要求及权属。\n"
@@ -538,7 +576,7 @@ def one(case, work, mode, force):
             )
             content = f"# {title} 操作手册（内部核对稿）\n"
             for i, (section, body, image) in enumerate(sections, 1):
-                content += f"\n## {i}　{section}\n\n{body}\n"
+                content += f"\n## {ordinal(i)}、{section}\n\n{body}\n"
                 if image:
                     z.write(image[0], prefix + mid + image[1])
                     content += f"\n![{section}]({image[1]})\n"
@@ -555,6 +593,7 @@ def one(case, work, mode, force):
                     "entry": cfg["entry"],
                     "source_line_count": int(fields["源程序量"]),
                     "word_code_pages": pages,
+                    "word_manual_pages": manual_pages,
                     "source_map": trace,
                     "app": hashes,
                     "images": photos,
@@ -647,11 +686,14 @@ def run(args):
 def plan(root):
     need(root.is_dir(), "找不到项目父目录")
     results = []
+    workspace = any((root / "plans").glob("*/brief.json"))
     for folder in sorted(root.iterdir()):
         if (
             not folder.is_dir()
             or link(folder)
             or folder.name.startswith(".")
+            or (workspace and folder.name in {"plans", "batch", "outputs"})
+            or any((folder / "plans").glob("*/brief.json"))
             or folder.name.lower() in SKIP | {"草稿包", "待核页"}
             or (folder / "skills/software-copyright-batch/SKILL.md").is_file()
             or (folder / "software-copyright-batch/SKILL.md").is_file()
