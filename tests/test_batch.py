@@ -211,6 +211,31 @@ class PipelineTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             batch.verify(archive)
 
+    def test_plan_excludes_skill_and_workspace(self):
+        self.create("demo")
+        for name in (
+            "skills/software-copyright-batch",
+            "release/skills/software-copyright-batch",
+        ):
+            marker = self.base / name / "SKILL.md"
+            marker.parent.mkdir(parents=True)
+            marker.touch()
+        self.assertEqual([r["目录"] for r in batch.plan(self.base)], ["项目 demo"])
+
+    def test_plan_distinguishes_launcher_from_embedded_python(self):
+        folder = self.base / "app"
+        runtime = folder / "runtime"
+        runtime.mkdir(parents=True)
+        (runtime / "python.exe").touch()
+        (runtime / "lib.py").write_text("package")
+        (folder / "双击启动.cmd").write_text("runtime\\python.exe app.py")
+        row = batch.plan(self.base)[0]
+        self.assertEqual(row["程序入口候选"], ["双击启动.cmd"])
+        self.assertEqual(row["源码候选数"], 1)
+        self.assertEqual(
+            batch.checked(folder, "runtime/python.exe"), runtime / "python.exe"
+        )
+
     def test_plan_is_read_only(self):
         folder = self.base / "project"
         folder.mkdir()

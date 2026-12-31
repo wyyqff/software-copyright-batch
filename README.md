@@ -59,6 +59,8 @@ python $tool build 'D:/软著工作区' --mode native --only project-a
 python $tool verify 'D:/软著工作区/交付/project-a.zip'
 ```
 
+盘点时自动跳过本工具仓库、含项目配置的工作区和内置 Python 的 runtime 目录。会列出 EXE、CMD、BAT、SH 等候选入口，执行前仍需核对启动脚本。实际交付所需的运行环境要在配置中另行列出。
+
 批量运行时为每个项目初始化不同的 ID，省略 `--only` 即可串行处理全部已登记项目。完整输入样例见[配置说明](skills/software-copyright-batch/references/commands.md)。没有 Word 时用 `--mode word` 生成待核页版，没有 OfficeCLI 时用 `--mode draft` 生成底稿。三档使用不同目录，不会把估算页数写成实测页数。
 
 ## 交付布局

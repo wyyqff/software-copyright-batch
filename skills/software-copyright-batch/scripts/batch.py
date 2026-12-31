@@ -199,14 +199,17 @@ def inventory(root):
         dirs[:] = sorted(
             x
             for x in dirs
-            if not x.startswith(".") and x.lower() not in SKIP and not link(base / x)
+            if not x.startswith(".")
+            and x.lower() not in SKIP
+            and not link(base / x)
+            and not (x.casefold() == "runtime" and (base / x / "python.exe").is_file())
         )
         for f in sorted(files):
             key = (base / f).relative_to(root).as_posix()
             try:
                 p = checked(root, key)
                 ext = p.suffix.lower()
-                if ext in {".exe", ".appimage", ".msi", ".apk"}:
+                if ext in {".exe", ".appimage", ".msi", ".apk", ".cmd", ".bat", ".sh"}:
                     found["程序入口候选"].append(key)
                 if ext in TEXT_DOCS | {".pdf", ".docx", ".odt", ".doc", ".wps"}:
                     found["文档或配置"].append(key)
@@ -649,7 +652,14 @@ def plan(root):
             not folder.is_dir()
             or link(folder)
             or folder.name.startswith(".")
-            or folder.name.lower() in SKIP
+            or folder.name.lower() in SKIP | {"草稿包", "待核页"}
+            or (folder / "skills/software-copyright-batch/SKILL.md").is_file()
+            or (folder / "software-copyright-batch/SKILL.md").is_file()
+            or (
+                folder.name == "software-copyright-batch"
+                and (folder / "SKILL.md").is_file()
+            )
+            or any((folder / "cases").glob("*/project.json"))
         ):
             continue
         data = inventory(folder)
