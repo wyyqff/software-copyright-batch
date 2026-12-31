@@ -77,6 +77,31 @@ class RealReplay(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "下载文件缺失"):
                 replay.replay(root, entry, scenes)
 
+    def test_both_substrings_cannot_prove_recovery(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td).resolve()
+            (path / "one.html").write_text("<p>before after</p>", encoding="utf8")
+            sc = dict(
+                file="one.png",
+                features=["保留记录"],
+                steps=[dict(action="reload")],
+                checks=[dict(selector="p", contains="before")],
+            )
+            with self.assertRaisesRegex(ValueError, "恢复前已出现"):
+                replay.replay(
+                    path,
+                    "one.html",
+                    [sc],
+                    transitions=[
+                        dict(
+                            before="one.png",
+                            field="contains",
+                            selector="p",
+                            value="after",
+                        )
+                    ],
+                )
+
     def test_unpacked_narrow_screen_dependency(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

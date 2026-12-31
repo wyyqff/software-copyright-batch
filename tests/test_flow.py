@@ -164,6 +164,103 @@ class Lifecycle(unittest.TestCase):
     def release(self):
         return flow.release(self.base, self.plan, self.case, "draft")
 
+    def test_skip_modified_pending_topic_keep_developed_topic(self):
+        for built in (False, True):
+            if built:
+                self.setup_project()
+            else:
+                flow.rank(self.base, self.plan)
+            path = self.plan / "brief.json"
+            batch.save(path, dict(batch.load(path), direction=f"modified {built}"))
+            with contextlib.redirect_stderr(io.StringIO()):
+                result = flow.rank(self.base, self.begin("delta" if built else "beta"))
+            self.assertEqual(result, "B" if built else "A")
+            if not built:
+                # Don't let the first comparison reserve its top choice.
+                (self.base / "plans/beta/decision.json").unlink()
+
+    def test_reject_fabricated_choice_and_official_link_credentials(self):
+        flow.rank(self.base, self.plan)
+        choice = self.plan / "decision.json"
+        batch.save(choice, dict(batch.load(choice), selected="B"))
+        with self.assertRaisesRegex(ValueError, "选题"):
+            flow.current(self.plan)
+        brief = self.plan / "brief.json"
+        data = batch.load(brief)
+        data["sources"][0]["url"] = "https://user:secret@www.ncac.gov.cn/a"
+        batch.save(brief, data)
+        with self.assertRaisesRegex(ValueError, "链接|网址|原文"):
+            flow.rank(self.base, self.plan)
+
+    def test_ranking_recomputes_points_veto_order_and_survivors(self):
+        flow.rank(self.base, self.plan)
+        path = self.plan / "decision.json"
+        original = batch.load(path)
+        for change in ("points", "exclude", "order", "deleted", "similar"):
+            with self.subTest(change=change):
+                data = batch.load(path)
+                rows = data["ranking"]
+                if change == "points":
+                    rows[0]["points"] -= 1
+                if change == "exclude":
+                    rows[0]["exclude"] = "跳过"
+                    data["selected"] = rows[1]["name"]
+                if change == "order":
+                    rows.reverse()
+                    data["selected"] = rows[0]["name"]
+                if change == "deleted":
+                    rows.pop()
+                if change == "similar":
+                    rows[1]["similar"] = "invalid"
+                batch.save(path, data)
+                with self.assertRaisesRegex(ValueError, "rank"):
+                    flow.current(self.plan)
+                batch.save(path, original)
+        data = batch.load(self.plan / "brief.json")
+        data["sources"][0]["url"] = "https://www.ncac.gov.cn/guide?id_token=private"
+        batch.save(self.plan / "brief.json", data)
+        with self.assertRaisesRegex(ValueError, "参数"):
+            flow.rank(self.base, self.plan)
+
+    def test_validate_probe_before_requesting_visual_review(self):
+        self.setup_project()
+        (self.case / "review.json").unlink()
+
+        def status():
+            return flow.inspect_project(self.base, self.plan, self.case, "draft")
+
+        self.assertIn("复核", status()[1])
+        art = self.case / "images/0.png"
+        old = art.read_bytes()
+        art.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "probe"):
+            status()
+        art.write_bytes(old)
+        (self.root / "a.css").write_text("a{color:red}")
+        with self.assertRaisesRegex(ValueError, "probe"):
+            status()
+        (self.root / "a.css").write_text("p{color:blue}")
+        self.browser.side_effect = ValueError("stopped")
+        with self.assertRaises(ValueError):
+            flow.probe(self.base, self.plan, self.case)
+        with self.assertRaisesRegex(ValueError, "probe"):
+            status()
+
+    def test_diagnostics_follow_neighbor_project_changes(self):
+        self.setup_project()
+        stamp = batch.load(self.case / "probe.json")["stamp"]
+
+        def status():
+            return flow.diagnostics.fingerprint(self.plan, self.case, stamp)
+
+        before = status()
+        other = self.begin("echo")
+        batch.save(other / "spec.json", batch.load(self.plan / "spec.json"))
+        middle = status()
+        self.assertNotEqual(before, middle)
+        batch.save(other / "spec.json", {"data": "edited"})
+        self.assertNotEqual(middle, status())
+
     def test_rank_and_history(self):
         self.assertEqual(flow.rank(self.base, self.plan), "A")
         self.assertEqual(flow.rank(self.base, self.begin("beta")), "B")

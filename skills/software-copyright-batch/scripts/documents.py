@@ -77,6 +77,22 @@ def ordinal(n):
     return (units[tens] if tens > 1 else "") + "十" + (units[ones] if ones else "")
 
 
+def line_grid(n):
+    """Rebalance real rows only. A short volume may physically have a short tail."""
+    if n <= 0:
+        raise ValueError("没有可排版的源码行")
+    pages = (n + 54) // 55
+    q, r = divmod(n, pages)
+    if q < 50:
+        return [55] * (pages - 1) + [n - 55 * (pages - 1)]
+    return [q + 1] * r + [q] * (pages - r)
+
+
+def leading(rows):
+    """Exact twips, leaving the unused part of 255 mm below one line."""
+    return 13.0 if rows >= 55 or rows < 50 else (720 * 20 // rows) / 20
+
+
 def make_doc(path, title, start, rows, strict, code):
     office("create", path, "--locale", "zh-CN")
     actions = []
@@ -119,6 +135,11 @@ def make_doc(path, title, start, rows, strict, code):
     add(head, "field", fieldType="page", size="9pt", **normal)
     add(head, "run", text=" 页", size="9pt", **normal)
     expected = []
+    spacing = (
+        iter(leading(k) for k in line_grid(len(rows)) for _ in range(k))
+        if code
+        else None
+    )
     for i, (kind, text, shot) in enumerate(rows, 1):
         if kind == "image":
             add("/body", "paragraph", align="center", text="")
@@ -145,15 +166,36 @@ def make_doc(path, title, start, rows, strict, code):
         if code:
             style.update(
                 size="8pt",
-                lineSpacing="13pt",
+                lineSpacing=f"{next(spacing):g}pt",
                 widowControl="false",
                 keepNext="false",
                 keepLines="false",
             )
+        elif kind == "design":
+            role, height, new_page, indent, prose_size = shot
+            style.update(
+                size={
+                    "book": "17pt",
+                    "heading": "14pt",
+                    "route": "10.5pt",
+                    "prose": f"{prose_size:g}pt",
+                }[role],
+                lineSpacing=f"{height:g}pt",
+                widowControl="false",
+                keepNext="false",
+                keepLines="false",
+                align="center" if role == "book" else "left",
+            )
+            if role in ("book", "heading"):
+                style.update(bold="true", font="SimHei", **{"font.ea": "SimHei"})
+            if new_page:
+                style["pageBreakBefore"] = "true"
+            if role == "prose" and indent:
+                style["firstLineChars"] = "200"
         elif kind in ("title", "head"):
             style.update(
                 font="SimHei",
-                size="17pt" if kind == "title" else "14pt",
+                size="17pt" if kind == "title" else "15pt",
                 lineSpacing="24pt",
                 keepNext="true",
                 spaceBefore="10pt",
@@ -163,10 +205,22 @@ def make_doc(path, title, start, rows, strict, code):
             )
         else:
             style.update(
-                size="11pt", lineSpacing="19pt", spaceAfter="6pt", firstLineChars="200"
+                size="12pt",
+                lineSpacing="22pt",
+                spaceAfter="8pt",
+                firstLineChars="200",
+                keepLines="true",
             )
         if kind == "step":
             style.update(keepNext="true", keepLines="true")
+        if (
+            kind == "head"
+            and i > 1
+            and rows[i - 2][0] == "image"
+            and not any(r[0] == "image" for r in rows[i:])
+        ):
+            # Begin the reference appendix together, away from the last operation.
+            style["pageBreakBefore"] = "true"
         add("/body", "paragraph", text=text, **style)
         expected.append(text)
     instructions = path.with_suffix(".batch.json")

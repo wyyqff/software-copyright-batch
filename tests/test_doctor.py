@@ -98,6 +98,38 @@ class DoctorTest(unittest.TestCase):
             self.assertFalse(result["ok"])
             browser.assert_called_once_with(True)
 
+    def test_bundle_is_more_than_word_and_a_browser(self):
+        good = doctor.check("ready", "ok")
+        with (
+            patch("doctor.browser", return_value=good) as browser,
+            patch("doctor.playwright", return_value=good),
+            patch("doctor.writer", return_value=good),
+            patch("doctor.native", return_value=good),
+            patch(
+                "doctor.print_check", side_effect=ImportError("X-SECRET")
+            ) as print_check,
+        ):
+            result = doctor.diagnose(["bundle"])
+        self.assertFalse(result["ok"])
+        self.assertNotIn("X-SECRET", json.dumps(result))
+        self.assertEqual(result["capabilities"]["web"], "ready")
+        self.assertEqual(result["capabilities"]["native"], "ready")
+        self.assertEqual(result["capabilities"]["bundle"], "blocked")
+        self.assertTrue(print_check.call_args.args[1])
+        browser.assert_called_once_with(True)
+
+    def test_bundle_does_not_attempt_pdf_before_successful_word_test(self):
+        with (
+            patch("doctor.browser", return_value=doctor.check("ready", "ok")),
+            patch("doctor.writer", return_value=doctor.check("ready", "ok")),
+            patch("doctor.native", return_value=doctor.check("blocked", "missing")),
+            patch("doctor.print_check") as print_check,
+        ):
+            result = doctor.diagnose(["bundle"])
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["checks"]["pdf"]["status"], "blocked")
+        print_check.assert_not_called()
+
     @unittest.skipUnless(
         os.getenv("SCB_TEST_CHROME") == "1", "需要 Chrome 和 Playwright"
     )

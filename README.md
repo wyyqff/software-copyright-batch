@@ -1,35 +1,33 @@
-# 软著项目全流程制作 · V2.1
+# 软件著作权批次 Skill · V3.0
 
-给 Codex 一个方向，助手负责联网调研、选题、设计开发、测试和文档。脚本负责记录选择、回放操作、检查文件、生成 Word 核对稿、批量打包和解压复测。每个项目只交付一个中文 ZIP。
+给 Codex 一个方向，或指定已有项目、PDF、补正意见。助手按委托范围调研、开发和复核，脚本负责保留证据、重放操作、核对材料及本地交接。**可以批量验证软件和内部核对稿。不能自动证明权利、代签、代报或承诺获证。**
 
-[120 项改进与复验](docs/iteration-v21.md) · [使用说明](skills/software-copyright-batch/SKILL.md) · [新项目流程](skills/software-copyright-batch/references/lifecycle.md) · [已有项目](skills/software-copyright-batch/references/commands.md) · [原版材料接口](skills/software-copyright-batch/references/materials-bridge.md) · [35 个项目调研](docs/research-v2.md) · [实测与迭代](docs/evaluation.md)
+[三款试制复盘](docs/iteration-v3.md) · [230 份资料索引](docs/reading-index.md) · [经验与开源实现](docs/research-v3.md) · [Skill 入口](skills/software-copyright-batch/SKILL.md) · [原版材料接口](skills/software-copyright-batch/references/materials-bridge.md)
 
-## 这版解决了什么
+## 直接使用
 
-- 助手从入围选题中检查哪些有需求原文、失败案例和可独立复算的结果。对反例和备选方案给出取舍理由。
-- 真实浏览器回放覆盖原目录与解压后的六组窗口。可核对 CSV、SVG、JSON 的内容，导出后再导入，检查业务数据能否恢复。
-- 交接核对稿前复查 Word 实际内容、截图、页眉、分卷和隐藏信息。离线工作台分别列出已复测、待完成和需修复的项目，展示可下载版本、图文场景和辅助复核建议。
-- 升级已有批次时保留原目录。回放器已更新，先查调研，再按[升级步骤](skills/software-copyright-batch/references/lifecycle.md#工作台与续跑)重新回放和复核，旧回执不能直接沿用。
+> 用 $software-copyright-batch 评估仓储收货方向。只查需求、失败案例和登记风险，先给出是否值得做的判断。
 
-## 用一句话开工
+> 用 $software-copyright-batch 从两个不同方向各做一款可信离线工具。先验证最难的业务结果和异常恢复，再完成界面、实测和内部核对稿。交回同一委托人的一个中文 ZIP。
 
-> 使用 $software-copyright-batch，方向是印刷制作。从零做一款能离线使用的软件，自己选具体场景，优先界面和交互。验收后接入本机材料 Skill 2.5，交付一个中文压缩包，标明待核实事项。
+> 用 $software-copyright-batch 只读核查我指定的源程序和说明书 PDF。列出可疑页码、原因和需要人工查证的事项，不改原件。
 
-> 使用 $software-copyright-batch 分别做农业、办公、科研三个项目。比较已有产品，避免业务雷同。每个项目分别验收和打包，单项失败保留进度。
+| 要做什么 | 从哪里开始 |
+|---|---|
+| 判断声明、权属、升级、补正或相关业务 | [登记前分流](skills/software-copyright-batch/references/registration.md) |
+| 已有材料只查疑点 | [已有 PDF 核对](skills/software-copyright-batch/references/pdf-audit.md)，无需运行软件或打开 Word |
+| 从行业方向选题并开发 | [操作规程](skills/software-copyright-batch/references/lifecycle.md)，使用业务需求、独立复算与失败样例评估 |
+| 只改已有产品或核对手册 | [现有项目](skills/software-copyright-batch/references/commands.md)与[手册](skills/software-copyright-batch/references/manual-review.md) |
+| 查批次缺口、交一个包或核旧副本 | [合订与研读](skills/software-copyright-batch/references/bundle.md) |
+| 检查本机是否满足条件 | [环境自检](skills/software-copyright-batch/references/environment.md)，`doctor.py --require bundle` 实测 Chrome、Word 和中文 PDF |
 
-> 使用 $software-copyright-batch 只整理现有的第 1 项。不要修改程序。核对当前版本、实机截图和源码，给我一个登记前交接包。
+## 实测结论
 
-## 从方向到成品
+三个离线业务样本共 11 条流程、65 个场景。每轮六组窗口与像素比共 390 次回放、2,232 项界面断言。实测覆盖程序、异常、导出、恢复、真实分页与解压后的副本。针对已知问题的同一组回归与对照，V2.1 通过 5/16，V3.0 通过 16/16。另做的任务判断盲测两版持平。详见[覆盖范围、计分方法与限制](docs/iteration-v3.md)。
 
-| 阶段 | 可以检查的结果 |
-| --- | --- |
-| 联网、选题 | 至少十个细分方向，包含需求证据、失败案例、实现与许可。评分代表制作和验证的可行性 |
-| 设计、开发 | 新项目默认至少八项业务能力、三条完整流程。对照历史题名、功能、业务规则与界面 |
-| 实机、视觉 | 离线 HTML 在六组逻辑窗口回放，检查关键数据、导出内容、异常反馈、横向溢出，助手检查截图并改进 |
-| 材料、预审 | 核对名称版本、源程序量、章节与图片、选材出处。OfficeCLI 生成后回读。native 用桌面 Word 核页 |
-| 解压、交付 | 离线 HTML 从 ZIP 在新的中文空格路径重新运行，通过后进入输出目录。每项独立回执，失败可续做 |
+三件样本都涉及生成内容，均提示与公开表单样式冲突。依据[中心公告](https://www.ccopyright.com.cn/index.php?optionid=999&method=view&optionid=999&auto_id=1524)和[协会对照](https://www.ssia.org.cn/page65?article_id=2588)，要核对当次签章页与代码、文档、申请材料的真实制作经过。无法如实承诺时不得签署。权利和证明文件按[登记办法](https://www.ncac.gov.cn/xxfb/flfg/bmgz/202410/t20241015_869486.html)另核。
 
-**适用边界**　新项目的自动回放驱动针对本地静态 HTML。原生程序、需要服务的应用沿用独立的开发与实机验收路线，按实际环境操作。单独运行 Python 命令无法替代联网阅读、开发和审美判断。项目事实、图片和复核记录应由执行者据实填写。测试不会判定法律资格。
+自动回放和多项合订适用于有权交源码、可以真实测试备份恢复的离线 HTML。同一授权范围才可合订。桌面客户端、服务端与硬件程序按其环境单独验收。申请材料只需核验时无需走开发和打包流程。
 
 ## 安装
 
@@ -43,31 +41,35 @@ $skills = Join-Path $homeDir 'skills'
 $dest = Join-Path $skills 'software-copyright-batch'
 if (Test-Path -LiteralPath $dest) { throw '已有同名技能，请先比对' }
 New-Item -ItemType Directory -Force -Path $skills | Out-Null
-python -m pip install -r requirements-web.txt
+python -m pip install -r requirements-bundle.txt
 python -m unittest discover -s tests -v
 python skills/software-copyright-batch/scripts/doctor.py
 Copy-Item -LiteralPath 'skills/software-copyright-batch' -Destination $dest -Recurse
 ```
 
-重新打开会话后调用 `$software-copyright-batch`。只用原有批处理与底稿可安装 `requirements.txt`。自动回放另需桌面 Chrome。生成 Word 需要全局 [OfficeCLI 1.0.151](https://github.com/iOfficeAI/OfficeCLI/releases/tag/v1.0.151)。实测页数需要 Windows 上的 Microsoft Word。工具不会自动安装或升级这些组件。
+重新打开会话后调用 `$software-copyright-batch`。只需回放可安装 `requirements-web.txt`。只用批处理与底稿可安装 `requirements.txt`。自动回放另需桌面 Chrome。生成 Word 需要全局 [OfficeCLI 1.0.151](https://github.com/iOfficeAI/OfficeCLI/releases/tag/v1.0.151)。实测页数需要 Windows 上的 Microsoft Word。工具不会自动安装或升级这些组件。
 
 需要原版确认流程时，另行安装并核查 [software-copyright-materials 2.5](https://github.com/Fokkyp/SoftwareCopyright-Skill/tree/947d5963194bfda8ce57b8b454b486f13359dee4/software-copyright-materials)。向助手提供安装路径，或设置 `SCB_MATERIALS_SKILL`。适配器通过独立进程调用原版，检查版本、采集项目证据、生成业务稿，等待实际确认后按原版规则续做。上游主分支已有差异，不能直接混用。
 
-## 交付与登记
+## 一包交接
 
 ```text
-软件全称_V1.0_项目ID.zip
-└── 软件全称_V1.0/
-    ├── 00_请先阅读.txt
-    ├── 01_登记材料（内部核对稿）/   填表参考、源程序和图文手册
-    ├── 02_软件本体/               程序、运行资源及授权交付的源码
-    └── 03_中间材料/               空白权属变量、底稿、截图与核对记录
+软件与登记核对稿.zip
+└── 软件交接册/
+    ├── 00_打开交接台.html
+    ├── 00_复盘/                 批量制作可行性、可选的研读资料
+    ├── 01_软件全称_V1.0/
+    │   ├── 00_请先阅读.txt
+    │   ├── 01_登记材料（内部核对稿）/   填表参考、源程序与设计说明 PDF
+    │   ├── 02_软件本体/              可运行文件与获准交付的源码
+    │   └── 03_中间材料/              手册、可编辑稿、截图、验收证据及空白权属变量
+    └── 02_其他软件_版本号/
 ```
 
-上面展示 V2 离线应用的 native 输出。`draft` 只有底稿，`word` 没有实测页数。内部包与原版正式资料分开。不要整包上传，交付前核实源代码分发权限。个人信息、业务项目和上游确认记录保存在仓库外。ZIP 摘要只能检测意外变化，不能证明身份或权利。
+完整解压后打开交接台。原版材料的业务确认单独保留。不要整包上传至登记系统。历史回执只证明文件与保管的副本相符。
 
-依据[登记办法](https://www.ncac.gov.cn/xxfb/flfg/bmgz/202410/t20241015_869486.html)，需核实申请主体、证明材料与交存范围。[签章文字调整对照](https://www.ssia.org.cn/page65?article_id=2588)涉及 AI 参与开发、文档与材料的声明。执行时复核当期表单和实际开发情况。无法如实作出声明时不得签署。此工具不代签、不提交、不承诺通过率。
+## 维护
 
-## 维护与复验
+用 `python -B -m unittest discover -s tests -v` 回归。需要升级时先备份并比对本地自定义内容，再按[续跑说明](skills/software-copyright-batch/references/lifecycle.md#工作台与续跑)更新受影响的记录。不要手改日期或指纹沿用旧验收。项目、研读底稿、身份信息和真实测试记录保存在公开仓库外。
 
-先看 [V2.1 逐项复验](docs/iteration-v21.md)、[环境自检](skills/software-copyright-batch/references/environment.md)和[助手自查清单](skills/software-copyright-batch/references/self-review.md)。[V2.0 实测与迭代](docs/evaluation.md)包括描述盲测、自动化回归、真实应用验证、已修复问题和下一轮评测建议。阅读[本轮调研](docs/research-v2.md)和[早期同类工具对照](docs/research.md)可追溯具体选择。仓库仅发布技能、脚本和测试，不含用户的软件及登记材料。
+[上一版 120 项复验](docs/iteration-v21.md) · [V2 评估](docs/evaluation.md) · [35 个开源项目](docs/research-v2.md) · [早期工具对照](docs/research.md)

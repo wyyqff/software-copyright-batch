@@ -1,13 +1,13 @@
 """Offline advice on source quality, topic choice and testable product plans."""
 
 import argparse
-from datetime import date
 import ipaddress
 import json
-from pathlib import Path
 import re
 import sys
 import unicodedata
+from datetime import date
+from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
 from batch import checked, digest, link, load, need, slug
@@ -106,22 +106,39 @@ def template(brief, spec, decision):
     sources = {}
     for source in brief["sources"]:
         ref = sources.setdefault(
-            source["url"], dict(access="", checked_on="", purpose="")
+            source["url"], {"access": "", "checked_on": "", "purpose": ""}
         )
         if source["kind"] == "github":
             ref.update(use="", revision="", license="", obligations="")
-    return dict(
-        sources=sources,
-        shortlist={
-            name: dict(evidence=[], trial="", switch_if="")
+    return {
+        "sources": sources,
+        "shortlist": {
+            name: {"evidence": [], "trial": "", "switch_if": ""}
             for name in eligible(decision)[:2]
         },
-        flows={
-            flow["flow"]: dict(features=[], failure_ref="")
+        "flows": {
+            flow["flow"]: {"features": [], "failure_ref": ""}
             for flow in spec.get("benchmarks", [])
             if flow["flow"].strip()
         },
-    )
+    }
+
+
+def reuse_evidence(value):
+    """Flag an unresolved declaration, not every mention of an excluded asset."""
+    if not isinstance(value, str) or not concrete(value):
+        return False
+    for part in re.split(r"[,，。;；:：()（）【】\n]", value):
+        if re.fullmatch(
+            r"(?:(?:开源)?(?:许可证?|授权|版权|履约(?:办法|义务)?|义务|license))?"
+            r"(?:(?:尚|暂)?未(?:获得?|得到)?(?:授权|许可)|无(?:许可证?|授权)|"
+            r"(?:尚未|暂未|待|未)(?:确认|核实|核查|核验|验证|明确|说明|提供)(?:许可|授权|履约办法)?|"
+            r"不明(?:确)?|未知|待定|不确定|不清楚|未填写|未定|"
+            r"noassertion|unlicensed|unverified|unknown|pending|tbd)",
+            norm(part),
+        ):
+            return False
+    return True
 
 
 def source_review(sources, notes, add, today):
@@ -170,14 +187,17 @@ def source_review(sources, notes, add, today):
         if source["kind"] == "github":
             use = record.get("use")
             if use == "reuse":
-                if not re.fullmatch(r"[a-f0-9]{40}", record.get("revision", ""), re.I):
+                revision = record.get("revision")
+                if not isinstance(revision, str) or not re.fullmatch(
+                    r"[a-f0-9]{40}", revision, re.IGNORECASE
+                ):
                     add(
                         "R07",
                         place,
                         "复用文件时记录核过的 Git 提交，避免分支移动后引用失效。",
                     )
                 if not all(
-                    concrete(record.get(k, "")) for k in ("license", "obligations")
+                    reuse_evidence(record.get(k)) for k in ("license", "obligations")
                 ):
                     add(
                         "R08",
@@ -290,6 +310,11 @@ def flow_key(bench):
 
 
 def compare_history(plan, spec, add):
+    def features(data):
+        items = data.get("features", [])
+        need(isinstance(items, list), "规格 features 应为数组")
+        return {example_text(s) for s in items if s.strip()}
+
     def outcomes(data):
         return {
             (*flow_key(t), example_text(t["expected"]))
@@ -298,6 +323,7 @@ def compare_history(plan, spec, add):
         }
 
     current = outcomes(spec)
+    intended = features(spec)
     skipped = 0
     for folder in sorted(plan.parent.iterdir()):
         if folder == plan or not folder.is_dir() or link(folder):
@@ -308,11 +334,16 @@ def compare_history(plan, spec, add):
                 old["data"]
             ) == example_text(spec["data"])
             same_flows = len(current & outcomes(old))
-            if same_data or same_flows:
+            previous = features(old)
+            shared, total = len(intended & previous), len(intended | previous)
+            # Recheck prepare's overlap threshold even after both projects exist.
+            overlap = total > 0 and shared / total >= 0.8
+            if same_data or same_flows or overlap:
                 add(
                     "R15",
                     folder.name,
                     ("数据定义相同。" if same_data else "")
+                    + (f"业务能力重合 {shared}/{total}。" if overlap else "")
                     + f"相同验收示例 {same_flows} 个。复核业务差异。",
                 )
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -320,7 +351,34 @@ def compare_history(plan, spec, add):
     return skipped
 
 
-def benchmark_review(spec, flows, valid, add):
+def scene_features(root, ident):
+    """A scene plan is optional before development. Never follow a linked case."""
+    case = root
+    for name in ("batch", "cases", ident):
+        case = case / name
+        if not case.exists() and not case.is_symlink():
+            return None
+        need(not link(case) and case.is_dir(), "场景目录无效或有链接")
+    path = case / "scenes.json"
+    if not path.exists() and not path.is_symlink():
+        return None
+    scenes = load(checked(case, "scenes.json"))
+    need(isinstance(scenes, list), "回放场景应为数组")
+    by_flow = {}
+    for scene in scenes:
+        need(
+            isinstance(scene, dict)
+            and isinstance(scene.get("flow"), str)
+            and scene["flow"].strip()
+            and isinstance(scene.get("features"), list)
+            and all(isinstance(f, str) and f.strip() for f in scene["features"]),
+            "场景需给出流程名和业务能力数组",
+        )
+        by_flow.setdefault(scene["flow"], set()).update(scene["features"])
+    return by_flow
+
+
+def benchmark_review(spec, flows, valid, add, scenes=None):
     tests = spec.get("benchmarks", [])
     if not tests:
         add("R16", "规格", "暂无业务验收示例，先补可观察的结果和失败条件。")
@@ -343,6 +401,16 @@ def benchmark_review(spec, flows, valid, add):
         )
         if flow in flows and not features:
             add("R17", flow, "这条流程未分配任何业务能力，请按实际计划补齐。")
+        if scenes is not None:
+            missing = set(features) - scenes.get(flow, set())
+            if missing:
+                add(
+                    "R17",
+                    flow,
+                    "同名流程的回放场景未覆盖计划能力 "
+                    + "、".join(sorted(missing))
+                    + "。核对实际操作、结果断言和流程归属。",
+                )
         covered.update(features)
     unexpected = covered - set(spec["features"])
     missing = set(spec["features"]) - covered
@@ -404,29 +472,31 @@ def review(work, ident, init=False):
             isinstance(notes.get(section, {}), dict),
             "证据索引需按来源、入围题和流程分组",
         )
-        changes[section] = dict(
-            missing=len(outline[section].keys() - notes.get(section, {}).keys()),
-            obsolete=len(notes.get(section, {}).keys() - outline[section].keys()),
-        )
+        changes[section] = {
+            "missing": len(outline[section].keys() - notes.get(section, {}).keys()),
+            "obsolete": len(notes.get(section, {}).keys() - outline[section].keys()),
+        }
     issues = []
 
     def add(code, where, advice):
-        issues.append(dict(code=code, where=where, advice=advice))
+        issues.append({"code": code, "where": where, "advice": advice})
 
     sources = source_review(
         brief["sources"], notes.get("sources", {}), add, date.today()
     )
     choice_review(brief, decision, spec, notes.get("shortlist", {}), sources, add)
     skipped = compare_history(plan, spec, add)
-    benchmark_review(spec, notes.get("flows", {}), sources, add)
-    return dict(
-        project=ident,
-        selected=decision["selected"],
-        notes_created=created,
-        index=changes,
-        skipped_history=skipped,
-        findings=sorted(issues, key=lambda r: r["code"]),
+    benchmark_review(
+        spec, notes.get("flows", {}), sources, add, scene_features(root, ident)
     )
+    return {
+        "project": ident,
+        "selected": decision["selected"],
+        "notes_created": created,
+        "index": changes,
+        "skipped_history": skipped,
+        "findings": sorted(issues, key=lambda r: r["code"]),
+    }
 
 
 def main(argv=None):

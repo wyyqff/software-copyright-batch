@@ -5,10 +5,23 @@ from datetime import date
 import manual_review
 import research_review
 import ui_review
-from batch import checked, digest, load, need, save, script_digest
+from batch import checked, digest, load, need, save, script_digest, link
 
 FILE = "diagnostics.json"
 GROUPS = ("选题", "界面", "手册")
+
+
+def peers(plan):
+    """R15 compares other specifications. Their edits must expire that advice."""
+    seen = {}
+    for other in sorted(plan.parent.iterdir()):
+        if other == plan or link(other) or not other.is_dir():
+            continue
+        try:
+            seen[other.name] = digest(checked(other, "spec.json"))
+        except (ValueError, OSError):
+            seen[other.name] = None
+    return seen
 
 
 def fingerprint(plan, case, stamp):
@@ -20,6 +33,7 @@ def fingerprint(plan, case, stamp):
         evidence["notes"] = digest(checked(plan, "research-notes.json"))
     return dict(
         project=stamp,
+        history=peers(plan),
         evidence=evidence,
         tools={
             k: script_digest(k + ".py")

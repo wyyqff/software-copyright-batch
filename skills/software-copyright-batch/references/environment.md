@@ -6,9 +6,10 @@
 python scripts/doctor.py
 python scripts/doctor.py --require web native --skill "D:/受信任工具/software-copyright-materials/SKILL.md" --json
 python scripts/doctor.py --smoke --json
+python scripts/doctor.py --require bundle
 ```
 
-默认检查 Python、用内存图像往返测试 Pillow 的 PNG 和 JPEG、导入 Playwright、定位 Chrome、在 PATH 中检查固定的 OfficeCLI 1.0.151 版本、查看 Windows 桌面 Word 注册信息。仅发现工具不能当作实测。`--require` 可指定多个要求，自动试运行对应组件。`--smoke` 尝试全部可用的实测项，无论缺少哪个组件都会继续检查其余项。
+默认检查 Python、用内存图像往返测试 Pillow 的 PNG 和 JPEG、导入 Playwright、定位 Chrome、在 PATH 中检查固定的 OfficeCLI 1.0.151 版本、查看 Windows 桌面 Word 注册信息。仅发现工具不能当作实测。`--require` 可指定多个要求，自动试运行对应组件。`--smoke` 实测浏览器、Word 生成和分页。打印与 PDF 回读用 `--require bundle`，无论缺少哪个组件都会继续检查其余项。
 
 | 能力 | 实测内容 | 不可用时的处理 |
 | --- | --- | --- |
@@ -16,6 +17,7 @@ python scripts/doctor.py --smoke --json
 | word | draft 加 OfficeCLI 试建小文档、校验结构、回读主题与正文 | 先出底稿，检查 PATH 与 OfficeCLI 版本 |
 | native | word 加桌面 Word 实测单页临时文档 | 先出待核页版，不能把估算页数当作实测值 |
 | web | draft 加 Playwright 与桌面 Chrome，实际打开临时离线页面，点击并验证结果 | 核对 requirements-web.txt、桌面 Chrome 及本机启动权限。自动回放待验证 |
+| bundle | web 与 native 加桌面 Word 实际打印、合并、A4 及中文正文回读 | 安装仓库 requirements-bundle.txt 并核对 PowerShell、Word 与中文字体。缺失时可做已支持的单项 |
 | materials | 验证上游 2.5 名称、固定版本、必要脚本存在和 OfficeCLI 试建 | 检查上游路径及版本。独立核对包与原版正式流程分开 |
 
 `--skill` 可传明确核实的材料工具目录或 SKILL.md，传入时自动要求 materials。也可设置 SCB_MATERIALS_SKILL，未显式要求时仅作探测。检查不会执行上游脚本，不写确认记录，不安装、更新或移除组件。实测使用独立临时目录并在结束后清理。成功只说明样本通过，产品、Word 页数和原版门禁仍需按项目再次验证。

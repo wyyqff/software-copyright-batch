@@ -3,10 +3,12 @@
 from pathlib import Path
 from urllib.parse import urlsplit, unquote
 import os
+import json
+import re
 import tempfile
 
 import export_checks
-from batch import checked, clean, digest, link, need
+from batch import checked, clean, digest, link, need, check_handoff
 
 SIZES = [
     (1440, 900, 1),
@@ -173,7 +175,74 @@ _GEOMETRY = """(el, mode) => {
 }"""
 
 
-def act(page, scene, expect, memory=None):
+def samples(scenes):
+    """Publishing a synthetic example is explicit, never inferred from a download."""
+    found = {}
+    consumed = set()
+    names = set()
+    for scene in scenes:
+        for step in scene["steps"]:
+            if "sample" in step:
+                sample = step["sample"]
+                rule = step.get("verify", {})
+                need(
+                    step["action"] == "download"
+                    and step.get("suffix", "").lower() == ".json"
+                    and rule.get("format") == "json"
+                    and rule.get("expect")
+                    and isinstance(sample, dict)
+                    and set(sample) == {"name", "instruction"}
+                    and _nonblank(sample["instruction"]),
+                    "交接样例必须是明确授权的虚构 JSON，需检查实际值及写明导入方法",
+                )
+                check_handoff({"manual": sample})
+                name = clean(sample["name"]).casefold()
+                slot = export_checks.slot(step.get("save_as"))
+                need(
+                    name.endswith(".json") and name not in names and slot not in found,
+                    "样例名称或引用冲突",
+                )
+                found[slot] = step
+                names.add(name)
+            if step["action"] == "upload" and step.get("from_download") in found:
+                consumed.add(step["from_download"])
+    need(set(found) == consumed, "样例必须用于同轮实际恢复")
+    return found
+
+
+def sample_bytes(raw, step):
+    export_checks.validate(raw, step["verify"])
+    data = json.loads(raw.decode("utf-8-sig"))
+    check_handoff({"manual": data})
+
+    def inspect(node):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                need(
+                    not re.search(
+                        r"(?i)password|api[_-]?key|secret|auth[_-]?token|cookie|证件号|身份证|手机号|联系电话|邮箱|登录密码",
+                        k,
+                    ),
+                    "样例中疑似存在身份或授权字段",
+                )
+                inspect(v)
+        elif isinstance(node, list):
+            for v in node:
+                inspect(v)
+        elif isinstance(node, (str, int)):
+            need(
+                not re.search(
+                    r"(?i)(?<![0-9])1[3-9][0-9]{9}(?![0-9])|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|\b\d{17}[\dX]\b|BEGIN [A-Z ]*PRIVATE KEY",
+                    str(node),
+                ),
+                "样例中疑似存在个人信息或密钥",
+            )
+
+    inspect(data)
+    return raw
+
+
+def act(page, scene, expect, memory=None, supplied=None, monitor=None):
     if memory is None:
         memory = {}
     for step in scene["steps"]:
@@ -188,6 +257,8 @@ def act(page, scene, expect, memory=None):
         if op in ("click", "check", "uncheck", "hover"):
             getattr(target, op)()
         elif op == "download":
+            if monitor and "save_as" in step:
+                monitor.snapshot(page, step["save_as"])
             with page.expect_download() as ticket:
                 target.click()
             item = ticket.value
@@ -217,7 +288,13 @@ def act(page, scene, expect, memory=None):
                     )
             item.delete()
         elif op == "upload":
-            target.set_input_files(export_checks.upload(step, memory))
+            payload = export_checks.upload(step, memory)
+            slot = step.get("from_download")
+            if supplied and slot in supplied:
+                payload = dict(payload, buffer=supplied[slot])
+            if monitor and slot:
+                monitor.before_upload(page, scene, slot)
+            target.set_input_files(payload)
         elif op == "fill":
             target.fill(step["value"])
         elif op == "select":
@@ -292,16 +369,24 @@ def local_request(url, root):
     return Path(path).resolve().is_relative_to(root.resolve())
 
 
-def replay(root, entry, scenes, case=None):
+def replay(root, entry, scenes, case=None, *, supplied=None, transitions=()):
     need(scenes, "无回放场景")
     for scene in scenes:
         _scene_checks(scene)
+    examples = samples(scenes)
+    if supplied is not None:
+        need(
+            set(supplied) == set(examples) and case is None,
+            "解压样例数量不符或与采图混用",
+        )
+        for key, raw in supplied.items():
+            sample_bytes(raw, examples[key])
     from playwright.sync_api import expect, sync_playwright
 
     file = checked(root, entry)
     need(file.suffix.lower() in {".html", ".htm"}, "自动回放只适用于本地静态页面")
     if case:
-        for name in ("images", "screens"):
+        for name in ("images", "screens", *(("samples",) if examples else ())):
             dest = case / name
             dest.mkdir(exist_ok=True)
             need(not link(dest), "截图目录不能是链接")
@@ -337,11 +422,15 @@ def replay(root, entry, scenes, case=None):
                 )
                 page.on("requestfailed", lambda req: errors.append(req.failure))
                 page.set_default_timeout(7500)
+                from recovery import Monitor
+
+                monitor = Monitor(transitions)
                 memory = {}
                 page.goto(file.as_uri())
                 for scene in scenes:
                     try:
-                        act(page, scene, expect, memory)
+                        act(page, scene, expect, memory, supplied, monitor)
+                        monitor.observe(page, scene)
                         need(
                             page.url.split("#")[0] == file.as_uri(),
                             "页面已离开本地入口",
@@ -373,6 +462,14 @@ def replay(root, entry, scenes, case=None):
                         raise ValueError(
                             f"{w}×{h} {scene['file']} 回放失败 {str(e)[:700]}"
                         ) from e
+                monitor.finish()
+                if case and w == 1440 and examples:
+                    output = tmp / "samples"
+                    output.mkdir()
+                    for key, step in examples.items():
+                        (output / step["sample"]["name"]).write_bytes(
+                            sample_bytes(memory[key]["buffer"], step)
+                        )
                 ctx.close()
         finally:
             browser.close()
@@ -381,4 +478,11 @@ def replay(root, entry, scenes, case=None):
             key = out.relative_to(tmp).as_posix()
             evidence[key] = digest(out)
             os.replace(out, case / key)
-    return dict(replay=results, proof=evidence)
+        captures = {}
+        if case:
+            for step in examples.values():
+                name = step["sample"]["name"]
+                out = tmp / "samples" / name
+                captures[name] = digest(out)
+                os.replace(out, case / "samples" / name)
+    return dict(replay=results, proof=evidence, samples=captures)

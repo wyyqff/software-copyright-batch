@@ -1,4 +1,4 @@
 interface:
-  display_name: "软著项目全流程制作"
-  short_description: "从行业选题、产品开发、实机回放到软著材料核对与多项目交付"
-  default_prompt: "使用 $software-copyright-batch 按我给的方向自行选题、开发和验收，核对登记要求、整理资料，每个项目交付一个中文 ZIP。"
+  display_name: "软件制作与软著核对"
+  short_description: "评估选题与登记限制，开发和验收软件，核对材料并按范围批量交接"
+  default_prompt: "用 $software-copyright-batch 先核实我给的方向与登记条件，再完成授权的开发、实测和材料核对。合适时把软件及内部核对材料整理为一个中文 ZIP，分别说明测试结果与登记限制。"

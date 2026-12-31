@@ -37,3 +37,12 @@ __pycache__/
 **/*.pending.json
 **/research-notes.json
 **/diagnostics.json
+**/assurance.json
+**/design.json
+**/registration.json
+**/批次评估-*.json
+**/复盘统计-*.json
+**/历史回执/
+**/reader.json
+**/readings.json
+**/portfolio.json

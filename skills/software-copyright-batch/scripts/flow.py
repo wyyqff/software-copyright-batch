@@ -17,7 +17,7 @@ import batch
 import dashboard
 import diagnostics
 from batch import clean, checked, digest, load, save, need, slug, link
-from replay import check_plan, replay, SIZES
+from replay import check_plan, replay, SIZES, samples, sample_bytes
 from preflight import audit_bundle
 
 TOPIC = [20, 20, 15, 15, 10, 10, 10]
@@ -87,15 +87,61 @@ def history(base, ident):
         if p.parent.name == ident or link(p.parent) or link(p):
             continue
         try:
-            name = clean(load(p)["selected"])
+            # An obsolete draft is not a reservation. Keep a built product in
+            # history even when its research is due for a refresh.
+            built = (
+                base / "batch" / "cases" / p.parent.name / "project.json"
+            ).is_file()
+            name = clean(load(p)["selected"] if built else current(p.parent))
         except (ValueError, KeyError, OSError, TypeError) as e:
             print(f"已跳过损坏的其他项目历史 {p} {e}", file=sys.stderr)
             continue
         yield p.parent.name, name
 
 
+def points_and_exclusion(item):
+    scores = item["scores"]
+    need(isinstance(scores, list), "请逐项填写评分")
+    points = score(scores, TOPIC)
+    exclude = item.get("exclude", "").strip()
+    if not all(scores[i] for i in (0, 2, 4)):
+        exclude = exclude or "缺少实际需求、可复算结果或可行技术"
+    return points, exclude
+
+
+def ranked_inputs(brief, ranking):
+    """Recompute intrinsic scores only. Peer matches belong to the earlier day."""
+    rows = brief["topics"]
+    need(
+        isinstance(rows, list) and len(rows) == len(ranking) >= 10,
+        "候选条目缺失，请重新 rank",
+    )
+    names = set()
+    scores = []
+    for row in rows:
+        name = clean(row["name"])
+        need(name.casefold() not in names, "候选重名，请重新 rank")
+        names.add(name.casefold())
+        points, exclude = points_and_exclusion(row)
+        scores.append((name, points, exclude))
+    scores.sort(key=lambda row: -row[1])
+    for (name, points, exclude), entry in zip(scores, ranking):
+        need(
+            isinstance(entry, dict)
+            and entry.get("name") == name
+            and type(entry.get("points")) is int
+            and entry["points"] == points
+            and entry.get("exclude") == exclude
+            and isinstance(entry.get("similar"), list)
+            and all(isinstance(k, str) and k for k in entry["similar"]),
+            "选题得分、排除理由或顺序与调研不一致，请重新 rank",
+        )
+
+
 def rank(base, plan):
-    brief = load(plan / "brief.json")
+    import fieldbook
+
+    brief = load(checked(plan, "brief.json"))
     checked_date = date.fromisoformat(brief["reviewed_on"])
     need(0 <= (date.today() - checked_date).days <= 7, "请重新联网核查并更新调研日期")
     need(brief["direction"].strip(), "研究方向不能为空")
@@ -103,9 +149,15 @@ def rank(base, plan):
     for ref in brief["sources"]:
         url = urlsplit(ref["url"])
         need(
-            url.scheme == "https" and url.hostname and ref["finding"].strip(),
+            url.scheme == "https"
+            and url.hostname
+            and url.username is None
+            and url.port in (None, 443)
+            and "\\" not in ref["url"]
+            and ref["finding"].strip(),
             "每条参考应记录 HTTPS 原文和实际发现",
         )
+        fieldbook.key(ref["url"])
         if ref["kind"] == "official":
             host = url.hostname
             need(
@@ -142,13 +194,11 @@ def rank(base, plan):
             if difflib.SequenceMatcher(None, old.casefold(), name.casefold()).ratio()
             >= 0.82
         ]
-        exclude = item.get("exclude", "").strip()
-        if not all(item["scores"][i] for i in [0, 2, 4]):
-            exclude = exclude or "缺少实际需求、可复算结果或可行技术"
+        points, exclude = points_and_exclusion(item)
         ranking.append(
             dict(
                 name=name,
-                points=score(item["scores"], TOPIC),
+                points=points,
                 similar=matches,
                 exclude=exclude,
             )
@@ -196,15 +246,31 @@ def rank(base, plan):
 
 
 def current(plan):
-    decision = load(plan / "decision.json")
+    decision = load(checked(plan, "decision.json"))
     need(
         isinstance(decision, dict)
         and decision.get("brief")
         and decision.get("selected"),
         "选题记录不完整，请核对调研并重新运行 rank",
     )
-    need(decision["brief"] == digest(plan / "brief.json"), "调研有变化，请重新 rank")
-    checked_date = date.fromisoformat(load(plan / "brief.json")["reviewed_on"])
+    need(
+        decision["brief"] == digest(checked(plan, "brief.json")),
+        "调研有变化，请重新 rank",
+    )
+    ranking = decision.get("ranking")
+    need(isinstance(ranking, list) and ranking, "选题记录缺少候选顺序，请重新 rank")
+    brief = load(checked(plan, "brief.json"))
+    ranked_inputs(brief, ranking)
+    selected = next(
+        (
+            r["name"]
+            for r in ranking
+            if not r["similar"] and not r["exclude"] and r["points"] > 0
+        ),
+        None,
+    )
+    need(decision["selected"] == selected, "选题与排名记录不一致，请重新 rank")
+    checked_date = date.fromisoformat(brief["reviewed_on"])
     need(
         0 <= (date.today() - checked_date).days <= 7,
         "最近调研超过一周，请更新并重新 rank",
@@ -213,7 +279,7 @@ def current(plan):
 
 
 def validate_spec(base, plan):
-    spec = load(plan / "spec.json")
+    spec = load(checked(plan, "spec.json"))
     need(spec["topic"] == current(plan), "规格未对应已选题目")
     keys = (
         "users",
@@ -337,10 +403,14 @@ def probe(base, plan, case):
     return f"通过 {len(evidence['replay'])} 次场景回放，复核图片后在 review.json 填入 {digest(case / 'probe.json')}"
 
 
-def review(case, cfg, scenes, stamp):
-    need(cfg.get("handoff", "").strip(), "请填写交付阅读提示 handoff")
+def check_probe(case, scenes, stamp, files=None):
     proof = load(checked(case, "probe.json"))
-    need(stamp == proof["stamp"], "产品、测试、选题或规格已变化，请重新 probe")
+    need(
+        proof.get("status") != "pending" and stamp and stamp == proof.get("stamp"),
+        "回放未完成或输入已变化，请重新 probe",
+    )
+    if files is not None:
+        need(proof.get("files") == files, "实测文件范围已变，请重新 probe")
     expected = {
         ("images/" if w == 1440 else f"screens/{w}-") + item["file"]
         for w, _, _ in SIZES
@@ -357,6 +427,23 @@ def review(case, cfg, scenes, stamp):
     )
     for key, want in proof["proof"].items():
         need(digest(checked(case, key)) == want, "验收图已变更，请重新 probe")
+    examples = samples(scenes)
+    captures = proof.get("samples", {})
+    need(
+        set(captures) == {step["sample"]["name"] for step in examples.values()},
+        "样例不完整，请重新 probe",
+    )
+    for step in examples.values():
+        name = step["sample"]["name"]
+        path = checked(case, "samples/" + name)
+        need(digest(path) == captures[name], "样例变化，请重新 probe")
+        sample_bytes(path.read_bytes(), step)
+    return proof
+
+
+def review(case, cfg, scenes, stamp, files=None):
+    proof = check_probe(case, scenes, stamp, files)
+    need(cfg.get("handoff", "").strip(), "请填写交付阅读提示 handoff")
     audit = load(checked(case, "review.json"))
     need(audit["probe"] == digest(case / "probe.json"), "请复核最新回放图片")
     need(audit["material"] == digest(case / "project.json"), "请重新检查项目配置与手册")
@@ -425,7 +512,7 @@ def _release(base, plan, case, mode):
 def build_checked(base, plan, case, mode, receipt, old):
     before = snapshot(case)
     cfg, root, scenes, files, stamp = inputs(base, plan, case)
-    evidence = review(case, cfg, scenes, stamp)
+    evidence = review(case, cfg, scenes, stamp, files)
     out = folder(folder(base, "outputs"), KIND[mode])
     name = bundle_name(cfg, plan)
     target = out / name
@@ -493,23 +580,26 @@ def inspect_project(base, plan, case, mode):
         (plan / "spec.json", "填写 spec.json"),
         (case / "project.json", "待开发、测试并建立程序清单（prepare）"),
         (case / "scenes.json", "编写 scenes.json"),
-        (case / "probe.json", "待执行实机回放（probe）"),
-        (case / "review.json", "复核截图和手册"),
     ]:
         if not path.is_file():
             return "pending", action
         if path.name == "decision.json":
             current(plan)
         elif path.name == "spec.json":
-            spec = load(path)
+            spec = load(checked(plan, "spec.json"))
             if not spec.get("name") or not spec.get("features"):
                 return "pending", "补齐产品规格和可复验流程 spec.json"
             validate_spec(base, plan)
     cfg, _, scenes, files, stamp = inputs(base, plan, case)
-    evidence = review(case, cfg, scenes, stamp)
+    if not (case / "probe.json").is_file():
+        return "pending", "待执行实机回放（probe）"
+    if not (case / "review.json").is_file():
+        check_probe(case, scenes, stamp, files)
+        return "pending", "复核最新截图和手册（review.json）"
+    evidence = review(case, cfg, scenes, stamp, files)
     receipt = plan / f"release-{mode}.json"
     if receipt.exists():
-        row = load(receipt)
+        row = load(checked(plan, receipt.name))
         if row.get("status") != "verified":
             return "blocked", "上次未完成，修复后重新 run " + row.get("error", "")
         need(
@@ -564,33 +654,72 @@ def materials(case, skill):
 def main():
     parser = argparse.ArgumentParser(description="选题、验证与分项目交付")
     commands = parser.add_subparsers(dest="cmd", required=True)
+    screen = commands.add_parser(
+        "screen", help="在立项或写材料前预判登记路径，不建工作区"
+    )
+    screen.add_argument("--record", type=Path, help="仅含脱敏事实的 JSON")
+    screen.add_argument(
+        "--planned", action="store_true", help="预判从方向生成软件及材料的风险"
+    )
+    archive = commands.add_parser(
+        "verify-history", help="只读核对已交副本与可信历史回执，永不执行软件"
+    )
+    archive.add_argument("archive", type=Path)
+    archive.add_argument("--receipt", required=True, type=Path)
+    bundle_actions = ("bundle", "verify-bundle")
+    batch_actions = ("run", "status", "assess", *bundle_actions)
     for cmd in [
         "start",
         "rank",
         "prepare",
         "probe",
         "diagnose",
-        "run",
-        "status",
+        *batch_actions,
         "materials",
     ]:
         sub = commands.add_parser(cmd)
         sub.add_argument("work", type=Path)
-        if cmd in ("run", "status"):
+        if cmd in batch_actions:
             sub.add_argument("--only", nargs="+")
-            sub.add_argument("--mode", choices=KIND, default="native")
+            if cmd not in bundle_actions:
+                sub.add_argument("--mode", choices=KIND, default="native")
         else:
             sub.add_argument("--id", required=True)
-        if cmd == "status":
+        if cmd in ("assess", *bundle_actions):
+            sub.add_argument("--readings", type=Path, help="本次逐篇研读与取舍记录")
+            sub.add_argument(
+                "--minimum", type=int, default=0, help="本次委托指定的最低原文数"
+            )
+        if cmd == "verify-bundle":
+            sub.add_argument("--copy", type=Path, help="另核对实际交付副本")
+            sub.add_argument(
+                "--replay",
+                action="store_true",
+                help="再次从汇总 ZIP 取出可信软件及样例，在 Chrome 完整复测",
+            )
+        if cmd == "assess":
+            sub.add_argument(
+                "--counts-only",
+                action="store_true",
+                help="只输出按阶段汇总的复盘数字，不输出 ID、路径、项目原文",
+            )
+            sub.add_argument(
+                "--json", action="store_true", help="向控制台输出完整评估记录"
+            )
+        if cmd in ("status", "assess"):
             sub.add_argument(
                 "--require-ready",
                 action="store_true",
-                help="存在未完成项目时也返回非零",
+                help="要求具备内部合订依据，不判断登记"
+                if cmd == "assess"
+                else "存在未完成项目时也返回非零",
             )
             sub.add_argument(
                 "--report",
                 action="store_true",
-                help="在工作区生成本批次中文离线验收报告与 JSON",
+                help="按项目范围保存评估 JSON"
+                if cmd == "assess"
+                else "在工作区生成本批次中文离线验收报告与 JSON",
             )
         if cmd == "start":
             sub.add_argument("--direction", required=True)
@@ -606,6 +735,14 @@ def main():
         if cmd == "prepare":
             sub.add_argument("--root", required=True, type=Path)
     args = parser.parse_args()
+    if args.cmd == "verify-history":
+        import portfolio
+
+        return portfolio.archive_only(args.archive, args.receipt)
+    if args.cmd == "screen":
+        import assessment
+
+        return assessment.screen(args.record, args.planned)
     base = args.work.resolve()
     if args.cmd == "start":
         return start(base, args.id, args.direction)
@@ -615,6 +752,14 @@ def main():
         p.name for p in plans.iterdir() if p.is_dir()
     )
     need(ids and len(ids) == len(set(ids)), "项目为空或重复")
+    if args.cmd == "assess":
+        import assessment
+
+        return assessment.run(base, ids, args)
+    if args.cmd in bundle_actions:
+        import portfolio
+
+        return portfolio.run(base, ids, args)
     rows = []
     for key in ids:
         try:

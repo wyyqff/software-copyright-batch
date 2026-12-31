@@ -21,6 +21,7 @@ DEPENDENCIES = {
     "native": ("python", "pillow", "officecli", "word"),
     "web": ("python", "pillow", "playwright", "chrome"),
     "materials": ("python", "officecli", "upstream"),
+    "bundle": ("python", "pillow", "playwright", "chrome", "officecli", "word", "pdf"),
 }
 LABELS = {
     "ready": "通过",
@@ -150,6 +151,31 @@ def native(path, smoke):
     return check("ready", "桌面 Word 已实测单页样本，正式文件仍须逐份核页")
 
 
+def print_check(path, smoke):
+    from print_review import (
+        combine,
+        dependencies,
+        export,
+        reviewed_pdf,
+        inspect_page,
+        same_text,
+    )
+
+    dependencies()
+    pdfium = package("pypdfium2", (4, 30), (6, 0))
+    pdf = package("pypdf", (6, 14), (7, 0))
+    tools = f"pypdfium2 {pdfium}、pypdf {pdf}"
+    if not smoke:
+        return check("detected", f"{tools}，用 --require bundle 实测打印与回读")
+    raw = combine(export([path]), "临时环境检查", [("排版验证", 1)])
+    with reviewed_pdf(raw, 1) as (doc, _):
+        with inspect_page(doc, 0) as (_, text, width, height):
+            same_text(
+                text.get_text_bounded(0, 0, width, height - 50), "排版验证", "试排正文"
+            )
+    return check("ready", f"{tools}，已从 Word 输出并回读 A4 测试页")
+
+
 def upstream(value):
     from materials_bridge import locate
 
@@ -166,8 +192,9 @@ def aggregate(rows, names):
 
 
 def diagnose(required, smoke=False, skill=None):
-    web = smoke or "web" in required
-    page = smoke or "native" in required
+    bundle = "bundle" in required
+    web = bundle or smoke or "web" in required
+    page = bundle or smoke or "native" in required
     doc = page or "word" in required or "materials" in required
     py = platform.python_version()
     rows = {
@@ -200,6 +227,14 @@ def diagnose(required, smoke=False, skill=None):
                 "检查 Windows 桌面 Word 授权与首次启动状态，可先使用 word 模式",
             )
 
+        if bundle and rows["word"]["status"] != "ready":
+            rows["pdf"] = check("blocked", "尚未通过 Word 实测，暂不进行合订试印")
+        else:
+            rows["pdf"] = attempt(
+                lambda: print_check(path, bundle),
+                "请检查 requirements-bundle.txt、PowerShell 和桌面 Word 的 PDF 导出与中文字体",
+            )
+
     if doc:
         try:
             with tempfile.TemporaryDirectory(prefix="scb 试排 ") as td:
@@ -209,6 +244,7 @@ def diagnose(required, smoke=False, skill=None):
                 "blocked", "无法创建或清理临时目录，检查可用空间及权限"
             )
             rows["word"] = check("blocked", "临时文档检查未完成")
+            rows["pdf"] = check("blocked", "临时文档检查未完成")
     else:
         documents(None)
     rows["upstream"] = (
