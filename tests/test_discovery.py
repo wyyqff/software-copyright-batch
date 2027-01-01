@@ -37,8 +37,10 @@ def case_brief(base, key="alpha"):
     # Frozen pre-V7 fixtures must retain their own three-seat eligibility rules.
     marker = batch.load(plan / "edition.json")
     marker.pop("policy", None)
+    marker.pop("market", None)
     batch.save(plan / "edition.json", marker)
     doc.pop("policy", None)
+    doc.pop("market", None)
     doc["edition"] = 4
     doc["sources"] = [
         source(
@@ -158,6 +160,8 @@ class Direction(unittest.TestCase):
         doc = batch.load(self.base / "plans/second/brief.json")
         self.assertEqual(len(doc["topics"]), 1)
         self.assertEqual(doc["policy"], "utility-1")
+        self.assertEqual(doc["market"], "中国大陆")
+        self.assertIn("reach", doc["topics"][0]["demand"])
         self.assertIn("demand", doc["topics"][0])
         self.assertEqual(doc["edition"], 4)
         self.assertEqual(doc["method"], "4.1")

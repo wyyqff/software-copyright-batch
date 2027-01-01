@@ -202,6 +202,46 @@ class ReviewStudio(unittest.TestCase):
             self.assertNotIn("<script>", mismatch)
 
     @unittest.skipUnless(os.getenv("SCB_TEST_CHROME") == "1", "需 Chrome")
+    def test_stacked_path_has_a_real_plane_and_project_ink_survives_dark_shell(self):
+        from playwright.sync_api import sync_playwright
+
+        with tempfile.TemporaryDirectory() as tmp, sync_playwright() as api:
+            folder = Path(tmp)
+            with api.chromium.launch(channel="chrome", headless=True) as browser:
+                page = browser.new_page(
+                    offline=True,
+                    java_script_enabled=False,
+                    reduced_motion="reduce",
+                    viewport={"width": 390, "height": 810},
+                )
+                page.set_default_timeout(2500)
+                page.goto(visual_report.preview(folder, "path", True).as_uri())
+                page.locator("#narrow").check()
+                plane = page.locator(".compact .path-plane:visible").first
+                bounds = plane.bounding_box()
+                self.assertIsNotNone(bounds)
+                self.assertGreater(bounds["width"], 150)
+                self.assertAlmostEqual(
+                    bounds["width"] / bounds["height"], 5 / 3, places=2
+                )
+                points = plane.locator(".path-point").evaluate_all(
+                    "els => els.map(e => e.getBoundingClientRect().x)"
+                )
+                self.assertGreater(len(set(points)), 1)
+
+                page.set_viewport_size(dict(width=1280, height=800))
+                page.goto(visual_report.preview(folder, "changes", False).as_uri())
+                page.locator("#night").check()
+                self.assertTrue(page.locator("#identity").is_checked())
+                ink = read_sample("changes")["identity"]["on_surface"]
+                rgb = [int(ink[i : i + 2], 16) for i in (1, 3, 5)]
+                number = page.locator(".grid .bar-line strong:visible").first
+                self.assertEqual(
+                    number.evaluate("e => getComputedStyle(e).color"),
+                    f"rgb({rgb[0]}, {rgb[1]}, {rgb[2]})",
+                )
+
+    @unittest.skipUnless(os.getenv("SCB_TEST_CHROME") == "1", "需 Chrome")
     def test_selection_survives_a_change_of_layout_viewport_and_representation(self):
         from playwright.sync_api import sync_playwright
 

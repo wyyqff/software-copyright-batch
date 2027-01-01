@@ -1,18 +1,16 @@
 """Validate layouts and scene references. Only check_captures reads actual web evidence."""
 
+import unicodedata
 from functools import lru_cache
 from hashlib import sha256
 from itertools import groupby
-import unicodedata
 
-from batch import checked, clean, digest, need
 import fieldbook
+from batch import checked, clean, digest, need
 from replay import visual_only, windows
 from research_review import concrete, norm, reference
 
-_STATES = dict(
-    baseline="before", changed="after", rejected="error", recovered="recovered"
-)
+_STATES = dict(baseline="before", changed="after", rejected="error", recovered="recovered")
 
 
 def template(*, modern=False):
@@ -200,8 +198,7 @@ def validate_layout(value, *, modern=False, distinct=True):
             f"样片「{label}」需填写等列的非空文本行",
         )
     need(
-        len({tuple(cell.strip() for cell in row) for row in records(panels["主区"])})
-        >= 2,
+        len({tuple(cell.strip() for cell in row) for row in records(panels["主区"])}) >= 2,
         "主区样片至少需要两行不同内容，表头不计入样本",
     )
     if "views" in specimen or "change" in specimen:
@@ -228,7 +225,7 @@ def validate_layout(value, *, modern=False, distinct=True):
     )
 
 
-def validate(value, *, modern=False):
+def validate(value, *, modern=False, require_actions=False):
     """Validate a prospective design, not the appearance or provenance of its result."""
     need(isinstance(value, dict), "缺少界面规划 visual")
     peers, options = value.get("peers"), value.get("options")
@@ -243,6 +240,15 @@ def validate(value, *, modern=False):
     need(len(refs) == len(peers), "同类界面原文重复")
     _distinct((p.get("note") for p in peers), "各界面的实际借鉴点")
     validate_layout(value, modern=modern)
+    if require_actions:
+        need(
+            "identity" in value and "interaction" in value,
+            "新计划请按 references/art.md 确认视觉参数和操作。用 art --study 任务类型比较两种走法，再填写 visual.identity 和 visual.interaction",
+        )
+    if "interaction" in value:
+        import action_design
+
+        action_design.resolve(value)
     if "identity" in value:
         import art
 

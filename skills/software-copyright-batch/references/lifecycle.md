@@ -48,10 +48,11 @@ $C = Join-Path $W "batch/cases/$id"
 
 | 当前要做的决定 | 操作与完成信号 |
 | --- | --- |
-| 还要不要做 | 先按[严格排除同题](demand.md)做 `flow scout "$P/brief.json" --json`。一条能完成的办法就淘汰，查不清就补原文。无需先评分，零合格不立项 |
+| 还要不要做 | 先按[严格排除同题](demand.md)做 `flow scout "$P/brief.json" --json`。一条能完成的办法就淘汰，查不清就补原文。新委托默认中国大陆。查到独立的重复使用、日常输入和跨渠道或跨场景证据才评分。零合格不立项 |
 | 现成办法到底差在哪 | 联网读原文、失败与修复，填 `$P/brief.json` 的 `sources` 和 `topics`。`flow shortlist $W --id $id --explain` 查入围理由，按题名补齐 `trials` |
 | 值不值得继续 | 按[同题对照](research-review.md)核实实际改善，`flow rank $W --id $id` 保留选中任务和样本。同一批次依次定案，后续项目能看到已选问题 |
-| 一眼能否找到操作对象 | 按[视觉规划](visual-plan.md)先用一条会让结论反转的样本决定看什么。将脱敏信息放入 `visual.specimen`，按内容选 `views`，给三案补 `grid` 和 `compact`。`flow visual $W --id $id --layout --blind` 试读宽窄窗口，再确定选择。可选用 `flow art $W --id $id --platform windows` 导出桌面视觉规范 |
+| 用户该怎样操作 | 选择[两种操作方式](art.md)，用 `flow art --study compare --json` 获取待填字段与检查问题，按实际任务换掉 compare。在[设计索引](design-library.md)查一处相关细节，补齐 V8 计划的 `visual.interaction` 与 `visual.identity`。保留其他视觉字段 |
+| 一眼能否找到操作对象 | 按[视觉规划](visual-plan.md)先用一条会让结论反转的样本决定看什么。将脱敏信息放入 `visual.specimen`，按内容选 `views`，给三案补 `grid` 和 `compact`。`flow visual $W --id $id --layout --blind` 试读宽窄窗口，再确定选择。定稿后用 `flow art $W --id $id --platform windows` 导出桌面视觉规范和命令试排 |
 | 哪项结果应先实现 | 在 `spec.json` 沿用 `topic`。填 `name/version`、`users/data`、`design/layout` 和 `architecture/difference/license_review`。按[业务能力](capabilities.md)与[同一任务八个环节](utility-depth.md)补 `benchmarks/capabilities` 与 `visual`。`flow design $W --id $id` 核对规格，汇入 `features` 并列出联动关系 |
 
 ## 实现和实测

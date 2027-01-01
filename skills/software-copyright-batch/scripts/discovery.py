@@ -170,6 +170,14 @@ def edition(plan, brief):
             and (policy is None or method == "4.1"),
             "选题筛选规则与建档时不同，恢复原始 policy",
         )
+        if "market" in brief or isinstance(stored, dict) and "market" in stored:
+            market = brief.get("market")
+            need(
+                policy == scout.POLICY
+                and isinstance(market, str)
+                and scout.market_name(market) == stored.get("market") == market,
+                "不能更改计划的目标市场，请恢复原始 market",
+            )
         scope = stored.get("product_only", False) if isinstance(stored, dict) else False
         need(
             type(scope) is bool
@@ -193,6 +201,7 @@ def edition(plan, brief):
                 "method",
                 "product_only",
                 "policy",
+                "market",
             }.intersection(brief),
             "缺少或混用了计划格式标识，按原版本恢复",
         )
@@ -220,9 +229,10 @@ def candidates(brief, ranked, prior_problems=()):
     fixed = brief.get("fixed")
     grouped = brief.get("method") == "4.1"
     strict = brief.get("policy") == scout.POLICY
-    market = (
-        {card["name"]: card for card in scout.screen(brief["topics"])} if strict else {}
-    )
+    market = {}
+    if strict:
+        cards = scout.screen(brief["topics"], market=brief.get("market"))
+        market = {card["name"]: card for card in cards}
     if fixed:
         need(len(ranked) == 1 and ranked[0]["name"] == fixed, "指定题目范围不一致")
     elif not strict:
@@ -493,9 +503,9 @@ def commitment(brief, selected):
     return fixed
 
 
-def check_context(name, trial, sources, *, record=None):
+def check_context(name, trial, sources, *, record=None, require_paths=False):
     if record is not None:
-        scout.bind(record, trial, name)
+        scout.bind(record, trial, name, require_paths=require_paths)
     need(
         isinstance(trial.get("need_url"), str)
         and (
@@ -737,7 +747,13 @@ def qualify(brief, ranked, peers, *, preview=False, explain=False, prior_problem
             f"对照需引用已读过的同行原文 {name}",
         )
         if brief.get("method") == "4.1":
-            check_context(name, trial, sources, record=records.get(name))
+            check_context(
+                name,
+                trial,
+                sources,
+                record=records.get(name),
+                require_paths="market" in brief,
+            )
         better = measured(trial, trial["after"])
         if scope := _switching_scope(trial):
             total, _ = _best_batch(trial, scope[0])

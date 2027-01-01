@@ -19,7 +19,7 @@
 }
 #reel-open {
   background: var(--brand);
-  color: var(--paper);
+  color: var(--on);
   border-color: transparent;
 }
 .enter-frame {
@@ -44,14 +44,14 @@ body:has(.reel[open]) {
   background: var(--paper);
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 6px;
   padding: 0;
-  box-shadow: 0 24px 90px #02071544;
+  box-shadow: 0 24px 90px #11141147;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
 }
 .reel::backdrop {
-  background: #101631ac;
+  background: #161817ac;
 }
 .reel-bar,
 .reel-title,
@@ -102,7 +102,7 @@ body:has(.reel[open]) {
   grid-template-columns: var(--index) minmax(0, 1fr);
 }
 .reel-index {
-  padding: 12px;
+  padding: 12px 0;
   overflow: auto;
   overscroll-behavior: contain;
   border-right: 1px solid var(--line);
@@ -118,9 +118,9 @@ body:has(.reel[open]) {
   font-size: 14px;
   text-align: left;
   border: 0;
-  padding: 11px;
-  border-radius: 8px;
-  margin: 0 0 4px;
+  padding: 12px 16px;
+  border-block-end: 1px solid var(--divider);
+  border-radius: 0;
   color: var(--body);
   background: transparent;
 }
@@ -151,6 +151,7 @@ body:has(.reel[open]) {
   background: var(--wash);
   color: var(--brand);
   font-weight: 650;
+  box-shadow: inset 3px 0 var(--brand);
 }
 .reel-stage {
   display: grid;
@@ -178,10 +179,9 @@ body:has(.reel[open]) {
   overflow: auto;
   overscroll-behavior: contain;
   background-color: var(--floor);
-  background-image: radial-gradient(var(--line) 1px, transparent 1px);
-  background-size: 10px 10px;
+  background-image: repeating-linear-gradient(-45deg, var(--divider) 0 1px, transparent 1px 7px);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 2px;
 }
 .reel-image {
   width: 100%;

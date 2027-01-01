@@ -320,7 +320,7 @@ def variant(option, index, ctx, selected):
     return (
         f'<label class="choice"><input type="radio" name="plan" id="{key}" aria-label="{title}"{flag}>'
         f'<span class="mini">{thumbnail(option, "grid", ctx)}{small}</span>'
-        f'<span class="variant-name">{title}{icon("check", 16)}</span></label>'
+        f'<span class="variant-name">{title}</span></label>'
     )
 
 
@@ -342,6 +342,11 @@ def controls(ctx):
         locate += (
             f'<label class="tool raw"><input type="checkbox" id="raw" aria-label="原表对照">'
             f"{icon('table-2', 16)}原表对照</label>"
+        )
+    if ctx.views:
+        locate += (
+            '<label class="tool density" title="缩短行距，查看同屏可比较的记录">'
+            f'<input type="checkbox" id="dense">{icon("list", 16)}紧凑</label>'
         )
     pixel = " checked" if not ctx.views else ""
     return (
@@ -366,9 +371,9 @@ def compare(plan, specimen, blind, proof=""):
     )
     default = "" if focus else " checked"
     rail = (
-        f'<aside class="switchboard"><fieldset class="chooser"><legend>布局方案</legend>{menu}'
+        f'<aside class="switchboard"><fieldset class="chooser"><legend class="sr">布局方案</legend>{menu}'
         f'<label class="choice all-choice"><input type="radio" name="plan" id="all"{default}>{icon("layout-grid", 17)}三案总览</label></fieldset>'
-        f'<span class="rail-tip">{icon("keyboard", 17)}<span>用方向键切换方案</span></span></aside>'
+        "</aside>"
     )
     deck = []
     for i, option in enumerate(options):
@@ -390,12 +395,12 @@ def compare(plan, specimen, blind, proof=""):
             )
     task = e(specimen["task"]) if ctx else "比较三种工作区结构"
     note = (
-        "点选记录，切换方案后继续查看同一条。"
+        "选中一条记录，切换方案时保留该项。"
         if keys
         else "比较任务所需的信息能否同时看见。"
     )
     if ctx and ctx.changed:
-        note = "切换条件，核对哪些预期值会变。样片展示预先推算的结果。"
+        note = "切换条件，对照样片预设的变化。"
     overview_note = (
         '<p class="guide-all">悬停查看同一区域，点选布局放大。尺寸为网格估算值，单位为像素。</p>'
         if focus
@@ -405,7 +410,7 @@ def compare(plan, specimen, blind, proof=""):
         '<div class="assignment"><h1>' + task + "</h1>"
         '<p class="guide-single">'
         + note
-        + (" 原尺寸可在画面内滚动。" if ctx else "")
+        + (" 原尺寸支持画面内滚动。" if ctx else "")
         + "</p>"
         + overview_note
         + "</div>"
@@ -422,8 +427,9 @@ def compare(plan, specimen, blind, proof=""):
     foot = "适应预览用于比较结构，尺寸和交互以实际软件为准。"
     extra = " rich" if focus else ""
     return (
-        f'<main class="desk{extra}"><style>{styles}</style>{keys}{rail}<div class="work">'
-        f'{instructions}{controls(ctx)}<div class="plans">{"".join(deck)}</div>'
+        f'<main class="desk{extra}"><style>{styles}</style>{keys}<div class="work">'
+        f'{instructions}<div class="dock">{rail}{controls(ctx)}</div>'
+        f'<div class="plans">{"".join(deck)}</div>'
         f"{detail}{proof}<footer>{foot}</footer></div></main>"
     )
 
@@ -661,8 +667,8 @@ def layout_page(visual, *, modern, blind, example=False, existing=False):
     head = specimen["task"] if modern else "工作区布局"
     tag = "匿名比选" if blind else "布局比选"
     extra = (
-        f'<label class="tool" title="切换方案栏"><input type="checkbox" id="focus" aria-label="收起方案栏">'
-        f'{icon("panel-left")}<span class="tool-caption">方案栏</span></label><span class="sep"></span>'
+        f'<label class="tool" title="显示或收起方案栏"><input type="checkbox" id="focus" aria-label="收起方案栏">'
+        f'{icon("columns-2")}<span class="tool-caption">方案栏</span></label><span class="sep"></span>'
     )
     label = ("虚构样片  /  " if example else "") + tag
     control, proof, custom = (
@@ -735,7 +741,7 @@ def sheet(base, plan, case, layout, platform, *, blind=False):
         scope = platform_review._inspect(case, spec_file)
         cfg = load(checked(case, "project.json"))
         rows = [
-            (ch["title"], [("原生实测", "images/" + ch["image"])])
+            (ch["title"], [("原生界面", "images/" + ch["image"])])
             for ch in cfg["manual"]["chapters"]
         ]
         evidence = scope.images
@@ -763,7 +769,7 @@ def sheet(base, plan, case, layout, platform, *, blind=False):
     tag = flow.hash_data(evidence)[:12]
     top = ui.topbar(
         "设计评审",
-        badge="实机截图",
+        badge="界面实图",
         extra=f'<span class="id-tag">{tag}</span><span class="sep"></span>',
     )
     content = (

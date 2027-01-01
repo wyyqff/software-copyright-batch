@@ -1,26 +1,24 @@
-# 软著产品设计与交付 · V7.1
+# 软著产品设计与交付 · V8.0
 
-给 Codex 一个方向，先找**现成工具做不到、使用者还得反复手工处理**的事。优先做功能齐全的 Windows 小工具。让同一份真实任务贯穿首屏操作、例外处理、纠错、撤回和交付后的再使用。也能改进已有软件，或单独整理材料初稿。**默认每款软件单独交付一个中文 ZIP。**
+给 Codex 一个方向，先查国内哪些人反复遇到同一个麻烦，现成办法能不能直接帮他们办完。只为有证据、有实际缺口的工作做工具。默认每款软件单独交付一个中文 ZIP。也可单独做选题、改软件或整理材料初稿。
 
-[开始使用](#一句话开始)　·　[使用导览](#先看怎么做)　·　[Skill 入口](skills/software-copyright-batch/SKILL.md)　·　[本版改进与依据](docs/iteration-v71.md)　·　[安装](#安装)
+[开始使用](#一句话开始)　·　[本地交互导览](#先看怎么做)　·　[Skill 入口](skills/software-copyright-batch/SKILL.md)　·　[本版改进与依据](docs/iteration-v8.md)　·　[安装](#安装)
 
-![选题评审示例。对照真实的撤回批量改名求助和微软现行操作说明，淘汰已有解法的选题。](docs/guide-v7.png)
+![界面评审示例。门洞、计价依据和六项变化放在同一屏。](docs/guide-v8.png)
 
-**V7.1 默认通过代码导入、测试和读回。** 不操作用户键盘和鼠标，不抢焦点，不向真实业务库写入。使用[隔离的程序视图](skills/software-copyright-batch/references/windows-offscreen.md)核对宽窄布局。正式验收的八个环节禁止借用演示图。选题增加“数值相同、含义不同”的反例，界面把当前对象和全局结果分开表达。
+**为什么有人求助，仍然放弃立项？** 看[国内四个案例](docs/domestic-v8.png)。几万张照片可能只整理一次。合并打印缺少的功能，在制作 PDF 时就能解决。新委托先核工作触发频率、日常输入、独立用户和现成路径。[筛选方法](skills/software-copyright-batch/references/demand.md)
 
-**[V7.0](docs/iteration-v7.md) 先淘汰同题，再比较价值。** 只需查到一条能办成的现成路径即可淘汰。不足以判断就继续找。没有合格题目时可以零立项。通过筛选的任务才按使用者现在的手工办法核对收益。新增[筛选说明](skills/software-copyright-batch/references/demand.md)、[功能完整性](skills/software-copyright-batch/references/utility-depth.md)和[桌面小工具设计](skills/software-copyright-batch/references/windows-utility.md)。
+**怎么让每款软件用起来不一样？** 先拿同一份内容试两种操作，再比较布局。单件转换、批量处理、原文对照、画布、时间轴和连续录入各有自己的试法。可以[看按钮与错误反馈](docs/controls-v8.png)，或检索[340 篇文章与 477 份组件指南](skills/software-copyright-batch/references/design-library.md)。示例只演示判断过程，软件外观依据各自的使用场景设计。
 
-**V6.1** 可以只采集目标 Windows 窗口，把预期值定位到原图，提前找出同图重复、尺寸不符和只在其他场景出现的结果。更新了 C# 源码复核和原生操作指引。[改进记录和命令](docs/iteration-v61.md)。
-
-**V6.0** 把选题、功能和界面放到同一笔业务里看。一个现成的捷径能否抵消换工具的好处？拿掉一条关键规则，验收结果会不会照样通过？改了展墙计价方式，用户能否一眼看出增费最多的项目换成了运输？[查看这三个例子](docs/iteration-v6.md)。
+**默认用代码导入和验证。** 按[隔离实测说明](skills/software-copyright-batch/references/windows-offscreen.md)核对宽窄布局，不操作用户键盘和鼠标，不向真实业务库写入。正式验收与演示证据分开。
 
 ## 一句话开始
 
 已安装时，在 Codex 里告诉助手要做到哪一步。
 
-> 用 $software-copyright-batch，以小型制造车间为方向，找出最值得减少返工的一项工作。查到现成解法就换题，做成 Windows 解压即用的工具，按实际版本整理软著内部稿。只交一个中文压缩包。
+> 用 $software-copyright-batch，从国内常见的办公附件收发、补交与退改中，找出多个岗位反复手工做的工作。查到现成解法就换题，做成 Windows 解压即用的工具，按实际版本整理软著内部稿。只交一个中文压缩包。
 
-> 用 $software-copyright-batch，先评估印刷后道方向。只推荐仍有独立求助且已有工具无法解决的任务，列出淘汰理由。先不做软件。
+> 用 $software-copyright-batch，先评估国内个人电脑文件整理方向，排除一次搬家和偶发故障。只推荐仍有独立求助且已有工具无法解决的任务，列出淘汰理由。先不做软件。
 
 > 用 $software-copyright-batch，只改这个已有软件。保留数据和快捷键，解决连续录入容易选错行、改完回不到原处的问题。不要重做材料。
 
@@ -32,19 +30,19 @@
 
 ```powershell
 $flow = 'skills/software-copyright-batch/scripts/flow.py'
-$out = Join-Path $env:TEMP 'software-copyright-batch-v7'
+$out = Join-Path $env:TEMP 'software-copyright-batch-v8'
 python -B $flow preview $out --tour
 ```
 
-在浏览器打开打印出的 `使用导览-….html`，四个 HTML 放在一起。点击“选题建议”，切换三条真实求助，对照公开说明。展开步骤看具体做法。只有把委托发给助手才会开始工作。
+在浏览器打开命令输出的 `使用导览-….html`，保留同目录的三份样例。点击下列页面即可试用。页面使用本地样例，不启动项目或上传内容。
 
-| 可以亲手试的地方 | 看看哪个决定会改变 |
+| 页面 | 可以亲手试的判断 |
 | --- | --- |
-| 选题建议 | 查批量改名、截图落盘和纯文本粘贴为什么被淘汰。仍靠手工时再展开工作量对照，检查首次设置会不会抵消收益 |
-| 只做软件 | 对照正确计价和漏扣门洞两次报价。封顶 450 元时，错误结果也能通过。取消封顶后，能看出差多少吗？ |
-| 字幕与批注 | “银沙城”和“银沙埕”只差一个字。选中争议句，切换布局、窄窗与原表，核对手记、音轨和时码是否仍指向同一处 |
-| 改稿与费用 | 先找增费最多的项目。再扣掉 2 米门洞，观察哪项变成第一，哪几条金额和依据应当保持原样 |
-| 笔迹与留白 | 选 A3，依次试“抬笔留空”和“连接两端”。保持画面比例，分清真实笔迹、留白范围和拟接线，找出受影响的两端 |
+| 界面评审 | 在同一组数字上切换卡片和图纸。扣除门洞后，增费最多的项目从展墙换成运输，六项合计从 +1,110 元变为 +210 元。下方可继续试字幕、改稿和笔迹三个布局样例 |
+| 国内选题 | 读表格合并、相片整理、表内图片和双面打印四个公开案例。找出哪条原文足以淘汰候选，哪条只是征集意见 |
+| 按钮与反馈 | 输入 10 米，核对提示与保留的旧结果。改为 2 米，应用，再撤销。检查未受影响的费用 |
+| 工作流程 | 选择委托范围和目标平台，查每步要做出的决定、命令和完成条件 |
+| 设计资料 | 按标题、八个主题或来源筛选。选择主题后查看建议改法和相应验收动作。打开原文才联网 |
 
 有自己的设计时可[直接对照两三张脱敏截图](skills/software-copyright-batch/references/visual-plan.md)，也可读一份已有布局。等尺寸图支持拖动分界线和方向键对照。实图含有的文字仍可见，生成的页面留在本机。
 
@@ -52,9 +50,9 @@ python -B $flow preview $out --tour
 
 | 阶段 | 助手要做出的判断 |
 | --- | --- |
-| [选题](skills/software-copyright-batch/references/product-playbook.md) | 先查内置、龙头、开源、插件和小工具，覆盖就淘汰。找至少两位独立当事人的近期重复手工经历，核实损失和可用输入。指定题也要排重，确认已覆盖就说明现成办法 |
+| [选题](skills/software-copyright-batch/references/product-playbook.md) | 先查内置、龙头、开源、插件和小工具，覆盖就淘汰。新题默认中国大陆。查两位独立当事人的反复手工经历，交叉核对渠道、使用场景与日常输入。指定题也要排重，确认已覆盖就说明现成办法 |
 | [功能](skills/software-copyright-batch/references/capabilities.md) | 从交出去的结果倒推至少三条完整流程。用两个外表相似、结论不同的输入找出核心规则。按产品类型规划约 40 项可独立演示的能力，按钮、单位和重复入口合并计算 |
-| [界面](skills/software-copyright-batch/references/ui-playbook.md) | 对照两款成熟同行。先试信息应该怎样呈现，再用同一笔材料盲比三种布局。最难的操作先在目标平台做通，再把有效的设计带到相邻页面、弹窗和错误状态 |
+| [界面](skills/software-copyright-batch/references/ui-playbook.md) | 对照两款成熟同行，先试两条操作路径，再用同一笔材料盲比三种布局。最难的操作先在目标平台做通，再把有效的设计带到相邻页面、弹窗和错误状态 |
 | [开发与实测](skills/software-copyright-batch/references/engineering-playbook.md) | 核实既有组件和许可，行业规则自行实现。按业务选择 Windows 桌面、本地服务或离线网页。演示区可切换、重置，与正式数据隔离。复用少量样本，确认变更、拒绝、纠错、重开和交接结果 |
 | [材料与交付](skills/software-copyright-batch/references/lifecycle.md) | 按委托核当次要求和同版实机证据，核页、解压复测、逐项交接。受阻项保留原件，继续其余项目。旧稿与未经核实的信息单列 |
 
@@ -62,6 +60,8 @@ python -B $flow preview $out --tour
 
 ```powershell
 python -B $flow guide new --product-only --platform windows
+python -B $flow library 按钮 --limit 5
+python -B $flow art --study queue --json
 python -B $flow methods discover --case 旧故障
 python -B $flow methods design --platform windows --case 窄窗
 python -B $flow methods design --platform web --issue '高密度的中文表格行高与焦点'
@@ -116,8 +116,8 @@ Copy-Item -LiteralPath 'skills/software-copyright-batch' -Destination $dest -Rec
 
 ## 版本与回退
 
-V7.0 新建计划在 `edition: 4`、`method: "4.1"` 上增加 `policy: "utility-1"`。旧项目不追填用户求助。保留旧版工作区和手改件，续做先查 `next`，只核历史成品用 `verify-history`。个人交付位置、工作区、身份和历史资料保存在仓库外。
+V8.0 新计划沿用 V7 的筛选策略，并将目标市场从建档贯穿到规格，界面定案需明确两种操作的取舍和视觉参数。旧项目不追填用户求助。保留旧版工作区和手改件，续做先查 `next`，只核历史成品用 `verify-history`。个人交付位置、工作区、身份和历史资料保存在仓库外。
 
-[升级前的 V6.1 分支](https://github.com/wyyqff/software-copyright-batch/tree/backup/v6.1-before-v7)可单独克隆用于恢复。回退前保存当前安装目录，按[回退步骤](docs/iteration-v5.md#回退)切换指令和脚本。旧版摘要复核见[版本边界](docs/iteration-v61.md#版本边界)。
+[升级前的 V7.1 分支](https://github.com/wyyqff/software-copyright-batch/tree/backup/v7.1-before-v8)可单独克隆用于恢复。回退前保存当前安装目录，按[回退步骤](docs/iteration-v5.md#回退)切换指令和脚本。旧版摘要复核见[版本边界](docs/iteration-v61.md#版本边界)。
 
 [维护方法](skills/software-copyright-batch/references/maintenance.md) · [V5.1 改进](docs/iteration-v51.md) · [V5 设计与借鉴](docs/iteration-v5.md) · [V4.1 复盘](docs/iteration-v41.md) · [V4 来源](docs/sources-v4.md) · [早期研读索引](docs/reading-index.md)

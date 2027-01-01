@@ -6,19 +6,40 @@ import sys
 
 import demand
 from batch import load, need
+from research_review import example_text
 
 POLICY = "utility-1"
 LABEL = {"covered": "淘汰", "research": "待查", "eligible": "可对照"}
 
 
-def screen(rows):
+def market_name(value):
+    """Open briefs default to mainland users. No free-form disable switch."""
+    if value is None:
+        return demand.DEFAULT_MARKET
+    need(
+        isinstance(value, str)
+        and 1 < len(value.strip()) <= 48
+        and demand.valid_market(value)
+        and not any(c in value for c in "\r\n\\/"),
+        "目标市场须为委托明确的地区或客户简称，默认中国大陆",
+    )
+    return value.strip()
+
+
+def market_option(cmd):
+    cmd.add_argument(
+        "--market", help="默认中国大陆。仅在委托另有要求时写明地区或客户简称"
+    )
+
+
+def screen(rows, *, market=demand.DEFAULT_MARKET):
     need(
         isinstance(rows, list) and rows and all(isinstance(r, dict) for r in rows),
         "请提供至少一条带 demand 的候选记录",
     )
     return [
         dict(name=str(r.get("name") or "").strip() or f"线索 {i}", **card)
-        for i, (r, card) in enumerate(zip(rows, demand.pool(rows)), 1)
+        for i, (r, card) in enumerate(zip(rows, demand.pool(rows, market=market)), 1)
     ]
 
 
@@ -32,9 +53,24 @@ def next_step(cards, fixed=False):
     return "本轮全被覆盖。更换人群与核心任务继续找，保留本轮反例。"
 
 
-def report(data):
-    rows = data.get("topics", [data]) if isinstance(data, dict) else data
-    cards = screen(rows)
+def report(data, *, market=None):
+    brief = data if isinstance(data, dict) and "topics" in data else {}
+    rows = brief.get("topics", [data] if isinstance(data, dict) else data)
+    if "market" in brief:
+        stored = brief["market"]
+        need(
+            isinstance(stored, str)
+            and market_name(stored) == stored
+            and (market is None or market_name(market) == stored),
+            "目标市场与计划不一致，按建档时的范围核查",
+        )
+        market = stored
+    elif market is None and brief.get("edition") == 4 and brief.get("policy") == POLICY:
+        # A complete V7 brief keeps its old screening rule. Loose rows do not.
+        market = None
+    else:
+        market = market_name(market)
+    cards = screen(rows, market=market)
     fixed = isinstance(data, dict) and bool(data.get("fixed"))
     return dict(
         candidates=cards,
@@ -49,6 +85,7 @@ def attach(commands):
         description="从候选数组、单条记录或 brief.json 排查已有解法。只读本地证据，不联网，不立项。",
     )
     cmd.add_argument("input", metavar="文件或 -", help="UTF-8 JSON，- 表示标准输入")
+    market_option(cmd)
     cmd.add_argument("--json", action="store_true", help="供下一步读取，包括逐项原因")
 
 
@@ -64,7 +101,7 @@ def run(args):
         )
     else:
         data = load(Path(args.input))
-    result = report(data)
+    result = report(data, market=args.market)
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:
@@ -74,6 +111,11 @@ def run(args):
                 row["name"],
                 " · ".join(row["reasons"]) or row["task"],
             )
+            if row["state"] == "eligible" and "breadth" in row:
+                info = row["breadth"]
+                c, n = info["channels"], info["scenes"]
+                note = "同分优先" if min(c, n) >= 2 else "再找不同渠道与场景的交叉印证"
+                print(f"  {c} 个渠道 / {n} 个场景 · {note}，不能据此估算用户总数")
         print(result["action"])
     return 0
 
@@ -98,7 +140,7 @@ def trial_fields(record):
     )
 
 
-def bind(record, trial, name):
+def bind(record, trial, name, *, require_paths=False):
     """No swap from the user's core task to a convenient demonstration."""
     need(
         trial["task"] == record["task"] and trial["output"] == record["output"],
@@ -141,6 +183,18 @@ def bind(record, trial, name):
         need(
             trial.get("blocker") == reports[source]["cost"],
             f"{name} 受阻须将原帖已记录的实际损失原样绑定到 blocker，不可自设限制",
+        )
+    if require_paths and trial.get("metric") != "blocked":
+        # Preserve signs and units. Multiple witnesses of the same operation
+        # need a single comparison, but don't silently drop a known alternative.
+        tested = {example_text(reports[url]["workaround"]) for url in seen}
+        need(
+            all(
+                example_text(s["workaround"]) in tested
+                for s in reports.values()
+                if s.get("can_finish") is True
+            ),
+            f"{name} 还有已证实可完成的手工路径，请并入 alternatives 后比较实际代价",
         )
     if trial.get("metric") == "steps":
         need(

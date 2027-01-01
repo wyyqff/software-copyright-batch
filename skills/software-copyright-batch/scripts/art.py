@@ -10,6 +10,7 @@ from html import escape
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import action_design
 from batch import checked, digest, link, need, slug
 
 PLATFORMS = {"web": "网页", "windows": "Windows", "service": "服务客户端"}
@@ -441,7 +442,7 @@ def _role_notes(roles, windows):
             )
 
 
-def _guide(spec, visual, values, platform, fit, roles=()):
+def _guide(spec, visual, values, platform, fit, roles=(), actions=None):
     name = _plain(spec.get("name")) or _plain(spec["topic"])
     need(name, "请核对项目名或选题")
     lines = [
@@ -553,7 +554,7 @@ def _guide(spec, visual, values, platform, fit, roles=()):
     pages, dialogs = visual.get("pages", {}), visual.get("dialogs", [])
     need(isinstance(pages, dict) and isinstance(dialogs, list), "请核对页面与弹窗清单")
     rules = component_rules(visual, selected)
-    if pages or dialogs or values or rules:
+    if pages or dialogs or values or rules or actions:
         lines.append("## Components")
         if values:
             lines.append("正文与错误提示均置于工作面。主操作使用成对的底色和文字色。")
@@ -563,6 +564,7 @@ def _guide(spec, visual, values, platform, fit, roles=()):
             note(_plain(page), focus)
         if dialogs:
             note("弹窗", "、".join(_plain(label) for label in dialogs))
+        lines.extend(action_design.notes(actions, visual, platform == "windows", _plain))
     if roles:
         lines.extend(_role_notes(roles, platform == "windows"))
     return "\n\n".join(lines) + "\n"
@@ -643,7 +645,7 @@ def _role_xaml(role):
     return [*rows, "  </Style>"]
 
 
-def _xaml(values, fit=None, roles=()):
+def _xaml(values, fit=None, roles=(), actions=None):
     rows = [
         '<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"',
         '    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">',
@@ -657,12 +659,14 @@ def _xaml(values, fit=None, roles=()):
         rows.append(f'  <{kind} x:Key="Scb{key.title()}">{values[key]}</{kind}>')
     for role in roles:
         rows.extend(_role_xaml(role))
+    if actions:
+        rows.extend(action_design.xaml(actions))
     if fit:
         rows.extend(fit.resources())
     return "\n".join([*rows, "</ResourceDictionary>", ""])
 
 
-def render(spec, platform="web"):
+def render(spec, platform="web", *, require_actions=False):
     """Select only reusable directions. Never copy samples, peer URLs or benchmark inputs."""
     need(platform in PLATFORMS, "请选择 web、windows 或 service")
     visual = spec.get("visual", {})
@@ -674,14 +678,24 @@ def render(spec, platform="web"):
 
     fit = adaptive.derive(visual)
     roles = validate_roles(visual)
-    files = {"DESIGN.md": _guide(spec, visual, values, platform, fit, roles)}
+    actions = action_design.resolve(visual)
+    if require_actions or "market" in spec:
+        need(
+            values and actions,
+            "请按 references/art.md 补齐 visual.identity 和 visual.interaction",
+        )
+    files = {"DESIGN.md": _guide(spec, visual, values, platform, fit, roles, actions)}
     if values:
+        if actions:
+            files["Commands.html"] = action_design.board(actions, css(values))
         if platform == "windows":
-            files["Tokens.xaml"] = _xaml(values, fit, roles)
+            files["Tokens.xaml"] = _xaml(values, fit, roles, actions)
         else:
             files["tokens.css"] = css(values) + ("\n" + fit.css() if fit else "")
             if roles:
                 files["tokens.css"] += _role_css(roles)
+            if actions:
+                files["tokens.css"] += action_design.COMMAND_CSS
     return files
 
 
@@ -689,7 +703,7 @@ def _directory(path):
     need(path.is_dir() and not link(path), "只接受已存在的真实目录，禁止链接或目录联接")
 
 
-def export(work, key, platform="web"):
+def export(work, key, platform="web", *, require_actions=False):
     """Publish an immutable directory in the selected plan, not in the application."""
     import flow
 
@@ -703,7 +717,7 @@ def export(work, key, platform="web"):
         need(checked(plan, name).stat().st_nlink == 1, "计划文件禁止硬链接")
     before = digest(plan / "spec.json")
     spec, _ = flow.plan_spec(plan)
-    texts = render(spec, platform)
+    texts = render(spec, platform, require_actions=require_actions)
     need(before == digest(checked(plan, "spec.json")), "导出期间规格有变化，请重试")
     files = {name: text.encode("utf-8") for name, text in texts.items()}
     folder = plan / "art"
@@ -735,10 +749,45 @@ def export(work, key, platform="web"):
     return target
 
 
+def study_brief(shape):
+    """A blank patch, never a default skin, invented trial or automatic winner."""
+    from dataclasses import asdict
+
+    topic = {
+        "direct": "按钮与命令", "queue": "列表与表格", "compare": "文字与层级",
+        "form": "表单与反馈", "canvas": "布局与导航", "timeline": "动态与可达性",
+    }[shape]
+    study = action_design.STUDIES[shape]
+    return {
+        "exercise": asdict(study),
+        "library": topic,
+        "roles": action_design.ROLES,
+        "instructions": "先对照同一笔材料，再填空。只合并 visual_patch 里的两个字段，不覆盖其他设计或已有手改。",
+        "visual_patch": {
+            "identity": {**dict.fromkeys((*COLORS, "font"), ""), **dict.fromkeys(METRICS)},
+            "interaction": {
+                "shape": shape,
+                "trials": dict.fromkeys(study.options, ""),
+                "winner": "",
+                "commands": [{"label": "", "effect": "", "role": "primary"}],
+                "messages": dict.fromkeys(action_design.MESSAGES, ""),
+            },
+        },
+    }
+
+
 def _options(parser):
-    parser.add_argument("work", type=Path)
-    parser.add_argument("--id", required=True)
+    parser.add_argument("work", type=Path, nargs="?", help="导出时指定工作区")
+    parser.add_argument("--id", help="导出时指定计划 ID")
     parser.add_argument("--platform", choices=PLATFORMS, default="web")
+    parser.add_argument("--json", action="store_true", help="配合 --study 返回试排问题和待填字段")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--study", choices=action_design.STUDIES, help="不读写项目，比较两种操作方式"
+    )
+    group.add_argument(
+        "--require-actions", action="store_true", help="导出时要求命令分层和状态试排"
+    )
 
 
 def attach(commands):
@@ -749,7 +798,19 @@ def attach(commands):
 
 def run(args):
     try:
-        target = export(args.work, args.id, args.platform)
+        if getattr(args, "study", None):
+            need(not args.work and not args.id, "--study 不读取工作区，请单独调用")
+            if getattr(args, "json", False):
+                print(json.dumps(study_brief(args.study), ensure_ascii=False, indent=2))
+            else:
+                print(action_design.study_text(args.study))
+            return 0
+        need(not getattr(args, "json", False), "art --json 仅用于 --study 试排")
+        need(args.work and args.id, "导出须提供工作区和 --id，试排方法可用 --study")
+        target = export(
+            args.work, args.id, args.platform,
+            require_actions=getattr(args, "require_actions", False),
+        )
     except (ValueError, OSError, TypeError, KeyError, AttributeError) as exc:
         print("未导出视觉规范", exc)
         return 1
@@ -757,6 +818,8 @@ def run(args):
     companion = target / ("Tokens.xaml" if args.platform == "windows" else "tokens.css")
     if companion.is_file():
         print(companion)
+        if (target / "Commands.html").is_file():
+            print(target / "Commands.html")
     else:
         print("当前仅整理已有方向。可按文中提示补充 visual.identity 后再导出。")
     return 0

@@ -53,7 +53,15 @@ def folder(base, name):
 
 
 def start(
-    base, key, direction, *, edition=4, catalog=None, fixed=None, product_only=False
+    base,
+    key,
+    direction,
+    *,
+    edition=4,
+    catalog=None,
+    fixed=None,
+    product_only=False,
+    market=None,
 ):
     plan = folder(folder(base, "plans"), slug(key))
     need(
@@ -66,8 +74,10 @@ def start(
         need(modern and discovery.useful(clean(fixed)), "指定题目需要明确的短名称")
     need(not product_only or modern, "仅软件开发模式需要新计划")
     scope = {"product_only": True} if product_only else {}
+    need(modern or market is None, "旧格式不能更改目标市场")
     if modern:
         scope["policy"] = scout.POLICY
+        scope["market"] = scout.market_name(market)
     past = discovery.library(load(catalog)) if catalog is not None else []
     plan.mkdir(parents=True)
     if modern:
@@ -152,6 +162,22 @@ def points_and_exclusion(item):
     return points, exclude
 
 
+def topic_order(brief):
+    """Prefer cross-channel, cross-setting evidence only on equal points."""
+    corroborated = set()
+    if "market" in brief:
+        corroborated = {
+            clean(row["name"])
+            for row in brief["topics"]
+            if demand.cross_context(row.get("demand"))
+        }
+
+    def order(name, points):
+        return -points, name not in corroborated
+
+    return order
+
+
 def ranked_inputs(brief, ranking):
     """Recompute intrinsic scores only. Peer matches belong to the earlier day."""
     rows = brief["topics"]
@@ -170,7 +196,8 @@ def ranked_inputs(brief, ranking):
         names.add(name.casefold())
         points, exclude = points_and_exclusion(row)
         scores.append((name, points, exclude))
-    scores.sort(key=lambda row: -row[1])
+    order = topic_order(brief)
+    scores.sort(key=lambda row: order(row[0], row[1]))
     for (name, points, exclude), entry in zip(scores, ranking):
         need(
             isinstance(entry, dict)
@@ -279,7 +306,8 @@ def rank(base, plan, *, preview=False, explain=False, local_preview=False):
                 exclude=exclude,
             )
         )
-    ranking.sort(key=lambda x: -x["points"])
+    order = topic_order(brief)
+    ranking.sort(key=lambda x: order(x["name"], x["points"]))
     extra = {}
     if modern:
         if locked is not None:
@@ -301,6 +329,8 @@ def rank(base, plan, *, preview=False, explain=False, local_preview=False):
         extra = dict(edition=4, peers=peers, profile=profile, titles=dict(records))
         if "policy" in brief:
             extra["policy"] = brief["policy"]
+        if "market" in brief:
+            extra["market"] = brief["market"]
         if brief.get("product_only"):
             extra["product_only"] = True
         if "method" in brief:
@@ -421,6 +451,8 @@ def outline(decision):
         design["method"] = decision["method"]
         if "policy" in decision:
             design["policy"] = decision["policy"]
+        if "market" in decision:
+            design["market"] = decision["market"]
         if decision.get("product_only"):
             design["product_only"] = True
     primary = decision.get("agreement", {})
@@ -472,6 +504,7 @@ def current(plan):
         decision.get("edition", 3) == discovery.edition(plan, brief)
         and decision.get("method") == brief.get("method")
         and decision.get("policy") == brief.get("policy")
+        and decision.get("market") == brief.get("market")
         and decision.get("product_only", False) is brief.get("product_only", False),
         "选题格式不一致，请重新 rank",
     )
@@ -514,6 +547,7 @@ def plan_spec(plan):
         spec.get("edition", 3) == edition
         and spec.get("method") == decision.get("method")
         and spec.get("policy") == decision.get("policy")
+        and spec.get("market") == decision.get("market")
         and spec.get("product_only", False) is decision.get("product_only", False),
         "规格版本须与选题格式一致",
     )
@@ -544,7 +578,7 @@ def local_spec(plan, *, derive=False):
         if derive:
             spec["features"] = capabilities.features(spec.get("capabilities"))
         capabilities.validate(spec)
-        visual_plan.validate(spec.get("visual"), modern=modern)
+        visual_plan.validate(spec.get("visual"), modern=modern, require_actions="market" in spec)
     keys = (
         "users",
         "data",
@@ -1014,6 +1048,7 @@ def platform_spec(base, plan):
 
 def main():
     import art
+    import design_library
     import methods
     import native_index
     import window_fit
@@ -1021,7 +1056,7 @@ def main():
 
     parser = argparse.ArgumentParser(
         prog="flow.py",
-        description="软件与软著交付 · V7.1",
+        description="软件与软著交付 · V8.0",
         usage="%(prog)s 命令 [参数]",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""从这一行开始
@@ -1030,7 +1065,7 @@ def main():
   先看界面       preview 输出目录 --tour            中文导览与三份交互示例
 
 按目的查命令
-  借鉴成熟方法   methods
+  借鉴成熟方法   methods · library 按钮 · art --study compare
   选题与规划     scout · start · shortlist · rank · catalog
   设计与实现     preview · visual · art · design · window-fit
   实测与复核     prepare · probe · diagnose · evidence · checklist
@@ -1045,6 +1080,7 @@ def main():
     )
     route.attach(commands)
     methods.attach(commands)
+    design_library.attach(commands)
     native_index.attach(commands)
     scout.attach(commands)
     window_fit.attach(commands)
@@ -1240,6 +1276,7 @@ def main():
             sub.add_argument(
                 "--fixed", help="仅在用户已指定唯一题目时填写该短题名，仍做同题验收"
             )
+            scout.market_option(sub)
             sub.add_argument(
                 "--history", type=Path, help="只读导入已授权的产品特征数组"
             )
@@ -1283,6 +1320,8 @@ def main():
         return window_fit.run(args)
     if args.cmd == "evidence":
         return native_index.run(args)
+    if args.cmd == "library":
+        return design_library.run(args)
     if args.cmd in ("guide", "methods", "art"):
         return {"guide": route, "methods": methods, "art": art}[args.cmd].run(args)
     if args.cmd == "preview":
@@ -1349,6 +1388,7 @@ def main():
             args.direction,
             catalog=args.history,
             fixed=args.fixed,
+            market=args.market,
             product_only=args.product_only,
         )
     plans = folder(base, "plans")

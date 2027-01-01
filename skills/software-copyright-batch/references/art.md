@@ -7,9 +7,67 @@ python -B scripts/flow.py art $W --id alpha
 python -B scripts/flow.py art $W --id alpha --platform windows
 ```
 
-脚本用 `flow.plan_spec` 核对立项和首条同题任务，按[Google Labs DESIGN.md](https://github.com/google-labs-code/design.md) 的 alpha 格式输出。参考 [Ant Design 的实例](https://raw.githubusercontent.com/ant-design/ant-design/master/DESIGN.md)，把可直接用的数值放在 YAML 开头，把主工作区、窄窗取舍、页面重点、弹窗与操作反馈写在正文。没有 `visual.identity` 时只整理已有方向，给出填写提示。旧计划无需为此补字段。
+脚本用 `flow.plan_spec` 核对立项和首条同题任务，按[Google Labs DESIGN.md](https://github.com/google-labs-code/design.md) 的 alpha 格式输出。参考 [Ant Design 的实例](https://raw.githubusercontent.com/ant-design/ant-design/master/DESIGN.md)，把可直接用的数值放在 YAML 开头，把主工作区、窄窗取舍、页面重点、弹窗与操作反馈写在正文。新建的 V8 计划需写明 `visual.identity` 和 `visual.interaction`。早期计划缺少视觉标识时仍可整理既有方向，按需补字段。
 
 提供 `visual.specimen.views` 后，正文会按选定布局中的实际区域提取组件规则。例如时码与批注要用同一标尺，并排原文只标出分歧。窄窗收起了哪些区域，会列出相应的返回要求。若有[两组条件](visual-plan.md#用一个变化检验布局)，加入切换时保留选区、刻度和顺序的要求。这些约束来自布局与类型，正文不需要带入原始数据行。
+
+## 在排位置之前先比操作
+
+试两种**处理同一对象的方式**，再比较宽窄布局。下列命令只打印试排办法和取舍问题，不读取项目，也不需要窗口。选择最影响结果的一行即可。
+
+```powershell
+python -B scripts/flow.py art --study compare
+python -B scripts/flow.py art --study compare --json
+```
+
+加 `--json` 会给出试排问题、两种操作方式、[检索主题](design-library.md)和空白 `visual_patch`。按实际结果补齐后，仅将其中的 `identity` 和 `interaction` 合入 `visual`。不要把整个返回值写进计划。现有手改优先，不预选赢家、配色或字号。
+
+| `--study` 参数 | 第一个办法 | 第二个办法 | 看什么 |
+| --- | --- | --- | --- |
+| `direct` | `live` 随输入更新 | `proof` 先校样再生成 | 换输入后是否误取旧结果 |
+| `queue` | `inline` 逐行就地改 | `exceptions` 逐项处理例外 | 能否只重试失败项 |
+| `compare` | `paired` 双列同步 | `delta` 原位置逐处审阅 | 总量相同能否定位局部变化 |
+| `canvas` | `handles` 原件上的控制柄 | `inspector` 独立数值检查器 | 边缘目标是否被标注盖住 |
+| `timeline` | `range` 区间选取 | `cue` 按事件跳转 | 能否只改一个时间边界 |
+| `form` | `sections` 分组连续录入 | `guided` 条件分步 | 条件改变时能否留住其他输入 |
+
+在同一份脱敏材料中找一个容易犯的错。把两个办法各走到这个错误和恢复处，观察哪些依据不能同时看清，哪一步会误改相邻项。先用草图或程序视图即可，记录观察方法，不虚构试用结论。两种都不好就调整方案。`winner` 选择操作方式，`visual.choice` 另选区域布局，不能通过换色或镜像代替这两次判断。
+
+新作在 `visual` 增加下列 `interaction` 对象，配合下一节的 `identity`。例中任务是核对两份修订内容。仅示范字段，不使用任何真实名称、编号或文件路径。
+
+```json
+{
+  "shape": "compare",
+  "trials": {
+    "paired": "在双列草图中两行的增减方向同时可见，窄窗改为逐对上下排列。",
+    "delta": "在差异草图中只看一处，核实相反方向的改动还要再展开一行。"
+  },
+  "winner": "paired",
+  "commands": [
+    {"label": "采用所选修订", "effect": "apply-selection", "role": "primary"},
+    {"label": "撤销修订", "effect": "restore", "role": "undo"},
+    {"label": "查看依据", "effect": "inspect", "role": "secondary"},
+    {"label": "另存副本", "effect": "save-copy", "role": "more"},
+    {"label": "清空草稿", "effect": "discard", "role": "danger"}
+  ],
+  "messages": {
+    "blocked": "请先选择需要修订的行",
+    "busy": "正在写入所选修订",
+    "failed": "目标文件被占用，草稿已保留。关闭文件后重试",
+    "done": "修订已写入副本，原件保持不变"
+  }
+}
+```
+
+```powershell
+python -B scripts/flow.py art $W --id alpha --platform windows --require-actions
+```
+
+- `--require-actions` 在规范缺少上述任一对象时停止导出。旧稿不加这个参数仍可单独整理。`trials` 只留在本机计划。`DESIGN.md` 交接选中的做法、窄窗和恢复要求。程序核对字段与冲突，实际判断要看同一笔材料的两次试排。
+- `commands` 描述**当前任务的一个操作区**。按 [Ant Design 按钮层级](https://ant.design/docs/spec/buttons-cn/)只强调一个下一步。两种方案同等合理时先让人选内容，再用主按钮应用选择，不提前暗示哪边正确。`label` 不超过 32 字。`effect` 用小写英文字母开头的短标识，可含数字和连字符。标识相同表示范围、结果和可撤销性都相同。导出优先保留主操作，其次是常规可见命令，再到菜单，同层保留首项。不能把“仅当前行”和“全部行”标成同一结果。
+- `primary` 与 `undo` 在窄窗保留，`secondary` 按常规顺序移入更多，`more` 默认折叠，`danger` 在菜单最后单独分隔。不支持撤销时不虚构入口，交代退出、备份或保护办法。窄窗实际宽度由文字、焦点边界和可用区域决定。参照 [Windows 命令栏](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/command-bar)核查低频命令能否被找回。
+- `messages` 是计划使用的四条短文案，每条最多 100 字。说明阻塞原因、正在作用的对象、失败后保留的内容和恢复办法、实际完成结果。请勿录入业务样本。`Commands.html` 是无需联网的命令样式对照，可切换四种状态和可操作状态、展开更多菜单。它不执行命令，也不作为手册或验收图。默认用代码检查静态试排，不打开用户窗口。
+- CSS 交接 `.scb-actions`、`.scb-command`、`.scb-command-primary` 和 `.scb-command-danger`。WinUI 交接 `ScbCommandPrimary`、`ScbCommandSecondary`、`ScbAction1` 起的命令文字与 `ScbCommandBlocked/Busy/Failed/Done`。WPF 按同名语义适配自身模板。事件、可用条件、溢出逻辑和读屏提示由产品接入，不能仅凭样式推断写入成功。
 
 ## 选定数值后再导出
 

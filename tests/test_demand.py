@@ -26,6 +26,12 @@ def eligible(task="核对换批后漏移的留样瓶", suffix="01"):
         "output": f"批次 {suffix} 未移交瓶号",
         "gap": "只看总数会漏掉同名异批的一瓶",
         "access": "交班员能从现有扫码枪导出两份带批号的表格",
+        "reach": {
+            "url": f"https://example.net/process/{suffix}",
+            "scope": "common",
+            "finding": "各站点交班前须按批次复查前一班移出的瓶号",
+            "route": "交班员从值班表入口提交差额清单给当班复核人",
+        },
         "checks": [
             {
                 "kind": kind,
@@ -48,6 +54,9 @@ def eligible(task="核对换批后漏移的留样瓶", suffix="01"):
                 "occurred_on": today,
                 "workaround": workaround,
                 "recurrence": "每天交班时核对",
+                "cycle": "daily",
+                "local": "中国大陆｜分站按省级抽样交接表记录交班",
+                "scene": ("采样点移交实物", "保管室按班验收")[i],
                 "cost": cost,
                 "url": f"https://example.org/reports/{suffix}/{i}",
             }
@@ -161,6 +170,83 @@ class Demand(unittest.TestCase):
                 self.assertEqual(demand.assess({"demand": d})["state"], "research")
         first.update(status="solved")
         self.assertEqual(demand.assess({"demand": item})["state"], "covered")
+
+    def test_user_base_is_not_the_task_and_one_import_is_not_a_habit(self):
+        item = eligible()
+        for patch in (
+            {"scope": "pair"},
+            {"url": item["signals"][0]["url"]},
+            {"url": item["checks"][0]["url"]},
+            {"finding": item["gap"]},
+            {"finding": "宿主有几亿月活设备，肯定都需要"},
+            {"route": item["access"]},
+        ):
+            d = deepcopy(item)
+            d["reach"].update(patch)
+            self.assertEqual(demand.assess({"demand": d})["state"], "research")
+        for update in (
+            {"cycle": "once", "recurrence": "一次迁移中对照数千条"},
+            {"local": "其他地区的单位交接记录"},
+            {"local": "中国大陆｜中文翻译"},
+            {"scene": item["signals"][0]["scene"]},
+        ):
+            d = deepcopy(item)
+            d["signals"][1].update(update)
+            self.assertEqual(demand.assess({"demand": d})["state"], "research")
+
+    def test_same_scene_needs_another_channel_and_thread_aliases_never_count(self):
+        item = eligible()
+        a, b = item["signals"]
+        a["url"] = "https://www.v2ex.com/t/123456"
+        b["url"] = "https://cn.v2ex.com/amp/t/123456?p=2"
+        self.assertEqual(demand.assess({"demand": item})["state"], "research")
+        b.update(scene=a["scene"], url="https://cn.v2ex.com/t/123457")
+        self.assertEqual(demand.assess({"demand": item})["state"], "research")
+        b["url"] = "https://example.org/issues/17"
+        card = demand.assess({"demand": item})
+        self.assertEqual(card["state"], "eligible")
+        self.assertEqual(card["breadth"], {"reports": 2, "channels": 2, "scenes": 1})
+        item["reach"]["url"] = "https://cn.v2ex.com/t/123456"
+        self.assertEqual(demand.assess({"demand": item})["state"], "research")
+
+    def test_batch_needs_later_delivery_and_translation_work_is_not_reposting(self):
+        item = eligible()
+        today = date.today()
+        for s in item["signals"]:
+            s.update(
+                local="中国大陆｜翻译项目组按学校公示要求交付文稿",
+                cycle="batch",
+                recurrence="每次收到新课程课件都要核对",
+                occurred_on=(today - timedelta(days=8)).isoformat(),
+            )
+
+        def state():
+            return demand.assess({"demand": item})["state"]
+
+        self.assertEqual(state(), "research")
+        a, b = item["signals"]
+        for n, s in enumerate((a, b)):
+            s["next_batch"] = {
+                "url": s["url"],
+                "occurred_on": today.isoformat(),
+                "trigger": f"接到第{n + 3}期课程定稿",
+            }
+        self.assertEqual(state(), "eligible")
+        a["local"] = "中国大陆｜中文翻译转载"
+        self.assertEqual(state(), "research")
+        a["local"] = b["local"]
+        a["recurrence"] = "仅本次迁移需逐条核对上千条记录"
+        self.assertEqual(state(), "research")
+        a["recurrence"] = b["recurrence"]
+        good = a["next_batch"]
+        for invalid in (
+            {"trigger": "重试"},
+            {"occurred_on": a["occurred_on"]},
+            {"url": b["url"]},
+            {"url": item["reach"]["url"]},
+        ):
+            a["next_batch"] = good | invalid
+            self.assertEqual(state(), "research")
 
     def test_unknown_is_never_a_market_gap(self):
         self.assertEqual(

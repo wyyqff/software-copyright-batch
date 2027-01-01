@@ -4,42 +4,38 @@
 }
 :root {
   color-scheme: light;
-  --ink: #1c2033;
-  --body: #404862;
-  --sub: #626b82;
-  --muted: #68708a;
-  --brand: #5141d7;
-  --bright: #6252ed;
+  --bar: 60px;
+  --ink: #20211f;
+  --body: #414340;
+  --sub: #5b5e58;
+  --muted: #676a66;
+  --brand: #c43e22;
+  --bright: #c43e22;
   --on: #fff;
-  --wash: #eeedff;
-  --line: #e0e3ed;
-  --divider: #eceef4;
-  --floor: #f2f4fa;
+  --wash: #fff0e9;
+  --line: #d6d8d2;
+  --divider: #e8e9e5;
+  --floor: #f5f5f2;
   --paper: #fff;
-  --soft: #f8f9fc;
-  --tint: #f2f2f9;
-  --success: #157457;
-  --ok-bg: #e5f7f0;
-  --error: #b0354b;
-  --err-bg: #ffebee;
-  --warm: #9e510e;
-  --warm-bg: #fff1d8;
-  --outline: #1852ce;
-  --ring: 0 0 0 3px #6453ed24;
-  --hair: 0 1px 2px #1b223009;
-  --lift: 0 6px 22px #1b274709, 0 1px 3px #1b274708;
+  --soft: #f8f9f7;
+  --tint: #f0f1ee;
+  --success: #12674d;
+  --ok-bg: #e4f4ec;
+  --error: #ad253c;
+  --err-bg: #fcecef;
+  --warm: #914908;
+  --warm-bg: #fff1d6;
+  --blue: #215d89;
+  --blue-bg: #e5f0fb;
+  --chart-a: #2678a1;
+  --chart-b: #d56c2d;
+  --outline: #146da4;
+  --ring: 0 0 0 3px #cf41221f;
+  --hair: 0 1px 0 #20211f08;
+  --lift: 0 1px 3px #20211f0a;
   --mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
-  font:
-    15px/1.55 "Inter Variable",
-    Inter,
-    "Segoe UI Variable Text",
-    "Segoe UI",
-    "Noto Sans SC",
-    "PingFang SC",
-    "Noto Sans CJK SC",
-    "Microsoft YaHei UI",
-    "Microsoft YaHei",
-    sans-serif;
+  --sans: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  font: 15px/1.56 var(--sans);
   font-variant-numeric: tabular-nums;
   line-break: strict;
   overflow-wrap: anywhere;
@@ -48,27 +44,32 @@
 }
 :root:has(#night:checked) {
   color-scheme: dark;
-  --ink: #eef0fc;
-  --body: #d3d7ec;
-  --sub: #acb2ca;
-  --muted: #9ca6c1;
-  --brand: #b4aaff;
-  --bright: #887bf9;
-  --wash: #32305b;
-  --line: #353a4e;
-  --divider: #303548;
-  --floor: #131622;
-  --paper: #1d2130;
-  --soft: #222738;
-  --tint: #30354a;
-  --success: #7de6bd;
-  --ok-bg: #133c35;
-  --error: #ff98ac;
+  --ink: #f6f6f2;
+  --body: #d7d9d4;
+  --sub: #b6b9b2;
+  --muted: #aaada8;
+  --brand: #ff967a;
+  --bright: #ff8969;
+  --on: #26160e;
+  --wash: #452a22;
+  --line: #484a48;
+  --divider: #393c39;
+  --floor: #191b1c;
+  --paper: #222426;
+  --soft: #282b2c;
+  --tint: #333637;
+  --success: #82dfc2;
+  --ok-bg: #153a33;
+  --error: #fe95a9;
   --err-bg: #472431;
-  --warm: #ffcb82;
-  --warm-bg: #4e3921;
-  --outline: #aebfff;
-  --lift: 0 8px 30px #0002;
+  --warm: #ffce89;
+  --warm-bg: #49361f;
+  --blue: #95cef7;
+  --blue-bg: #20384b;
+  --chart-a: #6cbce8;
+  --chart-b: #ffad6e;
+  --outline: #9ad3ff;
+  --lift: 0 2px 3px #0002;
 }
 body {
   margin: 0;
@@ -100,8 +101,8 @@ h4 {
   font-weight: 650;
 }
 h1 {
-  font-size: clamp(21px, 1.8vw, 28px);
-  letter-spacing: -0.025em;
+  font-size: clamp(22px, 1.8vw, 29px);
+  letter-spacing: 0;
 }
 h2 {
   font-size: 19px;
@@ -190,9 +191,9 @@ kbd {
 .appbar {
   border-bottom: 1px solid var(--line);
   height: auto;
-  min-height: 64px;
+  min-height: var(--bar);
   background: var(--paper);
-  padding: 11px clamp(18px, 2vw, 36px);
+  padding: 10px clamp(18px, 2.4vw, 48px);
   justify-content: space-between;
   position: relative;
   z-index: 2;
@@ -200,11 +201,16 @@ kbd {
 .brand {
   gap: 12px;
   font-size: 18px;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
   line-height: 1.3;
 }
 .brand strong {
-  font-weight: 670;
+  font-weight: 660;
+}
+.brand .mark {
+  color: var(--brand);
+  width: 30px;
+  height: 30px;
 }
 .doc-kind {
   font-size: 13px;
@@ -237,7 +243,7 @@ kbd {
   color: var(--body);
   border: 1px solid transparent;
   min-height: 35px;
-  border-radius: 8px;
+  border-radius: 5px;
   background: transparent;
   padding: 6px 10px;
   gap: 7px;
@@ -251,6 +257,9 @@ kbd {
 .btn {
   justify-content: center;
   display: inline-flex;
+}
+.btn:active {
+  box-shadow: inset 0 1px 2px #0002;
 }
 .tool:has(:checked) {
   color: var(--brand);
@@ -269,11 +278,11 @@ kbd {
 }
 .btn.primary {
   background: var(--brand);
-  color: var(--paper);
+  color: var(--on);
   border-color: var(--brand);
 }
 .btn.primary:hover {
-  filter: brightness(1.1);
+  background: color-mix(in srgb, var(--brand) 89%, var(--ink));
 }
 .tool input,
 .segment input,
@@ -303,10 +312,10 @@ kbd {
   display: block;
 }
 .segment {
-  gap: 3px;
+  gap: 2px;
   background: var(--tint);
   padding: 3px;
-  border-radius: 10px;
+  border-radius: 6px;
   flex-wrap: wrap;
 }
 .segment label {
@@ -324,9 +333,8 @@ kbd {
 }
 .segment label:has(input:checked) {
   background: var(--paper);
-  box-shadow:
-    0 1px 3px #18213f16,
-    0 0 0 1px #1a214509;
+  border-color: var(--line);
+  box-shadow: var(--hair);
   color: var(--ink);
   font-weight: 600;
 }
@@ -363,8 +371,10 @@ footer {
   color: var(--sub);
 }
 @media (max-width: 680px) {
+  :root {
+    --bar: 56px;
+  }
   .appbar {
-    min-height: 56px;
     padding: 9px 14px;
   }
   .brand {

@@ -1,9 +1,12 @@
 """Evidence review for small utilities. Offline checks cannot prove market absence."""
 
+import re
 from datetime import date
 
 from research_review import concrete, norm, reference
 
+DEFAULT_MARKET = "中国大陆"
+CYCLES = {"daily", "weekly", "monthly", "term", "batch"}
 CHANNELS = {
     "builtin": "内置办法",
     "leader": "主流软件",
@@ -20,6 +23,7 @@ def template():
         "output": "",
         "gap": "",
         "access": "",
+        "reach": {"url": "", "scope": "", "finding": "", "route": ""},
         "checks": [],
         "signals": [],
     }
@@ -76,6 +80,21 @@ _VAGUE = frozenset(
 
 def _specific(text):
     return concrete(text) and norm(text) not in _VAGUE
+
+
+def valid_market(value):
+    return _specific(value) and norm(value) not in {
+        "不限",
+        "全球",
+        "全部",
+        "随便",
+        "任意",
+        "跳过",
+        "all",
+        "any",
+        "off",
+        "false",
+    }
 
 
 def _original(item):
@@ -186,7 +205,156 @@ def _reports(signals, competition, reasons):
     return False
 
 
-def assess(row):
+def _channel(host):
+    # Treat mobile views and community subdomains as the same channel.
+    parts = host.split(".")
+    size = (
+        3
+        if host.endswith((".com.cn", ".org.cn", ".edu.cn", ".gov.cn", ".co.uk"))
+        else 2
+    )
+    return ".".join(parts[-size:])
+
+
+def _thread(url):
+    """Map known thread and reply aliases without changing V7 research records."""
+    host, path, _ = url
+    channel = _channel(host)
+    if channel == "v2ex.com":
+        match = re.fullmatch(r"/(?:amp/)?t/(\d+)", path)
+    elif host == "meta.appinn.net":
+        match = re.fullmatch(r"/t/[^/]+/(\d+)(?:/\d+)?", path)
+    elif host == "bbs.wps.cn":
+        match = re.fullmatch(r"/topic/(\d+)", path)
+    else:
+        return url
+    return (channel, match[1]) if match else url
+
+
+def _later_batch(signal, thread, reserved):
+    """Only a new delivery to the same operator counts, not another row or retry."""
+    proof = signal.get("next_batch")
+    if not isinstance(proof, dict) or not _recent(proof, "occurred_on", 365):
+        return False
+    later = date.fromisoformat(proof["occurred_on"].strip())
+    if later <= date.fromisoformat(signal["occurred_on"].strip()):
+        return False
+    trigger = _text(proof, "trigger")
+    if not _specific(trigger) or norm(trigger) in {
+        norm(_text(signal, k)) for k in ("recurrence", "workaround", "cost", "scene")
+    } | {"下一批", "又一批", "第二批", "再次使用", "重试", "同批", "重新导入"}:
+        return False
+    source = _original(proof)
+    if not source:
+        return False
+    ref = _thread(source)
+    if ref != thread and ref in reserved:
+        return False
+    reserved.add(ref)
+    return True
+
+
+def cross_context(record):
+    """Stable tie hint for V8. Dates and eligibility are checked outside sorting."""
+    reports = record.get("signals") if isinstance(record, dict) else None
+    if not isinstance(reports, list):
+        return False
+    pairs = set()
+    for report in reports:
+        if not isinstance(report, dict):
+            continue
+        url = _original(report)
+        scene = _text(report, "scene")
+        if url and _specific(scene):
+            pairs.add((_channel(url[0]), norm(scene)))
+    return len({c for c, _ in pairs}) > 1 and len({s for _, s in pairs}) > 1
+
+
+def _market(data, market, competition, reasons):
+    """Check evidence structure, not citizenship, truth of a post or market size."""
+    channels, scenes, threads = set(), set(), set()
+    used = {_thread(url) for url in competition}
+    target = norm(market)
+    reserved = used | {_thread(_original(s)) for s in data["signals"]}
+    # Match only bare provenance labels. Professionals may work in translation.
+    ungrounded = {
+        "中文",
+        "翻译",
+        "中文翻译",
+        "中文翻译转载",
+        "中文论坛",
+        "中文求助",
+        "译文",
+        "转载",
+        "转述",
+        "用户",
+        "本地",
+    }
+    for signal in data["signals"]:
+        # Basic dates, URLs, actors and unresolved status were checked by _reports.
+        original = _original(signal)
+        thread = _thread(original)
+        if thread in threads or thread in used:
+            reasons.append("同一主题的镜像、分页或回复不能作为另一份独立需求")
+            continue
+        threads.add(thread)
+        local = norm(_text(signal, "local"))
+        fact = local.removeprefix(target)
+        if not local.startswith(target) or not _specific(fact) or fact in ungrounded:
+            reasons.append(
+                "每份原帖的 local 须写目标市场名和当地工作事实，不能只看语言"
+            )
+            continue
+        cycle = _text(signal, "cycle")
+        recurrence = norm(_text(signal, "recurrence"))
+        if cycle not in CYCLES or recurrence.startswith(
+            ("仅本次迁移", "仅此一次", "只有这一次")
+        ):
+            reasons.append(
+                "核实同一操作者下次独立触发的周期，单次迁移或单批内多条不算复用"
+            )
+            continue
+        if cycle == "batch" and not _later_batch(signal, thread, reserved):
+            reasons.append(
+                "batch 需补同一人后来独立收件的 next_batch 原文、实际日期与新触发事实"
+            )
+            continue
+        scene = _text(signal, "scene")
+        if not _specific(scene) or norm(scene) in {
+            norm(_text(signal, "actor")),
+            target,
+        }:
+            reasons.append("在 scene 记录实际岗位和工作环节，不能只改报告者代号")
+            continue
+        channels.add(_channel(original[0]))
+        scenes.add(norm(scene))
+    if len(channels) < 2 and len(scenes) < 2:
+        reasons.append("从另一独立渠道或另一真实工作场景查证同一任务")
+    reach = data.get("reach")
+    reach = reach if isinstance(reach, dict) else {}
+    context = _original(reach)
+    if not context or _thread(context) in reserved:
+        reasons.append("reach.url 需独立于求助和竞品的工作流程原文，说明还会有谁反复用")
+    if _text(reach, "scope") not in {"common", "host"}:
+        reasons.append("核实输入能从普通文件或常用宿主日常取得，不以冷门平台交集立项")
+    finding = _text(reach, "finding")
+    route = _text(reach, "route")
+    popularity = r"[月日]活(?:跃?[用设人]|达|超|\d|$)|装机量|下载量|点赞数|星数|star数"
+    if re.search(popularity, norm(finding)):
+        reasons.append(
+            "把平台热度留在调研备注，reach.finding 只记录具体工作的实际发生范围"
+        )
+    if (
+        not _specific(finding)
+        or not _specific(route)
+        or len({norm(finding), norm(route), norm(data["access"]), norm(data["gap"])})
+        != 4
+    ):
+        reasons.append("分别说明同一工作如何普遍发生、在哪里触达操作者并交给谁")
+    return {"reports": len(threads), "channels": len(channels), "scenes": len(scenes)}
+
+
+def assess(row, *, market=DEFAULT_MARKET):
     """Return an explainable outcome without reading scores or mutating evidence."""
     data = row.get("demand")
     if not isinstance(data, dict):
@@ -212,7 +380,11 @@ def assess(row):
         reasons.append("分别写清手头输入、可用结果、现存缺口和使用者实际取得输入的途径")
     if len(_text(data, "output")) > 80:
         reasons.append("请用不超过 80 字说明同题对照要得到的结果")
+    result = {}
+    if market is not None and not reasons:
+        result["breadth"] = _market(data, market, refs, reasons)
     return {
+        **result,
         "state": "research" if reasons else "eligible",
         "task": task,
         "incumbent": "",
@@ -236,7 +408,7 @@ def _possible_hit(row):
     return False
 
 
-def _identities(row, card):
+def _identities(row, card, market):
     # Use the same punctuation and unit rules as the cross-work catalogue.
     from discovery import problem_key
 
@@ -252,16 +424,16 @@ def _identities(row, card):
             _original(s) for s in data["signals"] if isinstance(s, dict)
         ) - {None}
         if len(refs) >= 2:
-            yield "reports", refs
+            yield "reports", refs if market is None else frozenset(map(_thread, refs))
 
 
-def _groups(rows, cards):
+def _groups(rows, cards, market):
     # A and B can share a task while B and C share a loss. Preserve the input
     # order inside each connected group, including explicitly discarded rows.
     owners = {}
     groups = [[i] for i in range(len(rows))]
     for i, (row, card) in enumerate(zip(rows, cards)):
-        for key in _identities(row, card):
+        for key in _identities(row, card, market):
             owner = owners.setdefault(key, i)
             if groups[owner] is not groups[i]:
                 merged = groups[owner] + groups[i]
@@ -270,12 +442,12 @@ def _groups(rows, cards):
     return (sorted(group) for i, group in enumerate(groups) if i == group[0])
 
 
-def pool(rows):
+def pool(rows, *, market=DEFAULT_MARKET):
     """Propagate a single counterexample through renamed tasks and sibling routes."""
     from discovery import problem_key
 
-    cards = [assess(row) for row in rows]
-    for group in _groups(rows, cards):
+    cards = [assess(row, market=market) for row in rows]
+    for group in _groups(rows, cards, market):
         if len(group) < 2:
             continue
         peer = next((cards[i]["incumbent"] for i in group if cards[i]["incumbent"]), "")

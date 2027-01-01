@@ -59,6 +59,24 @@ class MarketFirst(unittest.TestCase):
         self.doc["topics"] = [other, winner]
         self.save()
 
+    def test_tie_prefers_different_channels_and_scenes_only_on_new_briefs(self):
+        a, b = self.doc["topics"]
+        a["demand"]["checks"][1]["result"] = "gap"
+        b["scores"] = a["scores"][:]
+        b["demand"]["signals"][1]["url"] = "https://example.com/reports/2"
+        rank = flow.topic_order(self.doc)
+        self.assertLess(rank(b["name"], 1), rank(a["name"], 1))
+        self.assertGreater(rank(b["name"], 1), rank(a["name"], 2))
+        rows = [dict(name=x["name"], points=sum(x["scores"]), exclude="", similar=[])
+                for x in (b, a)]
+        flow.ranked_inputs(self.doc, rows)
+        b["demand"]["signals"][1]["scene"] = b["demand"]["signals"][0]["scene"]
+        flow.ranked_inputs(self.doc, rows[::-1])
+        b["demand"]["signals"][1]["scene"] = "第二处独立验收"
+        old = dict(self.doc)
+        del old["market"]
+        flow.ranked_inputs(old, rows[::-1])
+
     def save(self):
         batch.save(self.file, self.doc)
 
@@ -79,6 +97,82 @@ class MarketFirst(unittest.TestCase):
         batch.save(self.plan / "spec.json", spec)
         with self.assertRaisesRegex(ValueError, "规格版本"):
             flow.plan_spec(self.plan)
+
+    def test_v8_demands_target_market_at_shortlist_rank_and_resume(self):
+        self.assertEqual(self.doc["market"], "中国大陆")
+        self.proof["signals"][0]["cycle"] = "once"
+        self.save()
+        note = flow.rank(self.work, self.plan, preview=True, explain=True)
+        self.assertEqual(note["next"], "research")
+        self.assertIn("单次迁移", note["candidates"][1]["reason"])
+        with self.assertRaisesRegex(ValueError, "没有合格"):
+            flow.rank(self.work, self.plan)
+        self.proof["signals"][0]["cycle"] = "weekly"
+        self.save()
+        flow.rank(self.work, self.plan)
+        decision = batch.load(self.plan / "decision.json")
+        self.assertEqual(decision["market"], self.doc["market"])
+        decision["market"] = "换个市场"
+        batch.save(self.plan / "decision.json", decision)
+        with self.assertRaisesRegex(ValueError, "选题格式"):
+            flow.current(self.plan)
+        self.doc.pop("market")
+        self.save()
+        with self.assertRaisesRegex(ValueError, "目标市场"):
+            flow.rank(self.work, self.plan)
+
+    def test_v7_workspaces_keep_their_original_screen_but_loose_rows_do_not(self):
+        marker = batch.load(self.plan / "edition.json")
+        marker.pop("market")
+        batch.save(self.plan / "edition.json", marker)
+        self.doc.pop("market")
+        self.proof.pop("reach")
+        for report in self.proof["signals"]:
+            for key in ("scene", "local", "cycle"):
+                report.pop(key)
+        self.save()
+        code, out = call("scout", self.file, "--json")
+        self.assertFalse(code, out)
+        self.assertEqual(json.loads(out)["counts"]["eligible"], 1)
+        with patch("sys.stdin", StringIO(json.dumps(self.doc["topics"]))):
+            code, out = call("scout", "-", "--json")
+        self.assertFalse(code, out)
+        self.assertEqual(json.loads(out)["counts"]["eligible"], 0)
+        flow.rank(self.work, self.plan)
+        self.assertEqual(flow.current(self.plan), "编校")
+
+    def test_market_scoped_by_commission_still_rejects_solved_requests(self):
+        key = "target"
+        code, out = call(
+            "start",
+            self.work,
+            "--id",
+            key,
+            "--direction",
+            "明确委托",
+            "--market",
+            "华南分站",
+            "--product-only",
+        )
+        self.assertFalse(code, out)
+        plan = self.work / "plans" / key
+        marker = batch.load(plan / "edition.json")
+        self.assertEqual(marker["market"], "华南分站")
+        self.doc["market"] = marker["market"]
+        for report in self.proof["signals"]:
+            report["local"] = "华南分站使用交班表核对实物"
+        file = plan / "brief.json"
+        batch.save(file, self.doc)
+        code, out = call("scout", file, "--json")
+        self.assertFalse(code, out)
+        self.assertEqual(json.loads(out)["counts"]["eligible"], 1)
+        with self.assertRaisesRegex(ValueError, "目标市场"):
+            call("scout", file, "--market", "另一地区")
+        self.assertEqual(flow.rank(self.work, plan), "编校")
+        self.proof["signals"][1]["status"] = "solved"
+        batch.save(file, self.doc)
+        with self.assertRaisesRegex(ValueError, "没有合格"):
+            flow.rank(self.work, plan)
 
     def test_scout_works_before_scoring_without_files_or_private_reports(self):
         with patch(
@@ -187,6 +281,23 @@ class MarketFirst(unittest.TestCase):
             self.trial.update(
                 peer=self.proof["signals"][0]["workaround"], url=self.trial["need_url"]
             )
+
+    def test_confirmed_alternative_must_be_counted_unless_it_is_the_same_work(self):
+        first, other = self.proof["signals"]
+        other["can_finish"] = True
+        self.save()
+        with self.assertRaisesRegex(ValueError, "alternatives"):
+            flow.rank(self.work, self.plan)
+        self.trial["alternatives"] = [
+            {"peer": other["workaround"], "url": other["url"], "before": 2, "setup": 0}
+        ]
+        self.save()
+        note = flow.rank(self.work, self.plan, preview=True, explain=True)
+        self.assertIsNone(note["recommended"])
+        other["workaround"] = first["workaround"]
+        self.trial["alternatives"] = []
+        self.save()
+        self.assertEqual(flow.rank(self.work, self.plan), "编校")
 
     def test_unknown_setup_cannot_hide_a_faster_manual_path(self):
         second = self.proof["signals"][1]

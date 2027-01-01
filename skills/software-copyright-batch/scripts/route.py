@@ -99,7 +99,7 @@ GOALS = {
 PLATFORMS = {
     "auto": "按入口选择。Windows 测实际窗口，离线 HTML 测浏览器，本机服务测启动、读写和退出。",
     "web": "用可信离线 HTML 在实际浏览器走宽窄窗口，重载并读回导出文件。",
-    "windows": "从中文带空格的解压目录冷启动，核对缩放、键盘焦点、保存和重开。",
+    "windows": "从中文带空格的解压副本隔离启动，代码导入、核对布局与重开，注明未实测的显示缩放。勿接管用户键鼠。",
     "service": "在隔离库按真实启动器实测，核对业务读写、端口冲突及退出释放。",
 }
 
@@ -118,7 +118,7 @@ STEPS = {
     ),
     "research": Step(
         "product-playbook",
-        "按 references/demand.md 查两位当事人的重复手工操作、现有工具与最新修复。",
+        "默认查中国大陆的独立求助、反复使用场景和普遍可得的输入，查完采纳回复与最新修复。",
         "能指出实际输入、失败原因及当前版本是否已修复。",
         "flow.py methods discover --platform {platform}",
     ),
@@ -129,7 +129,7 @@ STEPS = {
     ),
     "choose": Step(
         "research-review",
-        "按 references/demand.md 先排除已覆盖与待查项。没有合格方向就换一类任务继续找。只给剩下的任务比较手工成本。",
+        "按 references/demand.md 先排除覆盖、待查与受众过窄的方向。国内日常工作优先，多个冷门平台的交集单独核实。只给剩下的任务比较手工成本。",
         "能够说出谁会因此换工具、能省下什么、哪条新事实会让这项优势消失。",
         "flow.py next $W --only {id} --json",
     ),
@@ -163,7 +163,7 @@ STEPS = {
     ),
     "design": Step(
         "capabilities",
-        "按 references/utility-depth.md 从接收方倒推八个工作环节。用一笔会改判的样本比较两种表达，再盲比三种布局。",
+        "按 references/utility-depth.md 从接收方倒推八个工作环节。用同一笔样本比较两种动作顺序，盲比三种布局。按 references/art.md 核对五种按钮状态。",
         "关键条件能分别改变实际结果。宽窄窗口都能辨认当前对象、相关变化和下一步操作。",
         "flow.py design $W --id {id}",
     ),
@@ -460,6 +460,8 @@ def describe(intent, platform="auto", *, product_only=False):
             option("有同题优势且确认比对范围后定题", "flow.py rank $W --id $id"),
         ]
         by_stage["design"]["options"] = [
+            option("查对应主题的原文和验证动作，例如按钮", "flow.py library 按钮"),
+            option("按实际任务替换 compare，对照两条操作路径", "flow.py art --study compare"),
             option(
                 "填完样片和布局后先盲比", "flow.py visual $W --id $id --layout --blind"
             )
@@ -507,7 +509,7 @@ def describe(intent, platform="auto", *, product_only=False):
             by_stage["product"]["options"].append(
                 option(
                     "主工作区定稿后再复用样式",
-                    f"flow.py art $W --id $id --platform {platform}",
+                    f"flow.py art $W --id $id --platform {platform} --require-actions",
                 )
             )
     return {

@@ -392,8 +392,8 @@ def overview(summary, mode):
     total = sum(summary.values())
     segments = "".join(
         f'<span class="{s}" style="flex:{n}" title="{LABELS[s]} {n}"></span>'
-        for s, n in summary.items()
-        if n
+        for s in PRIORITY
+        if (n := summary[s])
     )
     choices = []
     for state in ("all", *PRIORITY):

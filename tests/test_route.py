@@ -74,7 +74,16 @@ class Navigation(unittest.TestCase):
             batch.save(plan / "brief.json", data)
             code, out = call("rank", base, "--id", "alpha")
             self.assertEqual(code, 0, out)
-            batch.save(plan / "spec.json", dict(spec, product_only=True, features=[]))
+            from test_art import IDENTITY
+            from test_art_actions import example as interaction
+
+            spec.update(product_only=True, features=[], market=data["market"])
+            batch.save(plan / "spec.json", spec)
+            code, out = call("design", base, "--id", "alpha")
+            self.assertNotEqual(code, 0)
+            self.assertIn("visual.interaction", out)
+            spec["visual"].update(identity=IDENTITY.copy(), interaction=interaction())
+            batch.save(plan / "spec.json", spec)
             code, out = call("design", base, "--id", "alpha")
             self.assertEqual(code, 0, out)
             code, report = call("next", base, "--only", "alpha", "--json")
@@ -99,9 +108,7 @@ class Navigation(unittest.TestCase):
             ("destination", "destination"),
             ("maintain", "inspect"),
         ):
-            args = parser.parse_args(
-                ["guide", intent, "--platform", "windows", "--json"]
-            )
+            args = parser.parse_args(["guide", intent, "--platform", "windows", "--json"])
             with self.subTest(intent=intent), redirect_stdout(StringIO()) as output:
                 self.assertEqual(route.run(args), 0)
                 plan = json.loads(output.getvalue())
@@ -117,9 +124,7 @@ class Navigation(unittest.TestCase):
             ("windows", "缩放"),
             ("service", "端口"),
         ):
-            self.assertIn(
-                term, route.describe("upgrade", platform)["stages"][-1]["action"]
-            )
+            self.assertIn(term, route.describe("upgrade", platform)["stages"][-1]["action"])
 
     def test_existing_visual_options_do_not_require_a_project_or_writeback(self):
         code, report = call("guide", "visual", "--json")
@@ -250,9 +255,7 @@ class Navigation(unittest.TestCase):
             batch.save(plan.parent / "other/spec.json", {"name": "范围外"})
             with (
                 diagnostics.selected_projects(["alpha"]),
-                patch.object(
-                    Path, "iterdir", side_effect=AssertionError("不得遍历邻项")
-                ),
+                patch.object(Path, "iterdir", side_effect=AssertionError("不得遍历邻项")),
             ):
                 self.assertEqual(
                     diagnostics.read_current(plan, case, "local", preview=True), notes

@@ -1,15 +1,14 @@
 """Offline reader for the Skill's real task guide and the bundled specimens."""
 
-from html import escape as e
 import json
+from html import escape as e
 from pathlib import Path
 from urllib.parse import quote
 
-from delivery import local_folder
 import route
 import studio_ui as ui
+from delivery import local_folder
 from studio_ui import icon
-
 
 # One realistic request per scope. Commands and completion criteria always
 # come from route.describe, shared with the agent and the command-line guide.
@@ -23,25 +22,25 @@ PROMPTS = {
         "layers",
         "软件与材料",
         "从行业方向到完整交付",
-        "以小型展陈制作车间为方向，找出最容易返工的一项工作，做成一款{target}。先查真实求助，现成工具能做就换题。把例外、纠错、撤销和交接都做全，实测后按实际版本整理软著内部稿，最后只交一个中文压缩包。",
+        "优先从国内办公、学习或家庭生活里，找多类用户反复手工处理的常见任务，做成一款{target}。先查国内独立求助、常用输入、使用周期和采纳回复。现成工具能做或只有少数平台交集就换题。先比较两种操作方式，拿实际数据改到窄窗也能用。通过代码隔离导入和测试，不动用户键鼠。把例外、纠错、撤销和交接都做全，实测后按实际版本整理软著内部稿，最后只交一个中文压缩包。",
     ),
     "product": (
         "panels-top-left",
         "只做软件",
         "把一个问题做成能用的软件",
-        "为展陈团队做一款{target}，查清改稿返工中哪些任务仍靠手工完成。跳过已有工具能做的事，保留可重置的演示区，交付能运行的版本和启动方法。这次不做登记材料。",
+        "从国内常用文件流转中找一个跨岗位的重复问题，做成{target}。先比较实际任务和按钮状态，保留本地代码导入与无头测试。跳过已有工具能做的事，保留可重置的演示区，交付能运行的版本和启动方法。这次不做登记材料。",
     ),
     "assess": (
         "compass",
         "选题建议",
         "这件事，已有工具能做吗？",
-        "我想做印刷后道方面的工具。先查真实求助和最新解法，有工具能做就淘汰。找不到合格题目时说明原因，继续换任务找。先给建议，不建项目。",
+        "优先找国内日常办公中反复出现的共性需要。先查真实求助和最新解法，有工具能做就淘汰。找不到合格题目时说明原因，继续换任务找。先给建议，不建项目。",
     ),
     "upgrade": (
         "pen-tool",
         "改已有软件",
         "沿着真实操作改版",
-        "只优化我提供的{target}。先看现有数据和快捷键，把容易选错行、改完后找不到原位置的问题解决，再统一相邻页面和弹窗。保留数据格式，不重做材料。",
+        "只优化我提供的{target}。先看现有数据和快捷键，把容易选错行、改完后找不到原位置的问题解决，再统一相邻页面和弹窗。保留数据格式，只通过隔离代码验证，不重做材料。",
     ),
     "visual": (
         "columns-2",
@@ -53,7 +52,7 @@ PROMPTS = {
         "file-text",
         "材料初稿",
         "用同一版本整理内部核对稿",
-        "只整理我提供的定稿版本。根据实际功能制作填表参考、源程序和带实机图的手册，给可编辑稿和可核页的 PDF。权属等未核实项留空，不改软件。",
+        "只整理我提供的定稿版本。根据实际功能制作填表参考、源程序和带实际程序画面的手册，给可编辑稿和可核页的 PDF。权属等未核实项留空，不改软件。",
     ),
     "audit": (
         "file-search",
@@ -94,7 +93,7 @@ TITLES = {
     "product": "完成软件，在实际环境中使用",
     "prepare": "核对运行入口、源码与依赖",
     "draft": "按实测版本写稿",
-    "platform-draft": "核对实机操作与内部稿",
+    "platform-draft": "核对程序结果与内部稿",
     "web-draft": "采集网页状态与实测依据",
     "package": "逐款核页、解压复测与交接",
     "research": "确认返工发生在哪一步",
@@ -119,8 +118,6 @@ TITLES = {
 TARGETS = {"windows": "Windows 工具", "web": "离线网页", "service": "本地服务应用"}
 
 
-# Keep a short running example next to the three creative decisions. The
-# completion criteria and the expandable technical details use the CLI route.
 EXHIBIT = {
     "choose": "展陈团队用表格算总价。图纸标了门洞，报价却算了整面墙，客户因此退回了报价单。若改一条公式或补一句交接说明就解决，立即换题。以下只演示设计方法。",
     "design": "把原报价、新尺寸和计价依据放在一起。改成扣除门洞时，金额条要与尺寸一起变，未改的运输费仍留在原来的位置。",
@@ -176,74 +173,6 @@ def request(key, platform):
         f'<div class="roadmap"><h2>执行步骤</h2><small>展开查看做法与完成条件</small></div>'
         f'<div class="steps">{steps}</div><div class="limit">{icon("circle-dot", 16)}<span>{e(data["stop"])}</span></div></div>'
     )
-
-
-def exhibit(key):
-    """Illustrate the existing wall adjustment, not another software project."""
-    specimen = json.loads(ui.asset("changes.json"))["specimen"]
-    amounts = {row[0]: int(row[1]) for row in specimen["panels"]["差额"][1:]}
-    change = specimen["change"]
-    charges = []
-    panels = []
-    controls = []
-    for i, label in enumerate(change["labels"]):
-        if i:
-            for zone, row, field, value in change["cells"]:
-                if zone == "差额" and field == "金额变化":
-                    amounts[row] = int(value)
-        charges.append(amounts["E-04"])
-        leader = max(amounts, key=amounts.get)
-        controls.append(
-            f'<label><input type="radio" name="wall-{key}" value="{i}"'
-            + (" checked" if not i else "")
-            + f">{e(label)}</label>"
-        )
-        panels.append(
-            f'<div class="calculation" data-bill="{i}">'
-            f"<span>展墙增费</span><b>+{amounts['E-04']:,} 元</b>"
-            f"<span>增费最多</span><b>{e(leader)}　+{amounts[leader]:,} 元</b>"
-            f"<span>增减合计</span><b>{sum(amounts.values()):+,} 元</b></div>"
-        )
-    if key == "product":
-        return capped_wall(*charges, amounts["T-21"])
-    return f"""
-<section class="lesson">
- <div class="lesson-head">
-  <h2>扣除门洞后，哪项增费最多？</h2>
-  <small>展陈改稿 · 虚构演示</small>
- </div>
- <div class="wall-board">
-  <div class="wall-drawing">
-   <svg viewBox="0 0 380 196" role="img" aria-label="九米展墙含两米门洞，原报价按六米。虚线框标出门洞。">
-    <defs>
-      <pattern id="{key}-hatch" width="7" height="7" patternUnits="userSpaceOnUse"
-        patternTransform="rotate(35)"><path stroke="#fbbd6b" stroke-width="2" d="M1 0V7"/></pattern>
-    </defs>
-    <g stroke="#8398c1" fill="none">
-     <path d="M28 38V16M352 38V16M28 24H157M223 24H352M24 28l8-8M348 28l8-8"/>
-     <path d="M17 150H362M208 155V178M280 155V178M208 170H224M264 170H280M205 173l6-6M277 173l6-6"/>
-    </g>
-    <g fill="#e1e7fa" text-anchor="middle" font-size="13">
-      <text x="190" y="28">9 m</text><text x="244" y="174">2 m</text>
-    </g>
-    <g stroke="#99f5de" stroke-width="1.6">
-      <path d="M28 150V46H352V150H280V75H208V150Z" fill="#50d7ce33"/>
-      <path d="M64 46V150M100 46V150M136 46V150M172 46V150M316 46V150M208 46V75M244 46V75M280 46V75" opacity=".4"/>
-    </g>
-    <path class="charge" d="M208 75H280V150H208Z" fill="url(#{key}-hatch)"/>
-    <path d="M208 75H280V150H208Z" fill="none" stroke="#ffc273" stroke-width="1.5" stroke-dasharray="4 3"/>
-    <path d="M47 87h40m-40 10h83m-83 8h62" stroke="#9ce7df" stroke-width="3"/>
-    <text x="47" y="127" font-size="14" fill="#e2fff8">入口展墙　E-04</text>
-   </svg>
-  </div>
-  <div class="wall-values" aria-live="polite">{"".join(panels)}</div>
- </div>
- <div class="wall-choice">
-  <fieldset class="segment"><legend class="sr">切换计价依据</legend>{"".join(controls)}</fieldset>
-  <span>原价按 6 米，增减每米 450 元。</span>
- </div>
- <p class="lesson-note">改动门洞的计价方式，核对展墙、排序和总额。运输费应始终增加 {amounts["T-21"]} 元。</p>
-</section>"""
 
 
 def capped_wall(full, adjusted, freight):
@@ -324,14 +253,9 @@ def manual():
                 )
                 platforms = f'<fieldset class="segment"><legend class="sr">目标平台</legend>{labels}</fieldset>'
             detail = "".join(request(key, p) for p in variants)
-            if key in {"new", "product"}:
-                detail = exhibit(key) + detail
             if key == "assess":
                 detail = (
-                    counterexamples()
-                    + '<details class="after-gaps"><summary>若用户仍靠手工，怎样判断开发是否划算？</summary>'
-                    + adoption()
-                    + "</details>"
+                    '<p class="shortcut"><a href="#domestic">回看国内求助和已有解法 ↗</a></p>'
                     + detail
                 )
             pages.append(
@@ -348,101 +272,6 @@ def manual():
     return menu, "".join(pages), "\n".join(rules)
 
 
-def counterexamples():
-    """Public issue/feature pairs. Replay the actual veto, without contacting a site."""
-    import scout
-
-    cases = [
-        (
-            "批量改名",
-            "撤销一批误改的文件名",
-            12088,
-            "批量替换后改错了一组文件，怎样恢复原来的名字？",
-            "PowerRename",
-            "powerrename",
-            "微软列明可在重命名完成后撤销本次操作。",
-            "撤销重命名",
-            (
-                ("样张_01.tif", "封面.tif"),
-                ("样张_02.tif", "内页.tif"),
-                ("样张_03.tif", "封底.tif"),
-            ),
-        ),
-        (
-            "截图落盘",
-            "将剪贴板截图存入当前文件夹",
-            3098,
-            "截图后，能否直接在已打开的目录里粘贴成图片文件？",
-            "Advanced Paste",
-            "advanced-paste",
-            "把剪贴板图片直接粘贴为 PNG 文件，先试资源管理器中的目标文件夹。",
-            "粘贴为 PNG",
-            (),
-        ),
-        (
-            "纯文本粘贴",
-            "粘贴时去掉原文格式",
-            1684,
-            "从网页复制一段文字，希望粘贴时去掉字体、颜色和样式。",
-            "Advanced Paste",
-            "advanced-paste",
-            "直接粘贴纯文本的快捷键已经可用，不需要先打开选择窗口。",
-            "直接粘贴纯文本",
-            (),
-        ),
-    ]
-    tabs = []
-    examples = []
-    for i, (label, task, issue, story, tool, slug, finding, action, rows) in enumerate(
-        cases
-    ):
-        manual = f"https://learn.microsoft.com/en-us/windows/powertoys/{slug}"
-        post = f"https://github.com/microsoft/PowerToys/issues/{issue}"
-        hit = dict(
-            kind="utility",
-            name=tool,
-            result="covered",
-            finding=finding,
-            url=manual,
-            checked_on="2027-01-01",
-        )
-        verdict = scout.screen(
-            [dict(name=label, demand=dict(task=task, checks=[hit]))]
-        )[0]
-        state = scout.LABEL[verdict["state"]]
-        checked = " checked" if not i else ""
-        tabs.append(
-            f'<label><input type="radio" name="refute" id="fact-{i}"{checked}>{label}</label>'
-        )
-        if i == 0:
-            art = "".join(
-                f'<div class="restore-file">{icon("file-text", 17)}<s>{old}</s>'
-                f"{icon('corner-down-left', 15)}<b>{new}</b></div>"
-                for old, new in rows
-            )
-        elif i == 1:
-            art = f'<div class="paste-diagram"><span>{icon("scan", 26)}截图</span>{icon("chevron-right", 18)}<span>{icon("file-check-2", 26)}.png</span></div>'
-        else:
-            art = (
-                '<div class="paste-diagram">'
-                + " + ".join(f"<kbd>{key}</kbd>" for key in ("Ctrl", "Win", "Alt", "V"))
-                + "</div>"
-            )
-        examples.append(
-            f'<div class="finding" data-fact="{i}"><div class="proof-body"><div class="timeline">'
-            f'<div><a href="{post}" rel="noreferrer" target="_blank">用户求助　#{issue} {icon("arrow-up-right", 14)}</a><p>{story}</p></div>'
-            f'<div><a href="{manual}" rel="noreferrer" target="_blank">官方说明　{tool} {icon("arrow-up-right", 14)}</a><p>{finding}</p></div>'
-            f'</div><div class="explainer"><div>{icon("folder-open", 17)}{action}<small>示意</small></div>{art}</div></div>'
-            f'<div class="callout-veto"><b>{icon("circle-check", 17)}已有解法</b><span>{e(verdict["incumbent"])} 已能完成这项任务</span><strong>{state}</strong></div></div>'
-        )
-    return (
-        '<section class="proof-board"><div class="proof-title"><h2>从求助查到现成解法</h2>'
-        f'<fieldset class="segment"><legend class="sr">选择真实求助</legend>{"".join(tabs)}</fieldset></div>'
-        f'<div aria-live="polite">{"".join(examples)}</div></section>'
-        '<p class="proof-foot">原帖和官方说明可点击查阅。真实案例仅演示筛选，未操作本机文件。</p>'
-    )
-
-
 def adoption():
     """The lesson and the real shortlist use the same decision calculation."""
     from discovery import switching_estimate
@@ -457,9 +286,7 @@ def adoption():
     ]
     # Last case reuses the previous setup example. The first compares a
     # slower per-item shortcut requiring no initial mapping.
-    scale = max(
-        max(6 * uses + 15, 8 * uses, 8 + per * uses) for uses, per, _ in samples
-    )
+    scale = max(max(6 * uses + 15, 8 * uses, 8 + per * uses) for uses, per, _ in samples)
     for i, (uses, per, label) in enumerate(samples):
         trial = {
             "metric": "steps",
@@ -533,12 +360,10 @@ def wave_mark():
     strokes = []
     for i, value in enumerate(values):
         amp = value * 36
-        strokes.append(
-            f"M{(i + 0.5) * 285 / len(values):.1f} {41 - amp:.1f}v{2 * amp:.1f}"
-        )
+        strokes.append(f"M{(i + 0.5) * 285 / len(values):.1f} {41 - amp:.1f}v{2 * amp:.1f}")
     return (
         f'<svg aria-hidden="true" viewBox="0 0 285 84" preserveAspectRatio="none"><path d="{"".join(strokes)}" '
-        'stroke="#bcb6ff" fill="none" stroke-linecap="round" stroke-width="1.5"/></svg>'
+        'stroke="#a3d9e5" fill="none" stroke-linecap="round" stroke-width="1.5"/></svg>'
     )
 
 
@@ -547,9 +372,7 @@ def fees(changed=False):
     rows = data["panels"]["差额"][1:]
     scale = max(abs(int(row[1])) for row in rows)
     if changed:
-        updates = {
-            key: v for area, key, _, v in data["change"]["cells"] if area == "差额"
-        }
+        updates = {key: v for area, key, _, v in data["change"]["cells"] if area == "差额"}
         rows = [(key, updates.get(key, value)) for key, value in rows]
     return "".join(
         f'<div><span>{e(key)}</span><i><b style="width:{abs(int(v)) / scale * 50:.1f}%" class="{"plus" if int(v) > 0 else "minus"}"></b></i><strong>{e(v)}</strong></div>'
@@ -588,10 +411,240 @@ def examples(cap, changes, path):
         f"<div><h3>{title}{icon('arrow-up-right', 17)}</h3><p>{copy}</p></div></a>"
         for path, title, copy, pic in pictures
     )
-    return f'<aside class="examples"><h2>交互评审示例</h2>{cards}<small>三组虚构数据，仅用于演示布局和取舍。</small></aside>'
+    return f'<aside class="examples"><h2>更多交互样片</h2>{cards}<small>三组虚构数据，仅用于演示布局和取舍。</small></aside>'
+
+
+def field_cases():
+    """The same task goes through the public-evidence veto used at selection."""
+    from datetime import date
+
+    import scout
+
+    rows = [
+        (
+            "表格合并",
+            "几张大表，能不能批量合成一张？",
+            "WPS 社区",
+            "https://bbs.wps.cn/topic/85547",
+            "发帖人手工粘贴多份数据表时遇到困难，希望简化合并。",
+            "WPS 合并表格",
+            "https://bbs.wps.cn/topic/10190",
+            "求助者已采纳包含「工具 → 合并表格」的回复。按现有工作表合并路径即可继续。",
+            "已有办法，淘汰",
+            "拿同一批表试内置合并。不能靠增加一个导出按钮重新立项。",
+        ),
+        (
+            "照片归档",
+            "数万张照片，如何按规则改名归档？",
+            "小众软件论坛",
+            "https://meta.appinn.net/t/topic/90417",
+            "照片和视频散落不同目录，希望按指定规则命名、归类。",
+            "轻羽归档",
+            "https://meta.appinn.net/t/topic/90417",
+            "后续回复中，提问者明确说明已经用现成软件解决。首帖中的工作量再大，也要读到最后。",
+            "当事人已解决，淘汰",
+            "这只证明这一单有解。其他需求仍要重新对照输入、规则和输出。",
+        ),
+        (
+            "表内图片",
+            "按表格编号导出图片，谁在重复做？",
+            "小众软件论坛",
+            "https://meta.appinn.net/t/topic/93201",
+            "发帖人正在调研，询问别人处理了多少图片、花了多久。",
+            "调研帖",
+            "https://meta.appinn.net/t/topic/93201",
+            "尚不能把提问算作用户遇到困难的证据。先找实际操作过的人，确认卡在批量提取还是编号错配。",
+            "只有调研，待查",
+            "跨渠道追查复发场景。查不到独立求助及覆盖面，继续换方向。",
+        ),
+        (
+            "双面打印",
+            "合并成 PDF 后，能让每份文件从正面开始吗？",
+            "WPS 社区",
+            "https://bbs.wps.cn/topic/79356",
+            "有人希望奇数页文件结束后自动补空白页，防止下份资料印到背面。",
+            "云智科技操作说明",
+            "https://www.openyunzhi.cn/articles/pdf-tool.html",
+            "合并时可为奇数页文档补白，再生成一份 PDF。说明中还列出了可自动转换的输入格式。",
+            "合并补白已有，淘汰",
+            "只淘汰合并补白这项任务。原帖另提到按原文件名分别保存，需要另查。",
+        ),
+    ]
+    gaps = [
+        "这是一次合并求助。无需继续统计使用人次，现成路径已经命中。",
+        "几万份文件也可能只整理一次。本帖不能证明下个月还会重复。",
+        "找会反复收货品表的仓管和商品运营，核实两次独立批次里对应关系在哪一步出错。",
+        "只查“批量打印”容易漏掉“合并补白”。沿着需要交付的 PDF 反查操作，比只查打印机设置更准确。",
+    ]
+    menu, facts = [], []
+    for n, (
+        label,
+        task,
+        site,
+        post,
+        signal,
+        tool,
+        url,
+        finding,
+        state,
+        next_step,
+    ) in enumerate(rows):
+        checks = []
+        covered = n != 2
+        if covered:
+            checks.append(
+                dict(
+                    kind="utility" if n else "builtin",
+                    name=tool,
+                    result="covered",
+                    finding=finding,
+                    url=url,
+                    # Offline illustration only. Never saved as live evidence.
+                    checked_on=date.today().isoformat(),
+                )
+            )
+        result = scout.screen([dict(name=label, demand=dict(task=task, checks=checks))])[0][
+            "state"
+        ]
+        if result != ("covered" if covered else "research"):
+            raise ValueError("国内选题样例与当前筛选规则不符，请检查原始证据")
+        selected = " checked" if not n else ""
+        menu.append(
+            f'<label><input name="case" type="radio" id="case-{n}"{selected}><i>0{n + 1}</i>{label}</label>'
+        )
+        facts.append(f"""
+        <article class="finding" data-case="{n}">
+          <div class="finding-text"><h2>{task}</h2>
+          <dl><dt>原始诉求</dt><dd>{signal} <a target="_blank" rel="noopener noreferrer" href="{post}">{site}原帖 ↗</a></dd>
+          <dt>解法核对</dt><dd>{finding} <a target="_blank" rel="noopener noreferrer" href="{url}">{tool} ↗</a></dd>
+          <dt>使用范围</dt><dd>{gaps[n]}</dd></dl></div>
+          <section><span>立项意见</span><h3>{state}</h3><p>{next_step}</p>
+          <a class="research-link" href="#assess">查看调研委托和步骤 ↗</a></section></article>""")
+    return f"""
+    <div class="spread"><div class="deck-title"><div><p>国内用户调研　/　公开案例回放</p><h1>有人求助，就值得做吗？</h1></div>
+      <a href="#assess" class="inline">查看选题步骤 {icon("chevron-right", 16)}</a></div>
+      <div class="cases"><fieldset><legend class="sr">选择求助案例</legend>{"".join(menu)}</fieldset>
+      <div aria-live="polite">{"".join(facts)}</div></div>
+      <div class="filters"><dl><dt>01　谁会反复用</dt><dd>找到独立求助，分清每月都在做和一次导入几万行。一次迁移不能证明日常需求。</dd></dl>
+      <dl><dt>02　多少人能用上</dt><dd>先看国内常用输入和交接对象。必须同时使用两款小众软件时，分别有多少用户也说明不了交集。</dd></dl>
+      <dl><dt>03　为什么还在手工做</dt><dd>先试内置办法、主流产品、插件和开源工具。解决同一问题就换题，证据不足就继续查。</dd></dl></div>
+      <details class="drawer"><summary>已有办法都不够用时，怎样算换工具的成本？</summary>{adoption()}</details></div>"""
+
+
+def drawing():
+    """Dimensioned elevation. The hatched opening takes up two of nine bays."""
+    divisions = "".join(
+        f'<path d="M{70 + 60 * i} 100V{167 if i == 6 else 300}"/>' for i in range(1, 9)
+    )
+    return f"""
+<svg class="elevation" viewBox="0 0 680 378" role="img" aria-label="入口展墙立面图，总宽九米，门洞位于左起第五至第七米，宽两米">
+<defs>
+ <pattern id="hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(38)">
+ <path stroke="currentColor" stroke-width="2" d="M1 0V9"/></pattern>
+ <pattern id="vent" width="6" height="6" patternUnits="userSpaceOnUse">
+ <path d="M3 0V6" class="outline" opacity=".55"/></pattern>
+</defs>
+<g class="guides"><path d="M70 90V42M610 90V42M66 58H614M70 184H610M45 300H640M370 302V356M490 302V356M364 341H495"/>
+<path stroke-width="2.4" d="M64 64l12 -12M604 64l12 -12M364 347l12 -12M484 347l12 -12"/></g>
+<g class="drawing-text" text-anchor="middle">
+<rect x="275" y="41" width="130" height="30"/><text x="340" y="63">总宽 9.00 m</text>
+<rect x="391" y="326" width="78" height="26"/><text x="430" y="346">2.00 m</text></g>
+<path class="shadow" d="M70 300L610 300 638 314H98Z"/>
+<path class="frame" d="M70 100H610V300H490V167H370V300H70Z"/>
+<g class="outline">{divisions}<path d="M70 109H610M70 288H370M490 288H610M525 149H581M525 157H581M525 165H569M525 179H559M525 187H571"/></g>
+<g class="brick"><path d="M70 100l13 -9H622L610 100ZM610 100l12 -9v200L610 300ZM370 167h13v125l-13 8Z"/></g>
+<rect x="82" y="114" width="35" height="169" fill="url(#vent)"/>
+<g class="sign"><text x="151" y="195" font-size="62" font-family="Georgia,serif" font-style="italic">01</text>
+<text x="235" y="173" font-size="17" font-weight="600" letter-spacing="5">序厅</text>
+<text x="236" y="192" font-size="10" letter-spacing="1">ENTRANCE</text>
+<path d="M153 219h174M153 227h98M153 235h121" class="outline"/>
+<path d="M309 185h25m-10 -10 10 10 -10 10" fill="none" stroke="currentColor" stroke-width="2"/></g>
+<rect x="371" y="168" width="118" height="131" class="opening"/>
+<rect x="371" y="168" width="118" height="131" fill="url(#hatch)" class="pattern"/>
+<path class="cut" d="M370 300V167H490V300"/>
+<g class="flag" text-anchor="middle"><rect x="396" y="218" width="68" height="29" rx="3"/><text x="430" y="238">门洞</text></g>
+<path class="baseline" d="M45 300H640"/>
+</svg>"""
+
+
+def review():
+    specimen = json.loads(ui.asset("changes.json"))["specimen"]
+    money = {r[0]: int(r[1]) for r in specimen["panels"]["差额"][1:]}
+    names = {r[0]: r[1] for r in specimen["panels"]["依据"][1:]}
+    original = money["E-04"]
+    displays = []
+    for state in range(2):
+        if state:
+            for area, item, _, value in specimen["change"]["cells"]:
+                if area == "差额":
+                    money[item] = int(value)
+        leader = max(money, key=money.get)
+        parts = []
+        for item, value in money.items():
+            signed = "+" if value > 0 else "−"
+            parts.append(
+                f'<li><span>{item}</span><b>{names[item]}</b><div aria-hidden="true"><i class="{"growth" if value > 0 else "saving"}" style="width:{abs(value) * 50 / original:.3f}%"></i></div><strong>{signed}{abs(value):,}</strong></li>'
+            )
+        displays.append(f"""
+        <div class="ledger" data-price="{state}">
+          <p>增费最多<span>单位　元</span></p>
+          <h2>{names[leader]} <em>+{money[leader]:,}</em></h2>
+          <ol>{"".join(parts)}</ol>
+          <div class="total"><span>六项合计变化</span><b>{sum(money.values()):+,} 元</b></div>
+        </div>""")
+    return f"""
+<div class="spread">
+  <div class="deck-title"><div><p>界面改版示例　/　同一组数据，两种布局</p><h1>扣除门洞，哪项增费最多？</h1></div>
+   <fieldset class="versions"><legend class="sr">比较界面</legend>
+   <label><input id="old" type="radio" name="revision">数字卡片</label><label><input id="revised" type="radio" name="revision" checked>图纸对照</label></fieldset>
+  </div>
+  <section class="worktable">
+   <div class="draft">
+    <div class="drawing-bar"><b><span>E-04</span>入口展墙</b><small>立面图　/　单位 m</small></div>
+    <div class="plot">{drawing()}</div>
+    <div class="calc-bar"><div><small>原报价 6 米　·　每米 450 元</small>
+     <div class="math">{"".join(f'<span data-price="{i}">{desc}</span>' for i, desc in enumerate(["(9 − 6) × 450 = 1,350 元", "(9 − 2 − 6) × 450 = 450 元"]))}</div></div>
+     <label class="subtract"><input type="checkbox" id="deduct"><span>{icon("check", 17)}</span><b>扣除 2 米门洞</b></label>
+    </div>
+   </div>
+   <div class="balance" aria-live="polite">{"".join(displays)}</div>
+  </section>
+  <p class="margin-note"><span>{icon("eye", 17)}评审笔记</span>
+    <b class="prior-note">数字卡片只列结果，要找最高项就得逐个比。试试切到图纸对照。</b>
+    <b class="current-note">改动位置、计价依据和排名放在同一屏。切换计价，检查运输费是否保持 +680 元。</b>
+    <a class="inline" href="#controls">看按钮和错误反馈 {icon("chevron-right", 15)}</a></p>
+  <div class="guide-link"><a href="#domestic" class="inline">下一步　从国内高频需求选题 {icon("chevron-right", 15)}</a><a class="inline" href="#new/windows">按任务选择工作流程 {icon("chevron-right", 15)}</a></div>
+  <details class="drawer"><summary>核价规则的反例　·　为什么两次算出来一样，也可能算错？</summary>
+   {capped_wall(original, money["E-04"], money["T-21"])}</details>
+</div>"""
+
+
+def controls():
+    return """
+<div class="spread tools-demo">
+ <div class="deck-title"><div><p>控件试排　/　数值输入</p><h1>输入有误，怎样保住原结果？</h1></div>
+  <a class="inline" href="#review">返回展墙核价 ↗</a></div>
+ <div class="action-lab">
+  <section><h2>修改门洞宽度</h2><p>试填 10 米，看看为什么无法应用。再改回 2 米。</p>
+   <label for="meters">门洞净宽</label>
+   <div class="field"><input id="meters" type="text" inputmode="decimal" maxlength="10" value="2" aria-describedby="field-status" autocomplete="off"><span>米</span></div>
+   <p role="status" id="field-status">待应用 2 米。当前按整墙计算，可填 0 至 9 米，最多两位小数。</p>
+   <div class="commit"><button id="apply-width" type="button">应用本次试算</button><button type="button" id="undo-width" disabled>撤销</button></div>
+  </section>
+  <section class="tally"><div>当前结果　/　E-04　·　已扣 <span id="last-width">0</span> 米</div>
+   <h2><span id="charged">9</span> 米</h2><p>已计入的展墙长度</p><hr>
+   <div class="price">本项增减<strong id="price">+1,350 元</strong></div>
+   <div class="price">进场运输<strong>+680 元</strong></div>
+   <div class="price">全部六项增减<strong id="sum">+1,110 元</strong></div>
+  </section>
+ </div>
+ <p class="margin-note"><span>局部试算</span>输入、拒绝、应用、撤销和重试都只影响这幅样片。数值出错时，保留原结果和输入。</p>
+ <div class="filters"><dl><dt>主动作说清结果</dt><dd>同一组里保留一个最显眼的动作。把“确定”换成具体动作，说明作用范围。</dd></dl><dl><dt>错误紧挨输入</dt><dd>说明哪里错、允许填多少。修正前保持上次有效的结果。</dd></dl><dl><dt>撤销回到原对象</dt><dd>记录上次核定值，确认无关的运输费没有跟着变化。</dd></dl></div>
+</div>"""
 
 
 def render(folder, blind):
+    from design_library import bookshelf
     from visual_report import preview, publish
 
     target = local_folder(Path.cwd() / folder)
@@ -599,15 +652,33 @@ def render(folder, blind):
         preview(target, key, blind) for key in ("captions", "changes", "path")
     )
     nav, content, rules = manual()
-    extra = f'<span class="id-tag">{icon("lock-keyhole", 15)}离线导览</span><span class="sep"></span>'
-    head = ui.topbar("软著产品设计与交付", badge="V7.1", extra=extra)
-    main = (
-        f'<main class="tour"><nav aria-label="选择本次委托">{nav}</nav><div class="content">'
-        f'<div class="routes">{content}</div>{examples(cap, changes, path)}</div></main>'
+    tabs = (
+        ("review", "界面评审"),
+        ("domestic", "国内选题"),
+        ("controls", "按钮与反馈"),
+        ("guide", "工作流程"),
+        ("sources", "设计资料"),
     )
+    tabs = "".join(f'<a href="#{k}" data-section="{k}">{text}</a>' for k, text in tabs)
+    header = ui.topbar(
+        "软著设计室",
+        badge="V8.0",
+        extra=f'<span class="id-tag">{icon("lock-keyhole", 14)}本地导览</span>',
+    )
+    main = f"""
+<nav class="sections" aria-label="评审视图">{tabs}</nav>
+<main class="tour">
+<section id="review" class="sheet">{review()}{examples(cap, changes, path)}</section>
+<section id="domestic" class="sheet">{field_cases()}</section>
+<section id="controls" class="sheet">{controls()}</section>
+<section id="guide" class="sheet"><div class="spread workflow"><nav aria-label="选择本次委托">{nav}</nav>
+<div class="routes">{content}</div></div></section>
+<section id="sources" class="sheet">{bookshelf()}</section>
+</main>
+"""
     html = ui.document(
-        "软著产品设计与交付 · 使用导览",
-        head + main,
+        "软著设计室 · 使用导览",
+        header + main,
         css=ui.asset("tour.css") + rules,
         body_class="intro",
         script_file="tour.js",

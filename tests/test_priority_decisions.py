@@ -150,6 +150,7 @@ class Admission(unittest.TestCase):
 
         doc["history"] = previous["history"]
         doc["policy"] = previous["policy"]
+        doc["market"] = previous["market"]
         for i, item in enumerate(doc["topics"][:3]):
             attach_trial(item, doc["trials"][item["name"]], str(i))
         batch.save(other / "brief.json", doc)

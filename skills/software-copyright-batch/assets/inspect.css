@@ -54,10 +54,10 @@
 .candidate,
 #overlay {
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 4px;
   overflow: hidden;
   background: var(--paper);
-  box-shadow: var(--lift);
+  box-shadow: none;
 }
 .candidate figcaption,
 .compare-bar {
@@ -81,7 +81,7 @@
   min-width: 26px;
   min-height: 26px;
   background: var(--wash);
-  border-radius: 7px;
+  border-radius: 4px;
   color: var(--brand);
   font: 600 14px/1.35 var(--mono);
 }
@@ -117,8 +117,8 @@
   font-weight: 500;
 }
 .compare-bar .right-key {
-  background: var(--ok-bg);
-  color: var(--success);
+  background: var(--blue-bg);
+  color: var(--blue);
 }
 .jump {
   display: flex;
@@ -132,7 +132,7 @@
   font-weight: 500;
   font-size: 13px;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: 4px;
   min-height: 32px;
   padding: 4px 11px;
   cursor: pointer;
@@ -206,8 +206,8 @@
   transform: translateX(-50%);
   background: #fff;
   box-shadow:
-    0 0 0 1px #5747d5,
-    0 0 16px #11133766;
+    0 0 0 1px #bc371a,
+    0 0 16px #14131866;
   pointer-events: none;
 }
 .divider span {
@@ -219,11 +219,11 @@
   width: 40px;
   display: grid;
   place-items: center;
-  background: #5141d7;
+  background: #bc371a;
   color: white;
   border: 2px solid white;
   border-radius: 50%;
-  box-shadow: 0 3px 14px #171c4140;
+  box-shadow: 0 3px 14px #15161440;
 }
 .divider span .icon {
   stroke-width: 2.3;
