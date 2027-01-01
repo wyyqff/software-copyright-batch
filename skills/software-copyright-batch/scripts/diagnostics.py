@@ -1,5 +1,7 @@
 """Offline, project-local editorial and UX advice, independent from release authority."""
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import date
 
 import manual_review
@@ -9,10 +11,37 @@ from batch import checked, digest, load, need, save, script_digest, link
 
 FILE = "diagnostics.json"
 GROUPS = ("选题", "界面", "手册")
+_selection = ContextVar("next_selection", default=None)
+
+
+@contextmanager
+def selected_projects(ids):
+    """Keep next --only local even in nested receipt and evidence checks."""
+    selection = _selection.get()
+    if ids is not None:
+        selection = frozenset(ids) if selection is None else selection.intersection(ids)
+    token = _selection.set(selection)
+    try:
+        yield
+    finally:
+        _selection.reset(token)
+
+
+def require_selected(ids):
+    selection = _selection.get()
+    need(
+        selection is None or selection.issuperset(ids),
+        "原复核记录还需对照未选项目。本次未读取。获得授权后请在 --only 中一并列出对照 ID",
+    )
 
 
 def peers(plan):
     """R15 compares other specifications. Their edits must expire that advice."""
+    if _selection.get() is not None:
+        # A full, current design review cannot be inferred from a filtered query.
+        raise RuntimeError(
+            "本步需要全批最新诊断。本次未读取其他项目，全批获准后用不带 --only 的 next 复核"
+        )
     seen = {}
     for other in sorted(plan.parent.iterdir()):
         if other == plan or link(other) or not other.is_dir():
@@ -24,7 +53,7 @@ def peers(plan):
     return seen
 
 
-def fingerprint(plan, case, stamp):
+def fingerprint(plan, case, stamp, *, history=None):
     evidence = {
         n: digest(checked(case, n))
         for n in ("project.json", "probe.json", "scenes.json")
@@ -33,7 +62,7 @@ def fingerprint(plan, case, stamp):
         evidence["notes"] = digest(checked(plan, "research-notes.json"))
     return dict(
         project=stamp,
-        history=peers(plan),
+        history=peers(plan) if history is None else history,
         evidence=evidence,
         tools={
             k: script_digest(k + ".py")
@@ -99,16 +128,22 @@ def run(base, plan, case, get_inputs):
     )
 
 
-def read_current(plan, case, stamp, *, frozen=False):
+def read_current(plan, case, stamp, *, frozen=False, preview=False):
     """Fresh when displayed. Signed-off local findings survive later peer additions."""
     try:
         row = load(checked(plan, FILE))
-        expected = fingerprint(plan, case, stamp)
+        # A pending checklist preview can only advise where to resume. The actual
+        # checklist and enhanced delivery still require a fresh, full comparison.
+        history = None
+        if frozen or preview:
+            history = row["stamp"]["history"]
+            if not isinstance(history, dict):
+                return None
+        expected = fingerprint(plan, case, stamp, history=history)
         if frozen:
             # The caller first checks the exact digest of the original diagnostic report.
             # Recheck local software and evidence, not the calendar or unrelated peers.
-            for key in ("history", "reviewed_on"):
-                expected[key] = row["stamp"][key]
+            expected["reviewed_on"] = row["stamp"]["reviewed_on"]
         if row.get("complete") is True and row["stamp"] == expected:
             groups = {k: row["notes"][k] for k in GROUPS}
             if all(

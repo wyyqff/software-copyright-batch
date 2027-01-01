@@ -1,154 +1,18 @@
-"""Local, script-free review sheets. No remote assets, raw samples or automatic grades."""
+"""Offline layout studio and real screenshot review. No scripts or remote requests."""
 
 from hashlib import sha256
 from html import escape as e
+import json
+from pathlib import Path
 import re
 from urllib.parse import quote
 
 from batch import checked, digest, link, load, need
+import representations as views
+import studio_ui as ui
+from studio_ui import icon
 import visual_plan
-
-STYLE = """
-*{box-sizing:border-box}
-html{color:#192e2c;background:#f3f6f5;font:16px/1.6 'Segoe UI','Microsoft YaHei UI','PingFang SC','Microsoft YaHei',sans-serif;
-  line-break:strict;text-spacing-trim:space-first}
-body{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-main{max-width:1420px;margin:auto;padding:24px clamp(16px,4vw,56px) 42px}
-header{padding-top:2px}
-.top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;
-  padding-bottom:12px;border-bottom:1px solid #bdccc7;color:#355750;font-size:14px;font-weight:600}
-.top span:first-child{display:flex;align-items:center;gap:10px;letter-spacing:.06em;color:#14554b}
-.top span:first-child:before{content:"";display:inline-block;width:16px;height:16px;
-  border:1px solid currentColor;background:linear-gradient(90deg,transparent 30%,currentColor 30% 38%,transparent 38%),
-  linear-gradient(currentColor 24%,transparent 24%);border-radius:2px}
-.top span:last-child{color:#526963;font-weight:400;font-size:13px}
-h1,h2,p{margin:0}
-h1{font-size:clamp(22px,2.35vw,32px);font-weight:650;line-height:1.34;margin:22px 0 8px;text-wrap:balance}
-h2{font-size:19px;font-weight:600}
-header p{max-width:60em;color:#415c56}
-b{color:#15534e}
-.plans,.pair,.one{display:grid;gap:18px;margin:22px 0;align-items:start}
-.plans{grid-template-columns:repeat(3,minmax(0,1fr))}
-.pair{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
-.one{grid-template-columns:minmax(0,1fr)}
-.card,details{background:white;border:1px solid #cedad5;border-radius:8px}
-.card{padding:14px;min-width:0}
-figcaption,footer{color:#4d645e}
-.wire{margin-top:14px;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-template-rows:repeat(var(--rows),minmax(46px,1fr));gap:5px;min-height:218px}
-.wire span{display:grid;place-items:center;background:#ebefec;color:#415955;border-radius:3px;font-size:14px;padding:5px 2px;text-align:center}
-.wire span.primary{background:#195d54;color:#fff;font-weight:700}
-details{margin:18px 0;padding:14px 18px}
-summary{cursor:pointer;color:#164c46;font-weight:600}
-details p{margin:10px 0 0;max-width:56em}
-section{margin:28px 0 18px;padding-top:20px;border-top:1px solid #bfcfc7}
-section b{margin-right:12px}
-.phase{display:inline-block;font-size:14px;color:#295951;margin-left:12px;padding-left:12px;border-left:1px solid #95b7ac}
-section .pair,section .one{margin-top:10px}
-figure{margin:0;min-width:0}
-figure a{display:block;background:white;border:1px solid #c3cdc7;border-radius:4px;overflow:hidden}
-figure img{display:block;width:100%;height:auto}
-figcaption{font-size:14px;margin:0 0 7px}
-a:hover{border-color:#165c55}
-a:focus-visible,summary:focus-visible{outline:3px solid #985213;outline-offset:3px}
-footer{border-top:1px solid #bccfc6;margin-top:28px;padding-top:14px;font-size:14px}
-fieldset{display:none}
-@supports selector(fieldset:has(input:checked)){
-  fieldset{display:flex;flex-wrap:wrap;gap:6px;border:0;margin:20px 0 0;padding:0;min-inline-size:0}
-  legend{padding:0 0 7px;font-size:14px;font-weight:600;color:#415951}
-  label{display:flex;gap:8px;align-items:center;padding:8px 11px;min-height:39px;max-width:100%;font-size:14px;
-    border:1px solid #bdcec6;border-radius:5px;cursor:pointer;background:white}
-  label:hover{border-color:#155849;background:#f3fbf8}
-  @media (prefers-reduced-motion:no-preference){label{transition:background-color .12s,border-color .12s}}
-  input{width:16px;height:16px;flex-shrink:0;accent-color:#155849;margin:0}
-  label:has(:checked){background:#e0eee9;border-color:#155849;color:#143d36}
-  label:has(:focus-visible){outline:3px solid #985213;outline-offset:3px}
-  fieldset:has(.overview:checked) + .views{
-    display:grid;gap:24px 20px;margin-top:24px;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))}
-  fieldset:has(.overview:checked) + .views section{margin:0;padding-top:10px;min-width:0}
-  fieldset:has(.overview:checked) + .views h2{font-size:17px}
-  fieldset:has(.overview:checked) + .views :is(.pair,.one){grid-template-columns:minmax(0,1fr);margin:4px 0}
-  fieldset:has(#wide:checked) + .views .pair figure:last-child,
-  fieldset:has(#compact:checked) + .views .pair figure:first-child,
-  fieldset:has(#transition:checked) + .views section:not([data-phase]){display:none}
-  @media(min-width:760px){
-    fieldset:has(.overview:checked):has(#transition:checked) + .views{grid-template-columns:repeat(2,minmax(0,1fr))}
-  }
-}
-@media(max-width:900px){.plans,.pair{grid-template-columns:minmax(0,1fr)}.wire{min-height:160px}}
-@media print{section,.card{break-inside:avoid}body{background:white}details:not([open]){display:none}}
-"""
-
-
-LAYOUT_STYLE = """
-main{max-width:1620px;--gutter:clamp(16px,4vw,56px);padding-inline:var(--gutter)}
-.switches{display:flex;flex-wrap:wrap;gap:0 28px}
-.card h2{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:16px;color:#243f39}
-  .card h2 small{font-size:13px;color:#55706a;font-weight:400}
-  .card h2 small:last-child{display:none}
-  .card{box-shadow:0 2px 4px rgb(33 65 59 / 4%)}
-  .samples .plans .card{border-radius:10px}
-  .samples .card h2{padding-bottom:10px}
-  .samples .wire{margin-top:0}
-  .samples .pane{border-radius:4px}
-  .samples .pane h3{letter-spacing:.035em}
-.plans .wire{display:block;min-height:0;overflow:auto;overscroll-behavior-inline:contain}
-.wire:focus-visible,.pane:focus-visible{outline:3px solid #985213;outline-offset:-3px}
-.grid,.compact{display:grid;gap:5px;grid-template-columns:repeat(var(--cols),minmax(0,1fr));
-  grid-template-rows:repeat(var(--rows),minmax(84px,1fr));min-height:220px}
-.compact{margin-top:12px}
-.pane{overflow:auto;min-width:0;background:#f0f3f1;color:#384d49;line-height:22px;font-size:15px}
-.pane h3{margin:0;background:#e1e9e5;padding:7px 10px;font:inherit;font-weight:600}
-.pane.primary{background:#fff;box-shadow:inset 0 0 0 1px #a9c6bf;color:#152d28}
-.primary h3{background:#195d54;color:white}
-.pane p,.pane th,.pane td{padding:7px 10px;border-bottom:1px solid #dce6e1;text-align:start;vertical-align:top}
-.pane table{border-collapse:collapse;width:100%;font:inherit}
-.pane :is(td,th){text-wrap:balance}
-.pane [data-keep]{white-space:nowrap}
-.pane [data-number]{text-align:end;font-variant-numeric:tabular-nums}
-.pane th{background:#e8f2ee;position:sticky;top:0;font-weight:600}
-.pane tbody tr:hover{background:#f9f3e3}
-.samples :is(.grid,.compact){height:clamp(270px,34vh,410px);grid-template-rows:repeat(var(--rows),minmax(0,1fr))}
-.linked{display:none;color:#794015;font-size:14px;margin:10px 0 0}
-@supports selector(fieldset:has(input:checked)){
-  .samples:has(#wide:checked) .compact,.samples:has(#narrow:checked) .grid{display:none}
-  .samples .compact{margin:0}
-  .samples:has(#narrow:checked) h2 small:last-child{display:inline}
-  .samples:has(#narrow:checked) h2 small:first-of-type{display:none}
-  .samples:has(#all:checked) .plans{align-items:stretch}
-  .samples:has(#all:checked) .card{display:grid;grid-template-rows:auto 1fr}
-  .samples:has(#all:checked) .wire{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:1fr auto}
-  .samples:has(#all:checked) :is(.grid,.compact){
-    height:auto;min-height:clamp(330px,42vh,470px);grid-template-rows:repeat(var(--rows),minmax(min-content,1fr))}
-  .samples:has(#all:checked) .pane{font-size:14px;line-height:21px;min-height:min-content}
-  .samples:has(#all:checked) .pane :is(h3,p,th,td){padding:6px}
-  .samples:has(#all:checked) .pane table{table-layout:auto}
-  @media(max-width:1150px){
-    .samples:has(#all:checked) .plans{grid-template-columns:minmax(0,1fr)}
-    .samples:has(#all:checked) :is(.grid,.compact){min-height:275px}
-  }
-  @media(min-width:1151px){
-    .samples:has(#all:checked) .plans{gap:14px}
-    .samples:has(#all:checked) .card{padding:12px}
-    .samples:has(#all:checked) .pane :is(th,td){padding:6px 5px}
-  }
-  .samples:has(#one:checked) .card:not(:nth-child(1)),
-  .samples:has(#two:checked) .card:not(:nth-child(2)),
-  .samples:has(#three:checked) .card:not(:nth-child(3)){display:none}
-  .samples:has([name=plan]:checked:not(#all)) .plans{
-    grid-template-columns:minmax(0,1fr);margin-inline:calc(-1 * var(--gutter))}
-  .samples:has([name=plan]:checked:not(#all)) .card{border-inline:0;border-radius:0;padding-inline:0}
-  .samples:has([name=plan]:checked:not(#all)) :is(.card h2,.linked){padding-inline:var(--gutter)}
-  .samples:has([name=plan]:checked:not(#all)) :is(.grid,.compact){margin-inline:auto}
-  .samples:has([name=plan]:checked:not(#all)) .grid{width:1440px;height:900px}
-  .samples:has([name=plan]:checked:not(#all)) .compact{width:1024px;height:576px}
-  .samples:has(#locate:checked) [data-match]{background:#ffedc2;color:#59310d;outline:2px solid #a35b16;outline-offset:-2px}
-  .samples:has(#locate:checked):has(#wide:checked) .grid-note,
-  .samples:has(#locate:checked):has(#narrow:checked) .compact-note{display:block}
-  label:has(#locate:checked){background:#ffedc2;color:#59310d;border-color:#a35b16}
-  #locate{accent-color:#875021}
-}
-"""
-
+from visual_plan import regions
 
 _NUMBER = re.compile(
     r"[+−-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s?[a-zA-Z%°℃元件箱µμ毫米²³/]{1,5})?"
@@ -156,8 +20,10 @@ _NUMBER = re.compile(
 _SHORT = re.compile(r"[\u3400-\u9fff]{1,3}|[A-Za-z0-9:./+#-]{1,10}")
 
 
-def panel_content(rows, locator=""):
+def panel_content(rows, locator="", selection=None):
     def marker(row):
+        if selection and selection.ref(row) is not None:
+            return ' class="hit"' + selection.attrs(row)
         return " data-match" if locator and locator in row else ""
 
     if len(rows[0]) == 1:
@@ -177,7 +43,15 @@ def panel_content(rows, locator=""):
                 attrs += " data-number"
             if _SHORT.fullmatch(cell.strip()) or (i in numeric and len(cell) <= 12):
                 attrs += " data-keep"
-            rendered.append(f"<{tag}{attrs}>{e(cell)}</{tag}>")
+            content = e(cell)
+            if (
+                not header
+                and i == 0
+                and selection
+                and (idx := selection.ref(row)) is not None
+            ):
+                content = f'<label for="track-{idx}">{content}</label>'
+            rendered.append(f"<{tag}{attrs}>{content}</{tag}>")
         return "".join(rendered)
 
     headings = cells(rows[0], True)
@@ -185,105 +59,353 @@ def panel_content(rows, locator=""):
     return f"<table><thead><tr>{headings}</tr></thead><tbody>{records}</tbody></table>"
 
 
-def grid(option, key, panels, locator=""):
-    rows = visual_plan.tracks(option[key])
-    regions = {}
-    for i, row in enumerate(rows, 1):
-        for j, label in enumerate(row, 1):
-            regions.setdefault(label, []).append((i, j))
-    out = f'<div class="{key}" style="--cols:{len(rows[0])};--rows:{len(rows)}">'
-    for label, points in regions.items():
-        ys, xs = zip(*points)
-        area = f"{min(ys)}/{min(xs)}/{max(ys) + 1}/{max(xs) + 1}"
-        kind = "primary" if label == "主区" else ""
-        if panels is None:
-            out += f'<span class="{kind}" style="grid-area:{area}">{e(label)}</span>'
-        else:
-            out += (
-                f'<div class="pane {kind}" role="region" aria-label="{e(label)}" '
-                f'style="grid-area:{area}" tabindex="0">'
-                f"<h3>{e(label)}</h3>{panel_content(panels[label], locator)}</div>"
+def miniature(ctx, area, w, h, kind, source=None):
+    """A reduced view uses only known values. Structure hints never invent a signal."""
+    strokes = []
+    if min(w, h) < 11:
+        return ""
+    item = ctx.views.get(area, {}) if ctx else {}
+    if kind == "bars" and source is None and area in ctx.changed:
+        return views.alternatives(
+            ctx, area, lambda rows: miniature(ctx, area, w, h, kind, rows), "g"
+        )
+    rows = views.entries(source or ctx.panels[area]) if ctx else []
+
+    def line(x, y, length, weight=2, ink="var(--stripe)"):
+        if length > 0:
+            strokes.append(
+                f'<rect x="{x:.2f}" y="{y:.2f}" width="{length:.2f}" height="{weight:.2f}" rx=".9" fill="{ink}"/>'
             )
-    out += "</div>"
-    if locator:
+
+    if kind == "timeline":
+        peaks = item.get("peaks", [])
+        count = max(1, min(len(peaks), int((w - 6) / 1.45)))
+        line(3, h / 2, w - 6, 0.55)
+        if peaks:
+            for i in range(count):
+                peak = max(
+                    peaks[i * len(peaks) // count : (i + 1) * len(peaks) // count]
+                )
+                height = max(0.7, (h - 5) * peak)
+                line(3 + i * (w - 6) / count, (h - height) / 2, 0.84, height)
+        else:
+            marks = [views.seconds(row[0]) for row in rows]
+            start = views.seconds(item["start"]) if "start" in item else marks[0]
+            stop = views.seconds(item["end"]) if "end" in item else marks[-1]
+            for stamp in marks:
+                x = (stamp - start) / (stop - start) if stop > start else 0.5
+                line(3 + (w - 7) * x, 3, 1, h - 6)
+    elif kind == "bars":
+        nums = [float(row[1]) for row in rows]
+        low, high = ctx.scale(area)
+        count = min(len(nums), max(1, int(h / 5)))
+        scale = (w - 9) / (high - low or 1)
+        zero = 4 - low * scale
+        line(zero, 3, 0.7, h - 6)
+        for i, value in enumerate(nums[:count]):
+            line(
+                zero + min(0, value) * scale,
+                (i + 0.5) * h / count - 1,
+                abs(value) * scale,
+                2,
+            )
+    else:
+        n = (
+            min(max(1, int((h - 4) / 6)), len(rows) or 5, 7)
+            if kind != "detail"
+            else min(3, max(1, int(h / 7)))
+        )
+        for step in range(n):
+            y = (step + 0.5) * (h - 4) / n + 1
+            length = (w - 10) * (0.78 if step % 2 == 0 else 0.6)
+            if kind in ("compare", "list") and w > 36:
+                line(4, y, w * 0.12)
+                if kind == "list":
+                    line(7 + w * 0.12, y, length * 0.67)
+                    line(w - 11, y, 7)
+                else:
+                    for x in (0.24, 0.62):
+                        line(x * w, y, length * 0.45)
+            else:
+                line(5, y, length)
+    return "".join(strokes)
+
+
+def thumbnail(option, key, ctx):
+    """Draw the actual track geometry at a reduced scale. Do not repeat sample text."""
+    rows = visual_plan.tracks(option[key])
+    unit_x, unit_y = 146 / len(rows[0]), 70 / len(rows)
+    parts = [
+        f'<svg class="thumb thumb-{key}" viewBox="0 0 148 72" aria-hidden="true" fill="currentColor">'
+    ]
+    for area, (y1, x1, y2, x2) in regions(rows):
+        kind = ctx.views.get(area, {}).get("kind") if ctx else None
+        w, h = (x2 - x1) * unit_x - 3, (y2 - y1) * unit_y - 3
+        x, y = 2.5 + (x1 - 1) * unit_x, 2.5 + (y1 - 1) * unit_y
+        if min(w, h) <= 0:
+            continue
+        role = (
+            "subject"
+            if area == "主区"
+            else "music"
+            if kind == "timeline"
+            else "context"
+        )
+        parts.append(
+            f'<g class="{role}" transform="translate({x:.2f} {y:.2f})"><rect width="{w:.2f}" height="{h:.2f}" rx="3"/>'
+        )
+        parts.append(miniature(ctx, area, w, h, kind))
+        parts.append("</g>")
+    return "".join(parts) + "</svg>"
+
+
+def grid(option, key, ctx):
+    rows = visual_plan.tracks(option[key])
+    blocks = dict(regions(rows))
+    out = [f'<div class="{key}" style="--cols:{len(rows[0])};--rows:{len(rows)}">']
+    for label, area in blocks.items():
+        position = "/".join(map(str, area))
+        subject = "primary" if label == "主区" else "auxiliary"
+        if ctx is None:
+            out.append(
+                f'<span class="legacy {subject}" style="grid-area:{position}">{e(label)}</span>'
+            )
+            continue
+        item = ctx.views.get(label, {})
+        kind = item.get("kind", "table")
+        title = e(item.get("title", label))
+        count = len(views.entries(ctx.panels[label]))
+        counter = f'<span class="row-count">{count}</span>' if kind != "detail" else ""
+        heading = f"<h3>{icon(views.ICONS[kind], 17)}<span>{title}</span>{counter}</h3>"
+        raw = (
+            ""
+            if kind == "table"
+            else f'<div class="data raw-data">{views.alternatives(ctx, label, lambda rows: panel_content(rows, ctx.locator, ctx))}</div>'
+        )
+        out.append(
+            f'<div class="pane {subject} view-{kind}" role="region" aria-label="{title}" style="grid-area:{position}" tabindex="0">'
+            f'{heading}<div class="data">{views.panel(ctx, label, panel_content)}</div>{raw}</div>'
+        )
+    out.append("</div>")
+    if ctx and ctx.ids:
+        # Explain which panels are linked to the actual selection. A partial
+        # string match or a text-only pane does not imply a selectable record.
+        out.append(f'<p class="linked current {key}-note">')
+        for identity, index in ctx.ids.items():
+            linked = [
+                e(ctx.views[area].get("title", area))
+                for area in blocks
+                if area != "主区"
+                and ctx.views.get(area, {}).get("kind", "table") != "table"
+                and any(row[0] == identity for row in ctx.panels[area][1:])
+            ]
+            names = "、".join(linked) if linked else "此布局没有同时显示其他关联记录"
+            out.append(f'<span data-ref="{index}">{e(identity)} · {names}</span>')
+        out.append("</p>")
+    elif ctx and ctx.locator:
         labels = [
-            label for label in regions if visual_plan.located(panels[label], locator)
+            label
+            for label in blocks
+            if visual_plan.located(ctx.panels[label], ctx.locator)
         ]
         noun = "标准" if key == "grid" else "窄窗"
-        if len(labels) < 2:
-            positions = (
-                "仅主区，需另找相关依据" if labels == ["主区"] else "未找到关联区域"
-            )
-        else:
-            positions = "、".join(labels)
-        out += f'<p class="linked {key}-note">{noun} · {e(locator)}　{e(positions)}</p>'
-    return out
-
-
-def compare(plan, specimen, blind):
-    controls = locator = ""
-    panels = None
-    if specimen:
-        panels = specimen["panels"]
-        locator = "" if blind else specimen.get("locator", "")
-        controls = """
-        <div class="switches">
-        <fieldset><legend>窗口尺寸</legend>
-        <label><input type="radio" name="size" id="wide" checked>标准 1440 × 900</label>
-        <label><input type="radio" name="size" id="narrow">窄窗 1024 × 576</label>
-        </fieldset>
-        <fieldset><legend>查看方式</legend>
-        <label><input type="radio" name="plan" id="all" checked>三案总览</label>
-        <label><input type="radio" name="plan" id="one">原尺寸 01</label>
-        <label><input type="radio" name="plan" id="two">原尺寸 02</label>
-        <label><input type="radio" name="plan" id="three">原尺寸 03</label>
-        </fieldset>"""
-        if locator:
-            controls += (
-                "<fieldset><legend>关联位置</legend><label>"
-                '<input type="checkbox" id="locate">标记关联位置</label></fieldset>'
-            )
-        controls += "</div>"
-    cards = []
-    for n, option in enumerate(plan["options"], 1):
-        content = grid(option, "grid", panels, locator)
-        size = ""
-        if panels is not None:
-            content += grid(option, "compact", panels, locator)
-            for key in ("grid", "compact"):
-                rows = visual_plan.tracks(option[key])
-                count = len({cell for row in rows for cell in row})
-                size += f"<small>{count} 个区域</small>"
-        cards.append(
-            f'<article class="card"><h2 id="variant-{n}">方案 {n:02}{size}</h2>'
-            f'<div class="wire" tabindex="0" role="group" aria-labelledby="variant-{n}">{content}</div></article>'
+        positions = (
+            "、".join(labels)
+            if len(labels) > 1
+            else ("仅主区，需另找相关依据" if labels == ["主区"] else "未找到关联区域")
         )
-    body = controls + '<div class="plans">' + "".join(cards) + "</div>"
-    if specimen:
-        body = '<div class="samples">' + body + "</div>"
-    if blind:
-        return body
-    comments = ""
-    if locator:
-        hits = sum(locator in row for row in visual_plan.records(panels["主区"]))
-        if hits > 1:
-            comments += (
-                f"<p><b>复核定位</b>　主区有 {hits} 行包含同一标识「{e(locator)}」。"
-                "确认它们应当一起变化。若只操作一行，请加上轨道、版本或行号区分。</p>"
+        out.append(
+            f'<p class="linked {key}-note">{noun} · {e(ctx.locator)}　{e(positions)}</p>'
+        )
+    return "".join(out)
+
+
+def map_plan(option, ctx, index):
+    """Can all three layouts be compared without forcing text into slivers?"""
+    guide = []
+    zones = ["主区", *(area for area in ctx.panels if area != "主区")]
+    key = ("one", "two", "three")[index]
+    for variant, w, h in (("grid", 1440, 900), ("compact", 1024, 576)):
+        rows = visual_plan.tracks(option[variant])
+        ny, nx = len(rows), len(rows[0])
+        tiles = []
+        captions = {}
+        for area, (a, b, c, d) in regions(rows):
+            n = zones.index(area) + 1
+            width = w * (d - b) / nx
+            height = h * (c - a) / ny
+            item = ctx.views.get(area, {})
+            kind = item.get("kind", "table")
+            name = e(item.get("title", area))
+            role = (
+                "front" if area == "主区" else "sound" if kind == "timeline" else "back"
             )
-    for n, opt in enumerate(plan["options"], 1):
+            measured = f"{round(width)} × {round(height)}"
+            title = name if len(name) <= 8 else ""
+            tiles.append(
+                f'<span class="{role}" data-zone="{n}" style="grid-area:{a}/{b}/{c}/{d}">'
+                f"<b>{n}</b><strong>{icon(views.ICONS[kind], 20)}{title}</strong></span>"
+            )
+            captions[n] = (
+                f'<li data-zone="{n}"><b>{n}</b>{icon(views.ICONS[kind], 16)}<span>{name}</span><small>{measured}</small></li>'
+            )
+        matrix = f'<span class="map-cells" aria-hidden="true" style="--cols:{nx};--rows:{ny};aspect-ratio:{w}/{h}">{"".join(tiles)}</span>'
+        guide.append(
+            f'<div class="map-{variant}"><label for="{key}" title="放大方案 {"ABC"[index]}">{matrix}</label><ol>{"".join(captions[k] for k in sorted(captions))}</ol></div>'
+        )
+    return '<div class="map-plan">' + "".join(guide) + "</div>"
+
+
+def comments(plan, ctx):
+    lines = []
+    if ctx and ctx.locator:
+        hits = sum(
+            ctx.locator in row for row in visual_plan.records(ctx.panels["主区"])
+        )
+        if hits > 1:
+            lines.append(
+                f'<p class="ambiguous"><b>复核定位</b>　主区有 {hits} 行包含同一标识「{e(ctx.locator)}」。确认应同时更新这些行，或增加版本、轨道等标识。</p>'
+            )
+    for index, opt in enumerate(plan["options"]):
         note = ""
-        if specimen:
-            wide, narrow = [
-                {cell for row in visual_plan.tracks(opt[k]) for cell in row}
+        if ctx:
+            wide, compact = (
+                {x for row in visual_plan.tracks(opt[k]) for x in row}
                 for k in ("grid", "compact")
-            ]
-            if wide - narrow:
-                hidden = e("、".join(sorted(wide - narrow)))
-                note = f"　窄窗未展示「{hidden}」，复核返回入口和原选择。"
-        comments += f"<p><b>方案 {n:02}</b>　{e(opt['tradeoff'])}{note}</p>"
-    comments += f"<p><b>初选 {plan['choice']:02}</b>　{e(plan['reason'])}</p>"
-    return body + f"<details><summary>查看原有取舍</summary>{comments}</details>"
+            )
+            if wide - compact:
+                missing = e("、".join(sorted(wide - compact)))
+                note = f"<small>窄窗未展示「{missing}」，复核返回入口和原选择。</small>"
+        lines.append(
+            f"<div><b>方案 {'ABC'[index]}</b><p>{e(opt['tradeoff'])}{note}</p></div>"
+        )
+    lines.append(
+        f'<div class="rationale"><b>初选 {"ABC"[plan["choice"] - 1]}</b><p>{e(plan["reason"])}</p></div>'
+    )
+    return (
+        '<details class="tradeoffs"><summary>'
+        + icon("message-square-text")
+        + "查看方案取舍"
+        + icon("chevron-down", 16)
+        + "</summary>"
+        '<div class="decisions">' + "".join(lines) + "</div></details>"
+    )
+
+
+def variant(option, index, ctx, selected):
+    key = ("one", "two", "three")[index]
+    title = f"方案 {'ABC'[index]}"
+    small = thumbnail(option, "compact", ctx) if ctx else ""
+    flag = " checked" if selected else ""
+    return (
+        f'<label class="choice"><input type="radio" name="plan" id="{key}" aria-label="{title}"{flag}>'
+        f'<span class="mini">{thumbnail(option, "grid", ctx)}{small}</span>'
+        f'<span class="variant-name">{title}{icon("check", 16)}</span></label>'
+    )
+
+
+def controls(ctx):
+    if ctx is None:
+        return ""
+    locate = ""
+    if ctx.ids:
+        locate = (
+            f'<label class="tool locate"><input type="checkbox" id="spot" aria-label="突出所选">'
+            f"{icon('scan', 17)}<span>突出所选</span></label>"
+        )
+    elif ctx.locator:
+        locate = (
+            f'<label class="tool locate"><input type="checkbox" id="locate" aria-label="标记关联位置">'
+            f"{icon('scan', 17)}<span>标记关联位置</span></label>"
+        )
+    if any(view.get("kind") != "table" for view in ctx.views.values()):
+        locate += (
+            f'<label class="tool raw"><input type="checkbox" id="raw" aria-label="原表对照">'
+            f"{icon('table-2', 16)}原表对照</label>"
+        )
+    pixel = " checked" if not ctx.views else ""
+    return (
+        f'<div class="tools"><fieldset class="segment"><legend class="sr">窗口尺寸</legend>'
+        f'<label><input type="radio" name="size" id="wide" checked>{icon("monitor", 16)}标准<small>1440 × 900</small></label>'
+        f'<label><input type="radio" name="size" id="narrow">{icon("laptop", 16)}窄窗<small>1024 × 576</small></label></fieldset>'
+        f'<div class="group">{locate}<label class="tool pixels"><input id="pixels" type="checkbox"{pixel}>'
+        f"{icon('maximize-2', 16)}原尺寸</label></div></div>"
+    )
+
+
+def compare(plan, specimen, blind, proof=""):
+    ctx = (
+        views.context(specimen, "" if blind else specimen.get("locator", ""))
+        if specimen
+        else None
+    )
+    options = plan["options"]
+    focus = bool(ctx and ctx.views)
+    menu = "".join(
+        variant(opt, i, ctx, focus and i == 0) for i, opt in enumerate(options)
+    )
+    default = "" if focus else " checked"
+    rail = (
+        f'<aside class="switchboard"><fieldset class="chooser"><legend>布局方案</legend>{menu}'
+        f'<label class="choice all-choice"><input type="radio" name="plan" id="all"{default}>{icon("layout-grid", 17)}三案总览</label></fieldset>'
+        f'<span class="rail-tip">{icon("keyboard", 17)}<span>用方向键切换方案</span></span></aside>'
+    )
+    deck = []
+    for i, option in enumerate(options):
+        cells = grid(option, "grid", ctx)
+        if ctx:
+            cells += grid(option, "compact", ctx)
+        overview = map_plan(option, ctx, i) if focus else ""
+        deck.append(
+            f'<article class="card"><h2 id="variant-{i}">方案 {"ABC"[i]}</h2>'
+            f'{overview}<div class="wire" tabindex="0" role="group" aria-labelledby="variant-{i}">{cells}</div></article>'
+        )
+    keys, styles = views.binding(ctx) if ctx else ("", "")
+    if focus:
+        for n in range(1, len(ctx.panels) + 1):
+            zone = f'[data-zone="{n}"]'
+            styles += (
+                f".desk:has({zone}:hover) {zone}"
+                + "{box-shadow:inset 0 0 0 2px var(--bright);border-radius:6px}"
+            )
+    task = e(specimen["task"]) if ctx else "比较三种工作区结构"
+    note = (
+        "点选记录，切换方案后继续查看同一条。"
+        if keys
+        else "比较任务所需的信息能否同时看见。"
+    )
+    if ctx and ctx.changed:
+        note = "切换条件，核对哪些预期值会变。样片展示预先推算的结果。"
+    overview_note = (
+        '<p class="guide-all">悬停查看同一区域，点选布局放大。尺寸为网格估算值，单位为像素。</p>'
+        if focus
+        else ""
+    )
+    instructions = (
+        '<div class="assignment"><h1>' + task + "</h1>"
+        '<p class="guide-single">'
+        + note
+        + (" 原尺寸可在画面内滚动。" if ctx else "")
+        + "</p>"
+        + overview_note
+        + "</div>"
+    )
+    if ctx and ctx.changed:
+        first, second = map(e, specimen["change"]["labels"])
+        picker = (
+            f'<fieldset class="segment scenario"><legend class="sr">切换条件，核对预期变化</legend>'
+            f'<label><input type="radio" name="scenario" id="initial" checked>{first}</label>'
+            f'<label><input type="radio" name="scenario" id="revised">{second}</label></fieldset>'
+        )
+        instructions = f'<div class="scenario-title">{instructions}{picker}</div>'
+    detail = "" if blind else comments(plan, ctx)
+    foot = "适应预览用于比较结构，尺寸和交互以实际软件为准。"
+    extra = " rich" if focus else ""
+    return (
+        f'<main class="desk{extra}"><style>{styles}</style>{keys}{rail}<div class="work">'
+        f'{instructions}{controls(ctx)}<div class="plans">{"".join(deck)}</div>'
+        f"{detail}{proof}<footer>{foot}</footer></div></main>"
+    )
 
 
 PHASES = {
@@ -348,40 +470,185 @@ def pictures(base, case, rows, states):
                     else 'width="1024" height="576" '
                 )
             figures.append(
-                f"<figure><figcaption>{e(caption)}</figcaption>"
+                f"<figure><figcaption>{e(caption)}{icon('expand', 15)}</figcaption>"
                 f'<a href="{ref}"><img {dimensions}alt="第 {i} 项 {e(caption)}原图" loading="lazy" src="{ref}"></a></figure>'
             )
         label = states.get(paths[0][1].removeprefix("images/"))
         tag = " data-phase" if label else ""
         caption = f'<span class="phase">{e(label)}</span>' if label else ""
         out.append(
-            f"<section{tag}><h2><b>{i:02}</b>{e(title)}{caption}</h2>"
+            f'<section id="scene-{i}"{tag}><h2><b>{i:02}</b><span>{e(title)}</span>{caption}</h2>'
             f'<div class="{layout}">{"".join(figures)}</div></section>'
         )
     return "".join(out)
 
 
 def gallery(base, case, rows, platform, states=None):
-    """Switch between full evidence and a compact overview of the same local files."""
+    """A contact sheet and a scene index over the exact same verified files."""
     modes = (
-        [("single", "逐场查看"), ("wide", "全部总览")]
+        [("single", "逐场查看", "eye"), ("wide", "全部总览", "layout-grid")]
         if platform
-        else [("single", "逐场对照"), ("wide", "标准总览"), ("compact", "窄窗总览")]
+        else [
+            ("single", "逐场对照", "columns-2"),
+            ("wide", "标准总览", "monitor"),
+            ("compact", "窄窗总览", "laptop"),
+        ]
     )
+    states = states or {}
     items = []
-    for key, title in modes:
+    for key, title, pictogram in modes:
         flag = "checked" if key == "single" else 'class="overview"'
         items.append(
-            f'<label><input type="radio" name="view" id="{key}" {flag}>{title}</label>'
+            f'<label><input type="radio" name="view" id="{key}" {flag}>{icon(pictogram, 16)}{title}</label>'
         )
+    control = ""
     if states and len(rows) > len(states):
-        items.append(
-            '<label><input type="checkbox" id="transition">只看联动四幕</label>'
+        control = f'<label class="tool"><input type="checkbox" id="transition">{icon("list-filter", 17)}只看联动四幕</label>'
+    if states:
+        story = (
+            f'<label class="tool story" title="隐藏场景名称与判断，只看动作前后的画面">'
+            f'<input id="story" type="checkbox">{icon("eye", 17)}隐去说明</label>'
+        )
+        control = f'<div class="group">{control}{story}</div>'
+    nav = []
+    for i, (title, paths) in enumerate(rows, 1):
+        tag = " data-phase" if paths[0][1].removeprefix("images/") in states else ""
+        nav.append(
+            f'<a href="#scene-{i}"{tag}><b>{i:02}</b><span>{e(title)}</span></a>'
         )
     return (
-        "<fieldset><legend>查看方式</legend>" + "".join(items) + "</fieldset>"
-        '<div class="views">' + pictures(base, case, rows, states or {}) + "</div>"
+        f'<div class="tools"><fieldset class="segment"><legend class="sr">查看方式</legend>{"".join(items)}</fieldset>{control}</div>'
+        f'<p class="story-hint">看完四张图，能说出改了哪一项、哪里被拒绝、纠正后从哪继续吗？再打开说明核对。</p>'
+        f'<div class="contact"><nav aria-label="实图索引"><h2>场景目录</h2>{"".join(nav)}</nav>'
+        f'<div class="views">{pictures(base, case, rows, states)}</div></div>'
     )
+
+
+def publish(base, name, raw):
+    """Immutable filenames prevent replacing an annotated copy."""
+    data = raw.encode("utf-8")
+    sha = sha256(data).hexdigest()
+    target = base / f"{name}-{sha[:12]}.html"
+    if target.exists() or target.is_symlink():
+        need(
+            not link(target) and target.is_file() and digest(target) == sha,
+            "本地评审页已有修改，保留原件",
+        )
+    else:
+        with target.open("xb") as handle:
+            handle.write(data)
+    return target
+
+
+def identity_proof(plan):
+    """Use only the checked project values. Never infer them from a title or its type."""
+    import art
+
+    values = plan["identity"]
+    art.validate(values)
+    import adaptive
+
+    fit = adaptive.derive(plan)
+    space = f"<p>{e(fit.describe())}</p>" if fit else ""
+    labels = {
+        "surface": "工作面",
+        "on_surface": "正文",
+        "primary": "主操作",
+        "on_primary": "主操作文字",
+        "error": "错误文字",
+        "focus": "焦点外框",
+    }
+    swatches = "".join(
+        f'<li><span style="--swatch:{values[key]}"></span>{caption}<code>{values[key]}</code></li>'
+        for key, caption in labels.items()
+    )
+    order = [
+        f"{title} {art.contrast(values[fg], values[bg]):.2f}∶1"
+        for fg, bg, _, title in art.PAIRS
+    ]
+    note = f"{e(values['font'])} · 字号 {values['size']}，行高 {values['line']}，组内间距 {values['gap']}，控件圆角 {values['radius']}"
+    card = (
+        f'<details class="tradeoffs palette"><summary>{icon("palette")}项目用色与排版{icon("chevron-down", 16)}</summary>'
+        f"<div><ul>{swatches}</ul><p>{note}</p><p>{'　'.join(order)}</p>"
+        f"{space}<small>试排使用本机可用字体。色彩比值只对应指定的四组纯色，成品的主题、缩放与控件状态另核。</small></div></details>"
+    )
+    control = (
+        f'<label class="tool" title="切换当前样片的项目样式与中性样式">'
+        f'<input type="checkbox" id="identity" checked aria-label="项目样式">{icon("swatch-book")}'
+        '<span class="tool-caption">项目样式</span></label>'
+    )
+    return control, card, art.css(values) + ui.asset("identity.css")
+
+
+def layout_page(visual, *, modern, blind, example=False, existing=False):
+    visual_plan.validate_layout(visual, modern=modern, distinct=not existing)
+    specimen = visual["specimen"] if modern else None
+    choice = visual.get("choice")
+    notes = [visual.get("reason"), *(o.get("tradeoff") for o in visual["options"])]
+    # The absence of an editorial decision must never hold up the first comparison.
+    blind = blind or not (
+        type(choice) is int
+        and 1 <= choice <= 3
+        and all(isinstance(s, str) and s.strip() for s in notes)
+    )
+    head = specimen["task"] if modern else "工作区布局"
+    tag = "匿名比选" if blind else "布局比选"
+    extra = (
+        f'<label class="tool" title="切换方案栏"><input type="checkbox" id="focus" aria-label="收起方案栏">'
+        f'{icon("panel-left")}<span class="tool-caption">方案栏</span></label><span class="sep"></span>'
+    )
+    label = ("虚构样片  /  " if example else "") + tag
+    control, proof, custom = (
+        identity_proof(visual)
+        if modern and not blind and "identity" in visual
+        else ("", "", "")
+    )
+    top = ui.topbar("设计评审", badge=label, extra=control + extra)
+    page = ui.document(
+        "布局比选 · " + head,
+        top + compare(visual, specimen, blind, proof),
+        css=ui.asset("workbench.css") + custom,
+        body_class="layouts",
+    )
+    return page, blind
+
+
+def preview(folder, sample, blind, *, source=None, images=None, task=None):
+    """Review a bundled example or one explicit local design. No other files are inspected."""
+    from delivery import local_folder
+
+    dest = local_folder(Path.cwd() / folder)
+    if images is not None:
+        import screenshot_compare
+
+        need(source is None and not sample, "请选择一类输入")
+        raw = screenshot_compare.build(images, task, blind)
+        dest.mkdir(parents=True, exist_ok=True)
+        return publish(dest, "实图对照", raw)
+    need(task is None, "--task 只用于比较已有实图。布局样片的任务写在 specimen.task。")
+    if source is not None:
+        path = Path.cwd() / source
+        parent = local_folder(path.parent)
+        need(
+            not sample and path.suffix.lower() == ".json",
+            "请选择一份脱敏布局 JSON 或内置样片",
+        )
+        data = load(checked(parent, path.name))
+        need(isinstance(data, dict), "布局文件应是 JSON 对象")
+        visual = data.get("visual", data)
+    else:
+        sample = sample or "captions"
+        need(sample in {"captions", "changes"}, "未知的预览样片")
+        visual = json.loads(ui.asset(f"{sample}.json"))
+    raw, _ = layout_page(
+        visual,
+        modern=True,
+        blind=blind,
+        example=source is None,
+        existing=source is not None,
+    )
+    dest.mkdir(parents=True, exist_ok=True)
+    return publish(dest, "布局比选示例" if source is None else "布局比选", raw)
 
 
 def sheet(base, plan, case, layout, platform, *, blind=False):
@@ -391,87 +658,55 @@ def sheet(base, plan, case, layout, platform, *, blind=False):
     need(not blind or layout, "--blind 仅用于 --layout 布局比选")
     if layout:
         spec, modern = flow.plan_spec(plan)
-        need(spec.get("edition") == 4, "只有 V4 计划有三种线框")
-        visual = spec.get("visual")
-        visual_plan.validate_layout(visual, modern=modern)
-        specimen = visual["specimen"] if modern else None
-        choice = visual.get("choice")
-        notes = [visual.get("reason"), *(o.get("tradeoff") for o in visual["options"])]
-        blind = blind or not (
-            type(choice) is int
-            and 1 <= choice <= 3
-            and all(isinstance(s, str) and s.strip() for s in notes)
-        )
-        label = "布局比选"
-        name = (
-            specimen["task"]
-            if modern
-            else ("工作区布局" if blind else spec.get("name") or "工作区布局")
-        )
-        hint = (
-            "比较同一份样片。切到原尺寸，核对任务所需的信息能否同时看到。窗口较窄时可在评审框内横向滚动。"
-            if modern
-            else "按同一任务比较三种布局。"
-        )
-        if not blind:
-            hint += "先独立选择，再展开原有取舍。"
-        body = compare(visual, specimen, blind)
-        # In blind mode even the report identifier must be independent of the decision.
-        evidence = [name, body]
-    else:
-        label = "界面核对"
-        hint = "切到总览，比较各页的视觉重心和版面密度。逐场核对操作与纠错，点开原图检查文字和焦点。"
-        if platform:
-            import platform_review
+        need(spec.get("edition") == 4, "只有 V4 及以后的计划有三种线框")
+        page, anonymous = layout_page(spec.get("visual"), modern=modern, blind=blind)
+        return publish(base, "布局比选" if anonymous else f"布局比选-{plan.name}", page)
+    if platform:
+        import platform_review
 
-            spec_file, _ = flow.platform_spec(base, plan)
-            scope = platform_review._inspect(case, spec_file)
-            cfg = load(checked(case, "project.json"))
-            rows = [
-                (ch["title"], [("原生实测", "images/" + ch["image"])])
-                for ch in cfg["manual"]["chapters"]
-            ]
-            evidence = scope.images
-            states = platform_labels(case, scope)
-        else:
-            cfg, _, scenes, files, stamp = flow.inputs(base, plan, case)
-            proof = flow.check_probe(
-                case, scenes, stamp, files, **flow.profile_args(plan)
-            )
-            rows = [
-                (
-                    s["flow"],
-                    [
-                        ("标准窗口  ·  1440 × 900", "images/" + s["file"]),
-                        ("窄窗口  ·  1024 × 576", "screens/1024-" + s["file"]),
-                    ],
-                )
-                for s in scenes
-            ]
-            evidence = proof["proof"]
-            order, observed = visual_plan._evidence(scenes)
-            states = state_labels(observed, order)
-        name = cfg["name"]
-        body = gallery(base, case, rows, platform, states)
-    tag = flow.hash_data(evidence)[:12]
-    raw = f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' file:; base-uri 'none'">
-    <title>{label} · {e(name)}</title><style>{STYLE}{LAYOUT_STYLE if layout else ""}</style></head>
-    <body><main><header><div class="top"><span>{label}</span><span>内部评审　{tag}</span></div>
-    <h1>{e(name)}</h1><p>{hint}</p></header>{body}
-    <footer>仅供本地复核，请勿外发。依据变更后请重新生成。</footer>
-    </main></body></html>""".encode()
-    # An immutable report name cannot accidentally replace a user's annotations.
-    sha = sha256(raw).hexdigest()
-    identity = "" if blind else f"{plan.name}-"
-    target = base / f"{label}-{identity}{sha[:12]}.html"
-    if target.exists() or target.is_symlink():
-        need(
-            not link(target) and target.is_file() and digest(target) == sha,
-            "本地评审页已有修改，保留原件",
-        )
+        spec_file, _ = flow.platform_spec(base, plan)
+        scope = platform_review._inspect(case, spec_file)
+        cfg = load(checked(case, "project.json"))
+        rows = [
+            (ch["title"], [("原生实测", "images/" + ch["image"])])
+            for ch in cfg["manual"]["chapters"]
+        ]
+        evidence = scope.images
+        states = platform_labels(case, scope)
     else:
-        with target.open("xb") as handle:
-            handle.write(raw)
-    return target
+        cfg, _, scenes, files, stamp = flow.inputs(base, plan, case)
+        proof = flow.check_probe(case, scenes, stamp, files, **flow.profile_args(plan))
+        rows = [
+            (
+                s["flow"],
+                [
+                    ("标准窗口  ·  1440 × 900", "images/" + s["file"]),
+                    ("窄窗口  ·  1024 × 576", "screens/1024-" + s["file"]),
+                ],
+            )
+            for s in scenes
+        ]
+        evidence = proof["proof"]
+        order, observed = visual_plan._evidence(scenes)
+        states = state_labels(observed, order)
+    name = cfg["name"]
+    body = gallery(base, case, rows, platform, states)
+
+    tag = flow.hash_data(evidence)[:12]
+    top = ui.topbar(
+        "设计评审",
+        badge="实机截图",
+        extra=f'<span class="id-tag">{tag}</span><span class="sep"></span>',
+    )
+    content = (
+        f'<main class="gallery"><header><h1>{e(name)}</h1>'
+        f"<p>{len(rows)} 个场景。点图查看原件，核对选择、反馈和纠错。</p></header>{body}"
+        "<footer>本地实图可能含敏感信息。资料变化后重新生成，请勿对外发送。</footer></main>"
+    )
+    page = ui.document(
+        "界面核对 · " + name,
+        top + content,
+        css=ui.asset("gallery.css"),
+        body_class="screens",
+    )
+    return publish(base, f"界面核对-{plan.name}", page)

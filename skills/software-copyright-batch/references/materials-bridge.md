@@ -12,7 +12,9 @@
 
 助手阅读原版对应阶段的 SKILL.md 和 references。已有流程工作区时执行 `python scripts/flow.py materials "$W" --id <id> --skill <已核安装路径>`，按状态逐次推进。单独使用适配器时，沿用已有项目目录或用 `batch.py init` 新建。下例为单独使用。两种入口操作同一项目时必须指向同一 case，勿重复建档。
 
-配置的 `root` 是授权检查的整个项目目录，原版分析会读取其中的文档及源码，在隔离的干净副本运行。不要把凭证、其他客户的资料或外部链接混进去。每个步骤以 case 为当前目录，原版只写该项目的 `软件著作权申请资料/`。
+采集前核对 `project.json` 的全称、版本与本次构建，采集快照会绑定两项。[原版 2.5](https://github.com/Fokkyp/SoftwareCopyright-Skill/blob/947d5963194bfda8ce57b8b454b486f13359dee4/software-copyright-materials/SKILL.md#L249-L260)对低于 V1.0 的版本会提示另选 V1.0。[中心填表说明](https://www.ccopyright.com.cn/index.php?optionid=1081)只将其作为格式示例。按实确认，换版另建项目 ID，勿只改 `answers.json`。
+
+`root` 指向获准检查的项目隔离副本。原版会读取其中的文档及源码，排除凭证、其他客户资料和外部链接。每步以 case 为当前目录，原版只写该项目的 `软件著作权申请资料/`。
 
 ```powershell
 $case = 'D:/批次/cases/project-a'
@@ -69,7 +71,7 @@ python scripts/materials_bridge.py business $case
 python scripts/materials_bridge.py resume $case
 ```
 
-1. `business` 确认后，助手按[原版字段说明](https://github.com/Fokkyp/SoftwareCopyright-Skill/blob/947d5963194bfda8ce57b8b454b486f13359dee4/software-copyright-materials/references/application_fields.md)将已核实的全称、版本、权利人、开发日期和方式、软件说明、发表情况、权利范围与取得方式、开发及运行环境等写入 case 下的 `answers.json`。中文字段名为键，文本为值。身份信息仅在受控的本机工作区保存。未知留空，缺必填项时保留待办。没有简称时留空，确未发表时首次发表日期留空，已发表则核实该日期。省略自动统计的 `源程序量` 与 `页数`。已绑定的旧记录先核实际数字，勿直接改写确认文件。
+1. `business` 确认后，助手按[原版字段说明](https://github.com/Fokkyp/SoftwareCopyright-Skill/blob/947d5963194bfda8ce57b8b454b486f13359dee4/software-copyright-materials/references/application_fields.md)列出本版已有的全称、版本、权利人、开发日期和方式、软件说明、发表情况、权利范围与取得方式、开发及运行环境等供用户确认。仅追问缺项或矛盾，不让用户重填。确认值写入 case 下的 `answers.json`，中文字段名为键，文本为值。身份信息仅存受控本机。未知留空，缺必填项保留待办。无简称或未发表时相应简称或首次发表日期留空。已发表核日期，另核原版字段未覆盖的首次发表地点。省略自动统计的 `源程序量` 与 `页数`。已绑定的旧记录先核实际数字，勿直接改写确认文件。
 2. 从原版候选清单逐个选择完整文件、写理由并检查顺序。用户确认 `code-selection` 后，继续调用原版抽取源码、拟定申请表。核对实际名称和版本、源程序量、页数以及各项建议。待用户确认 `application-fields` 后继续生成操作手册草稿。
 3. 核对手册与自检记录。上游 [PR #41](https://github.com/Fokkyp/SoftwareCopyright-Skill/pull/41) 和 [PR #42](https://github.com/Fokkyp/SoftwareCopyright-Skill/pull/42) 提及默认配套文档和不适用的账号描述。2.5 版需要检查并改写这些内容。不得虚构配套资料。适配器在正式生成前检查常见残留，完整语义仍需人工复核。
 4. 按用户选择记录 `screenshot-method`。选择自动采图时，先用原版 check_playwright_cli.py 验证 CLI 0.1.20，按上游 playwright_cli_screenshots.md 用该 CLI 操作程序，图片放入 `截图原始/`。用户提供时用 `用户截图/`。恢复后由原版整理。明确跳过时核对可见预留文字。批量工具自己的 Playwright Python 采图不能冒称原版 CLI 采图。
@@ -79,6 +81,6 @@ python scripts/materials_bridge.py resume $case
 
 根据上游选材清单核对代码全卷或前、后两卷，以及同名软件的操作手册、申请表信息和生成报告。缺卷、混入旧卷、空文件都会阻止写入生成回执。生成成功后再次执行 `resume` 会核对最终确认记录、草稿清单、各项输入和输出摘要，重显报告警告，保留原文件。没有回执的旧目录不会被脚本覆盖。
 
-[上游问题 #27](https://github.com/Fokkyp/SoftwareCopyright-Skill/issues/27) 和 [#32](https://github.com/Fokkyp/SoftwareCopyright-Skill/issues/32) 可用于排查选材和分页。回执只证明文件符合预期清单且未发生变化。仍需打开实物复核页数、每页内容、截图和占位提示。跳过截图时尤其要检查预留位置。
+[作者答复 #27](https://github.com/Fokkyp/SoftwareCopyright-Skill/issues/27#issuecomment-5728167465)说明前后两卷是编辑稿。一般交存超过 60 页时，前、后各 30 页内部连续，两卷间可省略中段。按[中心申请须知第 10 项](https://www.ccopyright.com.cn/index.php?optionid=1057)核 PDF，若当次程序栏仅收一个文件，按前、后顺序合并同版导出件。回执只证明清单及摘要一致。仍须打开实物核[分页](https://github.com/Fokkyp/SoftwareCopyright-Skill/issues/32)、卷间衔接、每页内容、截图及跳过截图时的预留位置。
 
 可将 `SCB_TEST_MATERIALS` 指向可信安装目录，再从仓库根运行 `python -m unittest discover -s tests -p test_bridge.py -v`。包含一个使用真实原版的临时样例测试，只到等待用户核实业务稿，不会触碰用户的正式项目或写入确认。

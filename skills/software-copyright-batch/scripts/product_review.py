@@ -4,6 +4,7 @@ import json
 
 import batch
 from batch import checked, digest, load, need, slug
+import diagnostics
 import discovery
 import reuse_review
 import visual_plan
@@ -18,6 +19,7 @@ def comparisons(case, ids):
         and "self" not in ids,
         "只对照获准的其他项目，标识不能重复或为 self",
     )
+    diagnostics.require_selected(ids)
     others = {k: case.parent / slug(k) for k in ids}
     for peer in others.values():
         need(peer.is_dir() and not batch.link(peer), "缺少相应对照项目或目录无效")
@@ -80,8 +82,6 @@ def check(plan, case, audit, scenes):
 
 
 def actions(plan, case, stamp):
-    import diagnostics
-
     notes = diagnostics.read_current(plan, case, stamp)
     need(notes is not None, "请先用 diagnose --trusted 复核当前软件与材料")
     rows = []
@@ -95,7 +95,6 @@ def actions(plan, case, stamp):
 
 
 def check_actions(plan, case, stamp, audit):
-    import diagnostics
     import scope_review
 
     need(

@@ -8,29 +8,8 @@ import delivery
 import diagnostics
 import flow
 import platform_review
+import route
 from batch import checked, clean, load, need, slug
-
-
-def guide(stage):
-    """Resolve inside the installed skill. A plan can never supply a guide path."""
-    by_step = {
-        "start": "lifecycle",
-        "shortlist": "research-review",
-        "rank": "research-review",
-        "visual": "visual-plan",
-        "design": "capabilities",
-        "prepare": "engineering-playbook",
-        "project.json": "commands",
-        "scenes.json": "capabilities",
-        "probe": "lifecycle",
-        "diagnose": "ui-review",
-        "checklist": "design-review",
-        "review.json": "design-review",
-        "platform.json": "platform-review",
-        "platform-copy": "platform-review",
-        "build": "commands",
-    }
-    return "references/" + by_step.get(stage, "lifecycle") + ".md"
 
 
 def pending(row, stage, detail):
@@ -182,7 +161,7 @@ def inspect(base, plans, cases, key, standalone, *, local_only=False):
                 return pending(
                     row,
                     "visual",
-                    "先用脱敏样片做三种结构，visual --layout --blind 后再选方案",
+                    "定题后先用反例核实判断，再用同一份脱敏样片比较三种结构。盲比后再选方案。",
                 )
             if not spec.get("name") or not spec.get("features"):
                 return pending(row, "design", "补齐规格和布局，核对按流程定义的功能")
@@ -190,6 +169,12 @@ def inspect(base, plans, cases, key, standalone, *, local_only=False):
                 flow.local_spec(plan)
             else:
                 flow.validate_spec(base, plan)
+            if spec.get("product_only") is True:
+                return pending(
+                    row,
+                    "product",
+                    "只做软件。按委托实测并交接软件即止，不建立登记档案。此处不推断成品已通过。",
+                )
         if not (case / "project.json").is_file():
             prefix = "仅查本项，先核同批差异。" if local_only else ""
             return pending(row, "prepare", prefix + "开发与实测主流程后建立程序清单")
@@ -213,12 +198,18 @@ def inspect(base, plans, cases, key, standalone, *, local_only=False):
             profile = flow.profile_args(plan)
             flow.check_probe(case, scenes, stamp, files, **profile)
             if not (case / "review.json").is_file():
-                if profile and diagnostics.read_current(plan, case, stamp) is None:
+                if (
+                    profile
+                    and diagnostics.read_current(plan, case, stamp, preview=local_only)
+                    is None
+                ):
                     return pending(row, "diagnose", "对照实图，核实运行授权后诊断")
                 return pending(
                     row,
                     "checklist" if profile else "review.json",
-                    "复核实图、功能与手册",
+                    "仅查本项，正式 checklist 仍须核对同批。复核实图、功能与手册"
+                    if profile and local_only
+                    else "复核实图、功能与手册",
                 )
             row["stage"] = "review.json"
             flow.review(case, cfg, scenes, stamp, files, plan=plan)
@@ -269,12 +260,15 @@ def run(base, args):
     if not ids or len(ids) != len(set(ids)):
         print("[]" if args.json else "未发现项目或 ID 重复，请核对工作区和选择范围")
         return 1
-    rows = [
-        inspect(base, plans, cases, key, args.standalone, local_only=bool(args.only))
-        for key in ids
-    ]
+    with diagnostics.selected_projects(args.only):
+        rows = [
+            inspect(
+                base, plans, cases, key, args.standalone, local_only=bool(args.only)
+            )
+            for key in ids
+        ]
     for row in rows:
-        row["guide"] = guide(row["stage"])
+        row.update(route.advice(row, args.standalone))
     if args.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
     else:
@@ -283,6 +277,10 @@ def run(base, args):
             print(
                 r["id"], labels[r["status"]], r["stage"], r["detail"], "·", r["guide"]
             )
+            print("  下一步", r["action"])
+            if r["command"]:
+                print("   ", r["command"])
+            print("  完成信号", r["done_when"])
             if r["upstream"] != "not_started":
                 print("  原版材料分支", r["upstream"])
     return int(

@@ -1,0 +1,325 @@
+/* Original stills retain their colour. The viewer, not the data, responds to the theme. */
+.inspection {
+  max-width: 1840px;
+  margin: auto;
+  padding: 25px clamp(14px, 3vw, 50px) 24px;
+}
+.inspection .advice,
+.inspection noscript,
+.inspection .prompt {
+  font-size: 14px;
+  color: var(--sub);
+  margin-top: 6px;
+}
+.inspection.ready noscript,
+.inspection:not(.ready) .advice:has(+ noscript),
+.inspection:not(.ready) .enhanced,
+.inspection [hidden] {
+  display: none !important;
+}
+.inspection .repeated {
+  margin-top: 10px;
+  font-size: 14px;
+  border-left: 3px solid var(--warm);
+  background: var(--warm-bg);
+  color: var(--warm);
+  padding: 8px 12px;
+}
+.inspection .tools {
+  margin-block: 20px 15px;
+}
+.inspection .segment {
+  background: color-mix(in srgb, var(--floor) 35%, var(--line));
+}
+.inspection .tool,
+.jump button {
+  background: var(--paper);
+  border-color: var(--line);
+  box-shadow: var(--hair);
+}
+.inspection .tool:has(:checked) {
+  color: var(--brand);
+  background: var(--wash);
+  border-color: var(--brand);
+}
+.inspection .tool:only-child {
+  margin-left: auto;
+}
+#survey {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+.candidate,
+#overlay {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--paper);
+  box-shadow: var(--lift);
+}
+.candidate figcaption,
+.compare-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 16px;
+  font-size: 14px;
+  font-weight: 610;
+}
+.candidate figcaption small {
+  margin-left: auto;
+  color: var(--sub);
+  font: 500 13px/1.4 var(--mono);
+}
+.candidate b,
+.compare-bar b {
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  min-height: 26px;
+  background: var(--wash);
+  border-radius: 7px;
+  color: var(--brand);
+  font: 600 14px/1.35 var(--mono);
+}
+.candidate div,
+.stage {
+  max-height: calc(100vh - 320px);
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior-inline: contain;
+}
+.inspection [tabindex]:focus-visible {
+  outline-offset: -3px;
+}
+.candidate img,
+.plane img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: none;
+}
+.inspection:has(#pixels:checked) .candidate img {
+  width: auto;
+  margin: auto;
+}
+.compare-bar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-block: 10px;
+}
+.compare-bar .group {
+  color: var(--sub);
+  font-size: 13px;
+  font-weight: 500;
+}
+.compare-bar .right-key {
+  background: var(--ok-bg);
+  color: var(--success);
+}
+.jump {
+  display: flex;
+  gap: 6px;
+}
+.jump button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--body);
+  font-weight: 500;
+  font-size: 13px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  min-height: 32px;
+  padding: 4px 11px;
+  cursor: pointer;
+}
+.jump button:hover,
+.inspection .tool:hover {
+  background: var(--soft);
+  border-color: var(--muted);
+  color: var(--ink);
+}
+.jump button:active {
+  background: var(--wash);
+  color: var(--brand);
+}
+.stage {
+  max-height: max(320px, calc(100vh - 355px));
+  background: var(--soft);
+}
+.plane {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  --cut: 50%;
+  width: min(100%, var(--original));
+  margin-inline: auto;
+  isolation: isolate;
+  overflow: hidden;
+}
+.inspection:has(#pixels:checked) .plane {
+  width: var(--original);
+}
+.plane img {
+  grid-area: 1/1;
+  user-select: none;
+  pointer-events: none;
+  align-self: start;
+}
+.image-right {
+  clip-path: inset(0 0 0 var(--cut));
+}
+.plane input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  opacity: 0;
+  z-index: 3;
+  cursor: ew-resize;
+  appearance: none;
+  touch-action: pan-y;
+}
+.plane input::-webkit-slider-thumb {
+  appearance: none;
+  width: 1px;
+  height: 100%;
+  cursor: ew-resize;
+}
+.plane input::-moz-range-thumb {
+  width: 1px;
+  height: 100%;
+  cursor: ew-resize;
+  border: none;
+}
+.divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--cut);
+  width: 2px;
+  transform: translateX(-50%);
+  background: #fff;
+  box-shadow:
+    0 0 0 1px #5747d5,
+    0 0 16px #11133766;
+  pointer-events: none;
+}
+.divider span {
+  position: absolute;
+  top: 50%;
+  left: 1px;
+  transform: translate(-50%, -50%);
+  height: 40px;
+  width: 40px;
+  display: grid;
+  place-items: center;
+  background: #5141d7;
+  color: white;
+  border: 2px solid white;
+  border-radius: 50%;
+  box-shadow: 0 3px 14px #171c4140;
+}
+.divider span .icon {
+  stroke-width: 2.3;
+}
+.stage:has(input:focus-visible) {
+  outline: 3px solid var(--outline);
+  outline-offset: -3px;
+}
+.stage:has(input:focus-visible) .divider span {
+  outline: 3px solid var(--outline);
+  outline-offset: 2px;
+}
+.inspection .prompt {
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  margin: 0;
+  font-size: 13px;
+  background: var(--paper);
+}
+.inspection footer {
+  margin: 14px 0;
+}
+@media (max-height: 600px) {
+  .candidate div,
+  .stage {
+    max-height: 78vh;
+  }
+}
+@media (max-width: 850px) {
+  #survey {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .inspection .tools {
+    margin-block: 14px;
+  }
+  .candidate div {
+    max-height: 74vh;
+  }
+  .candidate figcaption {
+    padding: 10px 13px;
+  }
+  .compare-bar {
+    padding-inline: 12px;
+  }
+  .inspection .segment label {
+    flex: auto;
+  }
+}
+@media (max-width: 590px) {
+  .inspection {
+    padding-block: 18px;
+  }
+  .inspection .tools {
+    justify-content: flex-start;
+  }
+  .inspection .tools .segment {
+    width: 100%;
+  }
+  .inspection .tools .segment label .icon {
+    display: none;
+  }
+  .jump {
+    order: 3;
+    width: 100%;
+  }
+  .jump button {
+    flex: auto;
+    justify-content: center;
+    padding: 6px 8px;
+  }
+  .divider span {
+    width: 33px;
+    height: 33px;
+  }
+}
+@media (forced-colors: active) {
+  .divider,
+  .divider span {
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+@media print {
+  .inspection .tools,
+  .compare-bar button,
+  .divider {
+    display: none;
+  }
+  .candidate div,
+  .stage {
+    max-height: none;
+  }
+  #survey {
+    grid-template-columns: 1fr;
+  }
+  .candidate img {
+    max-width: 100%;
+  }
+}

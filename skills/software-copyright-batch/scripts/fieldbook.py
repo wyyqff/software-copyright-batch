@@ -1,15 +1,16 @@
 """Validate a researcher's original reading notes and render an offline index."""
 
-from datetime import date
-from html import escape as e
 import ipaddress
 import re
 import unicodedata
-from urllib.parse import urlsplit, unquote, parse_qsl
+from datetime import date
+from html import escape as e
+from urllib.parse import parse_qsl, unquote, urlsplit
 
-from batch import need, check_handoff
+import studio_ui as ui
+from batch import check_handoff, need
+from review_ui import external, link, notice, render, section
 from scope_review import words
-from review_ui import render, external, link, section
 
 
 def key(raw):
@@ -52,7 +53,7 @@ def key(raw):
         not re.search(
             r"(?:^|[?&;])(?:access_token|id_token|api_key|sessionid|token|password|jwt|signature)=",
             unquote(parsed.fragment),
-            re.I,
+            re.IGNORECASE,
         ),
         "链接片段带有授权或会话参数",
     )
@@ -165,64 +166,85 @@ def review(data, minimum):
     return data
 
 
-STYLE = """
-.topics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.topics article{display:flex;flex-direction:column;gap:10px}
-.topics p{flex:1;margin:0;font-size:15px}
-.topics nav{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:14px}
-.topics nav a{text-decoration:none;font-size:14px;background:var(--tint);padding:3px 9px;border-radius:6px}
-.query{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
-.query input,.query select{border:1px solid #a2b6b0;border-radius:7px;padding:8px;background:white;min-height:46px;max-width:100%}
-.query input{flex:1 1 210px;padding-left:14px}
-.query button{min-height:46px}
-.count{margin-left:auto;color:var(--mid);font-size:14px}
-.paper{display:grid;grid-template-columns:2.8em 1fr;gap:15px;padding:23px 0;align-items:start;border-top:1px solid var(--line)}
-.paper h3{font-size:17px}
-.paper .row{align-items:baseline;gap:5px 15px}
-.paper p{font-size:15px;margin-top:8px}
-.paper p b{font-size:14px;color:var(--green);padding-right:.9em}
-.paper a{font-size:13px;color:#476468}
-.paper .chip{font-size:13px;color:var(--mid);margin-bottom:4px}
-#entries{padding:0 24px}
-#entries article:first-child{border:0}
-#entries{border-top:1px solid var(--line)}
-#no-match{padding:40px 0}
-@media(max-width:800px){.topics{grid-template-columns:1fr}.count{margin-left:0}}
-@media(max-width:610px){.query{gap:7px}.query input{flex:1 0 100%}.query select{flex:1;width:1em}.paper{display:block}
- .paper .num{display:block;width:auto}.query button{padding:5px 12px}#entries{padding:0 14px}}
-"""
 SEARCH = """
-const items = [...document.querySelectorAll('.paper')];
 const byId = id => document.getElementById(id);
+byId('filters').hidden = false;
+const items = [...document.querySelectorAll('.paper')];
 const terms = byId('keywords'), kind=byId('kind'), area=byId('area');
 const index = items.map(item=>item.textContent.normalize('NFKC').toLowerCase());
+const topics = document.querySelector('.topics'), context = byId('citation');
+let visit = null;
 function filter(){
  const words=terms.value.trim().normalize('NFKC').toLowerCase().split(/\\s+/);
  let count=0;
  items.forEach((item,i)=>{
   const ok=(!kind.value||item.dataset.kind===kind.value) && (!area.value||item.dataset.area===area.value)
    && words.every(word=>index[i].includes(word));
-  item.hidden=!ok;
+  const cited=visit && item===visit.target;
+  if(cited) byId('outside').hidden=ok;
+  item.hidden=!ok && !cited;
   if(ok) count++;
  });
- byId('count').textContent='显示 '+count+' / '+items.length+' 篇';
+ const label=visit && !byId('outside').hidden ? '匹配 ' : '显示 ';
+ byId('count').textContent=label+count+' / '+items.length+' 篇';
  byId('no-match').hidden=count>0;
 }
 function reset(){ terms.value=''; kind.value=''; area.value=''; filter(); }
 terms.addEventListener('input',filter);
 [kind,area].forEach(node=>node.addEventListener('change',filter));
 byId('clear').addEventListener('click',()=>{reset();terms.focus();});
-function reveal(hash){
- const anchor=byId(hash.slice(1));
- if(anchor && anchor.classList.contains('paper')){
-  if(anchor.hidden)reset();
-  anchor.focus({preventScroll:true});
-  anchor.scrollIntoView({block:'start'});
+// Store the specific citation, not just its number. Two questions can share a source.
+// Only the ordinary #ref fragment goes into history. Search terms stay in memory.
+function cite(event){
+ const link=event.currentTarget, target=byId(link.hash.slice(1));
+ if(!target || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+ const saved={link,target,y:window.scrollY,top:topics.scrollTop,
+              words:terms.value,kind:kind.value,area:area.value};
+ if(visit){
+  history.replaceState(null,'',link.hash);
+  visit.link.removeAttribute('aria-current');
+ }else{
+  history.pushState(null,'',link.hash);
+ }
+ event.preventDefault();
+ visit=saved;
+ link.setAttribute('aria-current','location');
+ byId('question').textContent=link.closest('article').querySelector('h3').textContent;
+ target.prepend(context);
+ context.hidden=false;
+ filter();
+ target.focus({preventScroll:true});
+ const box=target.getBoundingClientRect();
+ if(box.top<byId('filters').getBoundingClientRect().bottom || box.bottom>window.innerHeight){
+  target.scrollIntoView({block:'start'});
  }
 }
-window.addEventListener('hashchange',()=>reveal(location.hash));
-document.querySelectorAll('.topics a').forEach(a=>a.addEventListener('click',()=>reveal(a.hash)));
-filter();reveal(location.hash);
+function restore(){
+ if(!visit) return;
+ const saved=visit;
+ visit=null;
+ context.hidden=true;
+ saved.link.removeAttribute('aria-current');
+ terms.value=saved.words;
+ kind.value=saved.kind;
+ area.value=saved.area;
+ filter();
+ saved.link.focus({preventScroll:true});
+ // Browser history restores the first jump's scroll after popstate. If the
+ // reader switched questions, restore the latest citation on the next frame.
+ requestAnimationFrame(()=>{
+  if(visit) return;
+  topics.scrollTop=saved.top;
+  window.scrollTo(0,saved.y);
+ });
+}
+topics.querySelectorAll('a').forEach(link=>link.addEventListener('click',cite));
+window.addEventListener('popstate',restore);
+byId('return-question').addEventListener('click',()=>history.back());
+document.addEventListener('keydown',event=>{
+ if(visit && event.key==='Escape' && !event.isComposing && visit.target.contains(event.target)) history.back();
+});
+filter();
 """
 
 
@@ -230,34 +252,55 @@ def page(data, back):
     rows = data["entries"]
     cases = []
     for row in data["decisions"]:
-        links = "".join(f'<a href="#ref-{i}">#{i:03}</a>' for i in row["sources"])
+        links = "".join(
+            f'<a href="#ref-{i}">#{i:03}</a>' for i in map(int, row["sources"])
+        )
         cases.append(
-            f'<article class="panel"><h3>{e(row["question"])}</h3><p>{e(row["answer"])}</p><nav>查阅依据 {links}</nav></article>'
+            f'<article class="panel"><h3>{e(row["question"])}</h3><p>{e(row["answer"])}</p>'
+            f'<nav aria-label="查阅依据">查阅依据 {links}</nav></article>'
         )
     notes = []
     for i, item in enumerate(rows, 1):
         area = e(item["area"])
         kind = e(item["kind"])
+        # Do not let direct preview calls turn an unreviewed scheme into a link.
+        key(item["url"])
         href = external(item["url"], urlsplit(item["url"]).hostname)
         notes.append(f"""<article id="ref-{i}" class="paper" tabindex="-1" data-kind="{kind}" data-area="{area}">
-<span class="num">#{i:03}</span><div><div class="row"><div class="chip">{kind}　/　{area}</div>{href}</div>
-<h3>{e(item["title"])}</h3><p><b>发现</b>{e(item["observation"])}</p><p><b>处理</b>{e(item["use"])}</p></div></article>""")
+<div class="row"><span class="num">#{i:03}</span><span class="chip">{kind}　/　{area}</span>{href}</div>
+<h3>{e(item["title"])}</h3><p><b>发现</b><span>{e(item["observation"])}</span></p>
+<p><b>处理</b><span>{e(item["use"])}</span></p></article>""")
 
     def options(k, label):
         choices = "".join(
-            f"<option>{e(v)}</option>" for v in sorted(set(r[k] for r in rows))
+            f'<option value="{e(v)}">{e(v)}</option>'
+            for v in sorted({r[k] for r in rows})
         )
         return f'<select id="{k}" aria-label="{label}"><option value="">全部{label}</option>{choices}</select>'
 
-    content = f"""<div class="mast"><span class="tag">截至 {e(data["reviewed_on"])}　/　{len(rows)} 篇研读记录</span>
-<h1>软件登记资料研读</h1>
-<p>先看本批处理，再按主题检索原文摘要。每篇均附可追溯链接。浏览笔记无需联网，打开外部原文需要联网。</p></div>
-<div class="notice">条文需结合有效版本和当次登记系统。高校流程只适用于相关单位，服务商、社区和个人的经验只用来发现问题。资料数量不代表通过概率。</div>
-{section(1, "影响本批交接的判断")}<div class="topics">{"".join(cases)}</div>
-<div class="sub"><span class="num" aria-hidden="true">02</span><h2>原文与笔记</h2><span class="count" id="count" role="status">共 {len(rows)} 篇</span></div>
-<div class="query no-print"><input id="keywords" type="search" aria-label="检索研读记录" placeholder="搜索标题、主题、域名或处置方法">
-{options("kind", "来源")}{options("area", "主题")}<button type="button" class="btn" id="clear">清空筛选</button></div>
-<div id="entries" class="panel">{"".join(notes)}<p id="no-match" role="status" hidden>没有匹配记录。请简化关键词或清空筛选。</p></div>"""
+    count = f'<span class="count" id="count" role="status">共 {len(rows)} 篇</span><a class="jump" href="#part-1">返回判断</a>'
+    scope = "条文需结合有效版本和当次登记系统。高校流程只适用于相关单位，服务商、社区和个人的经验只用来发现问题。"
+    content = f"""<div class="mast"><div class="row"><h1>软件登记资料研读</h1>
+<span class="micro">{ui.icon("clock-3", 16)}截至 {e(data["reviewed_on"])}</span></div>
+<div class="row reading-intro"><p>按问题查看本批处理，点击编号对照研读笔记。笔记可离线检索，点击域名会联网打开原文。</p>
+{notice("资料数量不代表通过概率。")}</div></div>
+<div class="reading">
+<aside class="decisions">{section(1, "影响本批交接的判断", '<a class="jump" href="#part-2">检索笔记</a>')}
+<div class="topics" role="region" aria-label="本批判断与依据" tabindex="0">{"".join(cases)}</div></aside>
+<section class="library">{section(2, "原文与笔记", count)}
+<div class="panel"><div class="query no-print" id="filters" role="search" hidden>
+<label>{ui.icon("text-search", 19)}<input id="keywords" type="search" aria-label="检索研读记录" autocomplete="off" spellcheck="false" placeholder="搜索标题、主题、域名或处置方法"></label>
+{options("kind", "来源")}{options("area", "主题")}<button type="button" class="btn" id="clear">{ui.icon("list-restart", 16)}清空筛选</button></div>
+<div class="source-scope">{ui.icon("circle-help", 16)}<span>{scope}</span></div>
+<div id="citation" hidden>
+<div><strong id="question"></strong><span id="outside" hidden>此条依据不在当前筛选结果中</span></div>
+<button type="button" class="btn" id="return-question">{ui.icon("corner-down-left", 16)}返回原问题</button></div>
+<div id="entries" class="panel">{"".join(notes)}<p id="no-match" role="status" hidden>没有匹配记录。请简化关键词或清空筛选。</p></div></div></section></div>"""
     return render(
-        "登记研读", content, aside=link(back, "返回交接台"), css=STYLE, js=SEARCH
+        "登记研读",
+        content,
+        aside=link(back, "返回交接台", "tool", icon="folder-open"),
+        js=SEARCH,
+        layout="reader",
+        badge="研读资料",
     )

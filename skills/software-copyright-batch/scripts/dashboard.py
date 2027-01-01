@@ -1,14 +1,15 @@
 """Render a read-only local review snapshot. Never includes account or answer data."""
 
+import os
 from datetime import datetime
 from html import escape
-import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import quote
 
 import diagnostics
-from batch import checked, load, save, link, need
+from batch import checked, link, load, need, save, slug
+from studio_ui import asset, document, icon, topbar
 
 LABELS = {"verified": "已复测", "pending": "待完成", "blocked": "需修复"}
 UPSTREAM = {
@@ -19,41 +20,13 @@ UPSTREAM = {
 }
 MODES = {"native": "已核页", "word": "待核页", "draft": "底稿"}
 
-STYLE = """
-*{box-sizing:border-box}body{margin:0;background:#f4f6f7;color:#1b313b;font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}
-header{background:#102f39;color:#fff;padding:22px 0 32px;border-bottom:4px solid #40b4a1}
-main,.inner{width:min(1110px,92%);margin:auto}
-.top, .row,.details, .tags{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-.top{justify-content:space-between;color:#c8dfdf;font-size:13px}
-h1{font-size:30px;letter-spacing:1px;margin:20px 0 12px}
-.counts{display:flex;gap:32px;color:#d7e2e5;font-size:14px;flex-wrap:wrap}
-.counts b{font-size:22px;color:white;padding-right:7px;font-variant-numeric:tabular-nums}
-header small{background:#244651;border:1px solid #47666c;padding:3px 8px;border-radius:4px;font-size:13px}
-aside,footer{margin:20px 0;color:#475f69;font-size:14px}
-article{margin:16px 0;background:#fff;border:1px solid #d8e2e5;border-radius:10px;padding:22px 26px;overflow-wrap:anywhere}
-h2{margin:4px 0;font-size:20px;line-height:1.45}
-.meta{font-size:13px;color:#546c75}
-.project{flex:1;min-width:min(255px,100%)}
-.tag{border-radius:5px;padding:4px 10px;font-weight:600;font-size:14px;align-self:flex-start}
-.verified{background:#dbf3ec;color:#125846}.pending{background:#fff0d5;color:#805812}.blocked{background:#fce7e4;color:#992c21}
-a{color:#00685e;text-decoration-thickness:1px;text-underline-offset:4px}
-a.open{background:#00685e;color:white;padding:9px 16px;border-radius:5px;text-decoration:none;white-space:nowrap}
-a:focus-visible,summary:focus-visible{outline:3px solid #cf7300;outline-offset:4px}
-.details{border-top:1px solid #e3eaeb;border-bottom:1px solid #e3eaeb;margin:18px 0;gap:0}
-.details span{padding:12px 15px 12px 0;flex:1;min-width:136px;color:#415a65;font-size:14px}
-.details b{color:#102f39;font-size:18px;padding-right:6px}
-details{margin-top:14px}summary{cursor:pointer;color:#00685e;font-weight:600}
-.grid{margin-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:18px}
-figure{margin:0}img{width:100%;display:block;border:1px solid #ceddde;border-radius:5px}
-figcaption{font-size:14px;padding-top:8px}figcaption small{display:block;color:#546c75;font-size:13px}
-code{font-size:12px;word-break:break-all}p{margin:12px 0}
-.evidence{padding:12px 16px;margin-top:14px;background:#eaf5f1;border-left:4px solid #127263}
-.evidence strong{font-variant-numeric:tabular-nums}.evidence a,.trace a{color:#005b53;text-underline-offset:3px}
-.trace{padding-left:0;list-style:none}.trace li{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,3fr) minmax(0,3fr);align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid #d8e2e5}
-.trace small{display:block;color:#46636a}.trace code{white-space:normal}
-@media(max-width:620px){.trace li{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.trace code{grid-column:1/-1}}
-@media(max-width:620px){article{padding:16px}.row{align-items:flex-start}.counts{gap:15px}h1{font-size:25px}.tag{order:-1}}
-"""
+PRIORITY = ("blocked", "pending", "verified")
+SYMBOLS = {
+    "all": "layers",
+    "verified": "circle-check",
+    "pending": "circle-dashed",
+    "blocked": "circle-alert",
+}
 
 
 def evidence(plan, case, scenes, chapters):
@@ -66,6 +39,9 @@ def evidence(plan, case, scenes, chapters):
     folder = f"batch/cases/{plan.name}/"
     from capabilities import witnesses
 
+    from discovery import switching_estimate
+
+    estimate = switching_estimate(trial, measured["observed"])
     proof = witnesses(spec, scenes)
     need(len(chapters) == len(scenes), "功能与章节索引不一致")
     matched = {}
@@ -87,30 +63,100 @@ def evidence(plan, case, scenes, chapters):
             gain=trial["gain"],
             observed=measured["observed"],
             image=folder + "images/" + measured["scene"],
+            **({"switching": estimate} if estimate else {}),
         ),
+    )
+
+
+def disclosure(row, title, symbol, body, *, count=None, opened=False):
+    """Keep the project controls together, opening one evidence panel at a time."""
+    amount = f"<small>{count}</small>" if count is not None else ""
+    return (
+        f'<details name="proof-{escape(row["id"])}"{" open" if opened else ""}>'
+        f"<summary>{icon(symbol, 16)}{title}{amount}{icon('chevron-down', 14)}</summary>"
+        f'<div class="proof-panel">{body}</div></details>'
     )
 
 
 def trace_view(row):
     if "coverage" not in row:
         return ""
+    entries = []
+    for entry in row["coverage"]:
+        entries.append(
+            f"<li><span>{escape(entry['name'])}<small>{escape(entry['flow'])}</small></span>"
+            f'<span class="links"><a href="{quote(entry["image"])}">图文 {entry["chapter"]:02}</a>'
+            f'<a href="{quote(entry["compact"])}">窄窗</a></span>'
+            f"<code>{escape(entry['source'])}</code></li>"
+        )
+    return disclosure(
+        row,
+        "逐项验收依据",
+        "list-checks",
+        '<ul class="trace">' + "".join(entries) + "</ul>",
+        count=len(entries),
+    )
+
+
+def comparison(row):
+    if "coverage" not in row:
+        return ""
     item = row["comparison"]
     label = {"steps": "步骤", "errors": "错误次数", "blocked": "受阻标记"}[
         item["metric"]
     ]
-    out = (
-        f'<div class="evidence">同题对照　<strong>{label} {item["before"]} → {item["observed"]}</strong>'
-        f'　预定至少减少 {item["gain"]}　<a href="{quote(item["image"])}">查看实测图</a></div>'
-        f'<details><summary>逐项验收依据　{len(row["coverage"])} 项</summary><ul class="trace">'
+    before, observed = item["before"], item["observed"]
+    # The same linear scale starts at zero, including a measured zero for errors.
+    limit = max(1, before, observed)
+    bars = "".join(
+        f'<dt>{name}</dt><dd><span aria-hidden="true" style="width:{value / limit:.3%}"></span>'
+        f"<b>{value}</b></dd>"
+        for name, value in (("基线", before), ("实测", observed))
     )
-    for entry in row["coverage"]:
-        out += (
-            f"<li><span>{escape(entry['name'])}<small>{escape(entry['flow'])}</small></span>"
-            f'<span><a href="{quote(entry["image"])}">图文 {entry["chapter"]:02}</a>　'
-            f'<a href="{quote(entry["compact"])}">窄窗</a></span>'
-            f"<code>{escape(entry['source'])}</code></li>"
+    threshold = ""
+    if estimate := item.get("switching"):
+        first, limit = estimate["first_saving_use"], estimate["max_after_setup"]
+        if observed < before and first:
+            threshold = f"照此估算，第 {first} 笔起净省步骤。"
+        if limit is not None:
+            threshold += (
+                f"本批 {estimate['uses']} 笔，首次准备最多 {limit} 步才有节省。"
+            )
+        else:
+            threshold += "本批即使免去首次准备，也省不下步骤。"
+        threshold = f'<p class="break-even">{threshold}</p>'
+    return (
+        f'<div class="comparison"><span>{icon("arrow-left-right", 16)}同题对照</span>'
+        f"<strong>{label}</strong><dl>{bars}</dl>"
+        f"<span>目标至少减少 {item['gain']}</span></div>{threshold}"
+    )
+
+
+def outcome(row):
+    if "coverage" not in row:
+        return f'<div class="outcome">解压复测 {row["unpacked"]} 次</div>'
+    item = row["comparison"]
+    before, observed = item["before"], item["observed"]
+    result = {
+        "steps": f"{before} 步 → {observed} 步",
+        "errors": f"错误 {before} 次 → {observed} 次",
+        "blocked": "受阻 → 未受阻"
+        if (before, observed) == (1, 0)
+        else f"受阻标记 {before} → {observed}",
+    }[item["metric"]]
+    met = before - observed >= item["gain"]
+    if extra := item.get("switching"):
+        met = met and extra["net_saved"] > 0
+        result = (
+            f"单笔 {result}　含准备，预计 {extra['uses']} 笔 "
+            f"{extra['before_total']} → {extra['after_total']} 步"
         )
-    return out + "</ul></details>"
+    verdict = "达到目标" if met else "未达标"
+    return (
+        f'<div class="outcome"><strong>{result}</strong><span>{verdict}</span>'
+        f'<a href="{quote(item["image"])}" target="_blank" rel="noopener noreferrer">'
+        f"查看实测图{icon('arrow-up-right', 15)}</a></div>"
+    )
 
 
 def describe(plan, case, mode, status, detail, folder):
@@ -152,18 +198,52 @@ def describe(plan, case, mode, status, detail, folder):
     return item
 
 
-def article(row, mode):
-    state = row["status"]
-    title = escape(row.get("title", "项目 " + row["id"]))
-    meta = (
-        (escape(row["id"]) + "　·　" if state == "verified" else "")
-        + "材料流程上次记录　"
-        + escape(row.get("materials", "未运行"))
+def gallery(row, opened):
+    figures = []
+    for num, scene in enumerate(row["scenes"], 1):
+        image = quote(scene["image"])
+        title = escape(scene["title"])
+        figures.append(
+            f'<figure><a href="{image}"><img src="{image}" alt="{title}截图">'
+            f"{icon('expand', 17)}</a><figcaption><span>{num:02d}</span>"
+            f"<div>{title}<small>{escape(scene['flow'])} · {scene['checks']} 条断言</small>"
+            "</div></figcaption></figure>"
+        )
+    return disclosure(
+        row,
+        "场景截图",
+        "panels-top-left",
+        '<div class="gallery">' + "".join(figures) + "</div>",
+        count=len(figures),
+        opened=opened,
     )
-    out = f'<article><div class="row"><div class="project"><div class="meta">{meta}</div><h2>{title}</h2></div><span class="tag {state}">{LABELS[state]}</span>'
-    if state != "verified":
-        return out + "</div><p>" + escape(row["detail"]) + "</p></article>"
-    out += f'<a class="open" href="{quote(row["archive"])}" download>保存核对包 ↓</a></div>'
+
+
+def suggestions(row):
+    notes = row["notes"]
+    count = None
+    if notes is None:
+        body = "<p>暂无当天匹配的辅助复核记录，可运行 <code>diagnose</code> 更新。</p>"
+    else:
+        count = sum(len(v) for v in notes.values())
+        groups = []
+        for label, lines in notes.items():
+            items = "".join(f"<li>{escape(line)}</li>" for line in lines)
+            groups.append(
+                f"<h3>{escape(label)}（{len(lines)}）</h3>"
+                + (f"<ul>{items}</ul>" if lines else "")
+            )
+        body = "".join(groups) + "<p>仍需目检与业务核对。</p>"
+    return disclosure(
+        row,
+        "辅助复核建议",
+        "message-square-text",
+        f'<div class="advice">{body}</div>',
+        count=count,
+    )
+
+
+def metrics(row, mode):
     stats = [
         (row["features"], "项能力"),
         (row["runs"], "次打包前回放"),
@@ -178,49 +258,211 @@ def article(row, mode):
                 (row["audit"]["manual_pages"], "页手册"),
             ]
         )
-    out += (
-        '<div class="details">'
-        + "".join(f"<span><b>{n}</b>{text}</span>" for n, text in stats)
-        + "</div>"
-    )
-    out += trace_view(row)
-    if row["notes"] is None:
-        out += '<p class="meta">暂无当天匹配的辅助复核记录，可运行 diagnose 更新。</p>'
-    else:
-        tags = "　·　".join(f"{escape(k)} {len(v)}" for k, v in row["notes"].items())
-        findings = "".join(
-            f"<li>{escape(t)}</li>" for v in row["notes"].values() for t in v
-        )
-        if findings:
-            out += f"<details><summary>辅助复核建议　{tags}</summary><ul>{findings}</ul></details>"
-        else:
-            out += f'<p class="meta">辅助复核建议　{tags}　仍需目检与业务核对</p>'
-    out += '<details open><summary>查看场景与截图</summary><div class="grid">'
-    for num, scene in enumerate(row["scenes"], 1):
-        image = quote(scene["image"])
-        title = escape(scene["title"])
-        out += f'<figure><a href="{image}"><img src="{image}" alt="{title}截图"></a><figcaption>{num:02d}　{title}<small>{escape(scene["flow"])}　·　{scene["checks"]} 条断言</small></figcaption></figure>'
     return (
-        out
-        + "</div></details><details><summary>核对压缩包摘要</summary><code>SHA-256　"
-        + escape(row["sha256"])
-        + "</code></details></article>"
+        '<ul class="metrics">'
+        + "".join(f"<li><b>{n}</b> {text}</li>" for n, text in stats)
+        + "</ul>"
+    )
+
+
+# Match only diagnostics emitted by flow.check_probe and flow.inspect_project.
+# An old release snapshot alone does not invalidate the current probe.
+RECAPTURE = {
+    "回放未完成或输入已变化，请重新 probe",
+    "实测文件范围已变，请重新 probe",
+    "回放证据不全，请重新 probe",
+    "验收图已变更，请重新 probe",
+    "样例不完整，请重新 probe",
+    "样例变化，请重新 probe",
+}
+
+
+def recovery(row, mode):
+    original = row["detail"]
+    reason = original
+    action = "处理上述问题后，按当前模式复查这个项目。"
+    command = "status"
+    if original in RECAPTURE:
+        reason = original.split("，")[0]
+        action = "保留原图，重新采集后复核截图、样例和手册。"
+        command = "probe"
+    elif original in {
+        "证据已更新或旧版缺少快照，请重新 run",
+        "缺少完整的解压回放记录",
+    }:
+        reason = original.split("，")[0]
+        action = "核对当前截图与复核记录后，重新打包并解压复测。"
+        command = "run"
+    elif original in {
+        "成品缺失或已改变，先核对原件",
+        "成品与审计记录不一致",
+        "回执文件名或模式不符",
+    }:
+        action = "比对原件、文件名和回执，保留手工改动。核清前不要覆盖原件。"
+    elif original.startswith("上次未完成，修复后重新 run "):
+        reason = (
+            original.removeprefix("上次未完成，修复后重新 run ").strip()
+            or "上次构建未完成"
+        )
+        action = "先排查上次构建失败的原因，核对原件后再决定是否重建。"
+    detail = (
+        f'<p class="original">原始信息　{escape(original)}</p>'
+        if reason != original
+        else ""
+    )
+    try:
+        key = slug(row["id"])
+    except ValueError:
+        key = None
+    if key and mode in MODES:
+        args = f"--id {key}" if command == "probe" else f"--only {key} --mode {mode}"
+        note = "仅在项目可信且获准运行时使用。" if command != "status" else ""
+        detail += (
+            f"<p>{note}在技能目录打开 PowerShell，将 <code>$W</code> 设为原工作区路径。</p>"
+            f'<code class="command">python -B scripts/flow.py {command} $W {args}</code>'
+        )
+    title = {"status": "复查命令", "probe": "采集命令", "run": "复测命令"}[command]
+    if reason != original:
+        title = "原始信息与" + title if key else "原始信息"
+    more = (
+        f'<details class="recovery"><summary>{title}{icon("chevron-down", 14)}</summary>'
+        f"<div>{detail}</div></details>"
+        if detail
+        else ""
+    )
+    return f'<div class="action"><b>{escape(reason)}</b><p>{action}</p>{more}</div>'
+
+
+def article(row, mode, *, show_images=False):
+    state = row["status"]
+    verified = state == "verified"
+    key = escape(row["id"])
+    title = escape(row["title"]) if verified else "项目 " + key
+    status = f'<span class="state">{icon(SYMBOLS[state], 16)}{LABELS[state]}</span>'
+    meta = (
+        (f"<code>{key}</code>" if verified else "")
+        + "<span>上次材料记录　"
+        + escape(row.get("materials", "未记录"))
+        + "</span>"
+    )
+    head = (
+        f'<article class="{state}"><div class="project">{status}'
+        f'<div class="identity"><h2>{title}</h2><div class="metadata">{meta}</div></div>'
+    )
+    if state == "blocked":
+        return head + "</div>" + recovery(row, mode) + "</article>"
+    if state == "pending":
+        return (
+            head + '</div><p class="action"><b>下一步</b>'
+            f"<span>{escape(row['detail'])}</span></p></article>"
+        )
+    details = disclosure(
+        row,
+        "复测明细",
+        "chart-bar",
+        comparison(row)
+        + metrics(row, mode)
+        + f'<div class="digest">压缩包摘要　<code>SHA-256　{escape(row["sha256"])}</code></div>',
+    )
+    return (
+        head
+        + outcome(row)
+        + f'<a class="btn" href="{quote(row["archive"])}" download>'
+        + icon("download", 16)
+        + "保存核对包</a></div>"
+        + '<div class="proof">'
+        + details
+        + gallery(row, show_images)
+        + trace_view(row)
+        + suggestions(row)
+        + "</div></article>"
+    )
+
+
+def overview(summary, mode):
+    total = sum(summary.values())
+    segments = "".join(
+        f'<span class="{s}" style="flex:{n}" title="{LABELS[s]} {n}"></span>'
+        for s, n in summary.items()
+        if n
+    )
+    choices = []
+    for state in ("all", *PRIORITY):
+        n = total if state == "all" else summary[state]
+        label = "全部项目" if state == "all" else LABELS[state]
+        attr = " checked" if state == "all" else "" if n else " disabled"
+        choices.append(
+            f'<label class="filter {state}"><input type="radio" name="status" '
+            f'id="view-{state}"{attr}>{icon(SYMBOLS[state], 17)}'
+            f"{label}<span>{n}</span></label>"
+        )
+    return (
+        '<aside><div class="overview"><div class="scope">核对模式'
+        f"<span>{MODES[mode]}</span></div>"
+        f'<div class="progress"><b>{summary["verified"]}</b> / {total} 个项目已复测</div>'
+        f'<div class="meter" aria-hidden="true">{segments}</div></div>'
+        '<fieldset><legend class="sr">按验收状态筛选</legend>'
+        + "".join(choices)
+        + '</fieldset><p class="boundary">只有通过解压复测的项目才显示核对包。'
+        "原版确认进度单独记录，不能据此判断登记资格。</p></aside>"
+    )
+
+
+def checklist(rows, summary, mode):
+    if not rows:
+        return "<section><h1>验收清单</h1><p>暂无项目，请检查所选批次后重新生成报告。</p></section>"
+    hints = {
+        "blocked": f"有 {summary['blocked']} 个项目需修复。先看受阻原因和处理建议。",
+        "pending": "按各项目的下一步继续，完成后重新生成报告。",
+        "verified": "对照场景截图与手册，核对实际操作结果。",
+    }
+    first = next(state for state in PRIORITY if summary[state])
+    guidance = "".join(
+        f'<p class="hint for-{state}">{text}</p>'
+        for state, text in {"all": hints[first], **hints}.items()
+    )
+    toggle = ""
+    if summary["verified"]:
+        toggle = (
+            '<label class="tool compact"><input type="checkbox" id="compact">'
+            f"{icon('align-left', 17)}精简列表</label>"
+        )
+    # Prioritize unresolved projects on screen without reordering the JSON snapshot.
+    projects = "".join(
+        article(row, mode, show_images=len(rows) == 1)
+        for state in PRIORITY
+        for row in rows
+        if row["status"] == state
+    )
+    return (
+        '<section><div class="tools"><div><h1>验收清单</h1>'
+        + guidance
+        + "</div>"
+        + toggle
+        + "</div>"
+        + projects
+        + f"<footer>{icon('lock-keyhole', 15)}<span>离线快照，变更后请重新生成。请勿对外发送工作区或报告。</span></footer></section>"
     )
 
 
 def write_report(base, mode, rows):
     now = datetime.now().astimezone().isoformat(timespec="seconds")
     summary = {s: sum(x["status"] == s for x in rows) for s in LABELS}
-    counts = "".join(f"<span><b>{summary[k]}</b>{v}</span>" for k, v in LABELS.items())
-    cards = "".join(article(row, mode) for row in rows)
-    content = f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' file:; base-uri 'none'">
-    <title>软件验收工作台</title><style>{STYLE}</style></head>
-    <body><header><div class="inner"><div class="top"><small>内部核对　/　{MODES[mode]}</small><time datetime="{now}">{now[:16].replace("T", " ")}</time></div>
-    <h1>软件验收工作台</h1><div class="counts">{counts}</div></div></header>
-    <main><aside>本次检查 {len(rows)} 个项目。只有完成解压复测的项目才显示压缩包。原版确认进度单独记录，不能据此判断登记资格。</aside>
-    {cards}<footer>本页为离线快照，变更后请重新生成。请勿对外发送工作区或报告。</footer></main></body></html>"""
+    title = "软件验收工作台"
+    stamp = (
+        f'<span class="micro">{icon("clock-3", 15)}'
+        f'<time datetime="{now}">{now[:16].replace("T", " ")}</time></span>'
+        '<span class="sep"></span>'
+    )
+    content = document(
+        title,
+        topbar(title, badge="内部核对", extra=stamp)
+        + "<main>"
+        + overview(summary, mode)
+        + checklist(rows, summary, mode)
+        + "</main>",
+        css=asset("dashboard.css"),
+    )
     stem = "验收工作台-" + mode
     page = base / (stem + ".html")
     data = base / (stem + ".json")

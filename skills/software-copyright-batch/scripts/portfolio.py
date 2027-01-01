@@ -47,6 +47,9 @@ TOOLS = (
     "handover",
     "portfolio",
     "review_ui",
+    "studio_ui",
+    "representations",
+    "art",
     "fieldbook",
     "reckon",
     "registration",
@@ -82,8 +85,17 @@ def state(base, keys, readings, minimum):
         plan = base / "plans" / slug(k)
         case = base / "batch" / "cases" / k
         ledger.append([k, assessment.key_material(plan, case)])
+    assets = Path(__file__).resolve().parents[1] / "assets"
+    includes = (
+        "studio.css",
+        "handbook.css",
+        "brand.svg",
+        "lucide.json",
+        "lucide-LICENSE.txt",
+    )
     return token(
         [
+            {name: digest(checked(assets, name)) for name in includes},
             ledger,
             digest(readings) if readings else None,
             minimum,

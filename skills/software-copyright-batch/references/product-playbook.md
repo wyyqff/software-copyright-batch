@@ -1,83 +1,61 @@
-# 把行业问题拆成可交付的任务
+# 找到用户会换工具的那一步
 
-有大方向时先读前两节，入围后查最能推翻方案的事实，开发时读任务拆分。有软件时围绕真实缺陷进入对应步骤。沿用[选题记录](research-review.md)和[能力规格](capabilities.md)，不另设报告。参考 [BMad 分段工作流](https://docs.bmad-method.org/start/how-bmad-works/)，已经查实的环节直接复用。
+先把软件名遮住，试着讲清一次真实选择。**谁在什么时候必须决定什么，手里的办法还差哪条信息或哪种操作，错了谁得重来？** 只要建议时答到“推荐理由、最强替代法、还缺哪条事实”就够了，不建档。做新软件才走[同题对照](research-review.md)。已有项目从已授权的具体缺陷切入。
 
-## 先从现实里找方向
+## 先找被迫采取的办法
 
-**先找人已经付出的代价。** 读一份实际交接物、一条最近的返工记录和一款同行的操作手册。借用 [PM Skills 三个视角](https://github.com/phuryn/pm-skills/blob/main/pm-product-discovery/skills/brainstorm-ideas-new/SKILL.md)各提出五条机会。业务上谁在替别人补录或承担差错，界面上谁在反复切换对看，工程上哪次转换或离线操作会丢失劳动成果。合并解决同一问题的做法，补足独立问题。只深入入围项。指定单题时只比较题内解法。
+[Basecamp 收到“加个日历”的请求](https://basecamp.com/shapeup/1.2-chapter-03)，追到提出请求的那一刻，发现用户正在找能安排活动的空档。[他们用圆点显示每天的忙闲](https://basecamp.com/shapeup/1.1-chapter-02)。照这个思路，把“要一个什么系统”改写为“上一次决定前，他不得不把哪两样东西摆在一起看”。这两样东西常常就该出现在主工作区。
 
-**从证词查到今天能用的版本。** 在手册、Issue、维护者讨论和发布记录中找“每次都得”“导出后还要”“批量不行”“workaround”“manual steps”。沿[用户旅程](https://github.com/phuryn/pm-skills/blob/main/pm-market-research/skills/customer-journey-map/SKILL.md)补查首次设置、隔天再次打开、发生错误和最终交接。按[用户反馈归纳](https://github.com/deanpeters/Product-Manager-Skills/blob/222e27f4101d38146583874a92720593679dd809/skills/voice-of-customer-miner/SKILL.md)分开独立用户的重复行为和同一故障的转发。一条报告只证明有人在该条件下反映过问题。不要编造频率、损失、用户访谈或市场规模。
+联网从一份实际交接物或操作手册顺着查。用原文里的对象名加“导出后还要”“只能逐个”“workaround”“lost after reopen”找当事人怎样补救，再去维护者回复、补丁、发布记录和目标机可用版本查今天还剩什么。优先读高星项目的具体操作和失败分支。相同事件的转发只算一条。
 
-**主动寻找不用开发的理由。** 按[问题界定](https://github.com/deanpeters/Product-Manager-Skills/blob/main/skills/problem-framing-canvas/SKILL.md)先找不受影响的人，比较版本、角色、设备、输入和完成条件。把最容易推翻猜想的一个差异放回原样本。以下仅示范取舍，不作待开发题库。
+借 [gstack 的立项追问](https://github.com/garrytan/gstack/blob/main/office-hours/SKILL.md.tmpl)，把最难的技术问题假定为已解决，再看谁仍不会用。换用需要谁配合，旧成果能否接着用？[Buffer 关停 Reply](https://buffer.com/resources/sunsetting-reply/)时说明，大企业的社交客服工作与其小企业客户的日常需求相差很远。遇到“行业都有这个问题”，去找一个使用同类工具却不受影响的人。差在工作量、交接角色还是所处阶段？据此缩小服务对象。
 
-| 找到的线索 | 下一步取舍 |
+## 开放方向用少量原文找不同问题
+
+借 [PM Skills 的产品、设计、工程三个视角](https://github.com/phuryn/pm-skills/blob/main/pm-product-discovery/skills/brainstorm-ideas-new/SKILL.md)，沿同一次工作向前追到输入来源，向后追到第二天再次使用。原方法从三种视角各想五个功能。这里借它找不同的损失，线索多的一侧可以多挖。
+
+| 从哪里读 | 从线索追到独立问题 |
 | --- | --- |
-| [PowerToys 用户想直接粘贴进表格](https://github.com/microsoft/PowerToys/issues/31100#issuecomment-1906188315)，回复指出已有表格模式 | 先试已有入口，再查 [Excel 图片取数的适用条件](https://support.microsoft.com/en-us/excel/insert-data-from-picture)。目标语言、版式与授权条件都适用就淘汰这个卖点。仅仅找不到入口时，改善现有路径可能更合适 |
-| [OBS Hybrid MP4 按时分段故障](https://github.com/obsproject/obs-studio/issues/14051)有[合并修复](https://github.com/obsproject/obs-studio/pull/14052)，[正式版 33.1.0 的实现](https://github.com/obsproject/obs-studio/blob/33.1.0/plugins/obs-outputs/mp4-output.c#L355)已包含相关逻辑 | 能使用该版本的环境先验证升级，取消“补上定时分段”这条机会。另有精确到秒的要求时，需独立证据 |
-| [LocalSend 的反馈](https://github.com/localsend/localsend/issues/3741)涉及分享状态丢失。[续传提案](https://github.com/localsend/localsend/pull/3762)说明了适用范围 | 分开比较“会话有效时继续”与“分享端重启、重新授权后继续”。查现行发布版与替代工具能否接续同一文件。未证实前只记假设，不能依据 PR 标题声称缺失或已解决 |
-| [旧图尺寸引用错误](https://github.com/FreeCAD/FreeCAD/issues/21540)已有[修复工具](https://github.com/FreeCAD/FreeCAD-documentation/blob/main/wiki/TechDraw_DimensionRepair.md) | 转查如何发现数值看似没变而对象已错的旧图。若没有可信对照，不能承诺自动判对。没有可验证的任务就换题 |
+| 业务交接 | 成果被退回时谁得补做？再看相反方向，有哪种以前不敢接的任务，在现有输入下其实能完成？ |
+| 人的操作 | 哪一步要记住上一屏的值、拿两张图比、拖一次又手算一遍？弄清他到底在判什么。 |
+| 数据与工具 | 哪次转换丢了标识、单位、顺序或关联？隔天补件、撤回一部分或换设备时，哪份成果会失效？ |
 
-把已知事实写进 `sources[].finding`，把当前损失归纳为 `topics[].opportunity`，再写 `reason`。用[研究归纳与反证](https://github.com/deanpeters/Product-Manager-Skills/blob/222e27f4101d38146583874a92720593679dd809/skills/research-synthesis/SKILL.md)保留最有力的反例。不能把星数、已关闭的 Issue 或路线图直接当作用户仍然需要一款新软件的证明。
+把每条线索压成一句 `topics[].opportunity`，写触发条件、受影响的人和损失。用 `reason` 写依据、尚缺的证据与取舍。**同一位操作者在同一环节遭遇同一损失，就合并。** 同一问题的解法共用同一句 `opportunity`。线索不足就换一份交接物或追另一位接手人，别把一个故障按文件类型复制。开放方向合并后至少 15 个独立问题，只给可行前三项做首次试走。唯一指定题目用 `--fixed`，只在题内换解法。
 
-## 先确定用户为什么会换工具
+**排除旧作换皮。** 对同批和已授权的匿名历史，先用旧做法解释新任务。若换掉几个名词、表头和配色，原来的判断与交付物照样够用，开放题合并或换方向，指定题继续查题内差异。真有区别时给一个会使旧判断出错的新输入，指出新规则要保护的对象、交出去的东西和主界面必须改变的操作。例如同样叫“排期”，找连续空档要在时间轴上圈区间，跨场地转场还须扣掉路程并指出赶不上的那一段。仅多一列地址解决不了后者。在 `trials[题名]` 简述 `object / rule / output`，定案后把差别写进 `spec.difference`。没有授权历史就只说明比过哪些范围。
 
-- **复原现场。** 参照 [gstack 立项判断](https://github.com/garrytan/gstack/blob/463445f9aaa5d4779911790e3e5fbe747966e26b/office-hours/SKILL.md)，假设软件已经做完，找出人仍然不会换用的原因。按 [Intercom 的迁移分析](https://www.intercom.com/blog/four-forces-user-onboarding/)查历史数据能否带走、同事是否还能接收、出错能否退回。首次迁入和日常处理分开记录。一次性任务须计入所有准备，不凭想象的高频使用摊薄成本。
-- **重做同行最强的一条路径。** 按 [PM Skills 竞品分析](https://github.com/phuryn/pm-skills/blob/9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef/pm-market-research/commands/competitive-analysis.md)同时考察直接同类和现有替代法。查清对方版本、批量入口、快捷方式和现成模板。区分行业必需项、值得改进的缺口、与目标角色无关的功能。若对方现有入口已经解决痛点，删掉这条优势。换名和换行业名的同一任务合并后再筛选。
-- **把解法与痛点分开。** 借鉴[机会树](https://github.com/phuryn/pm-skills/blob/9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef/pm-product-discovery/skills/opportunity-solution-tree/SKILL.md)，从一个预期收益倒推障碍，再试不同机制。例如漏发可从拣货前校验、分批时保留未发项、交接时核差三处解决。用 `topics[].reason` 说明哪处最能防错。相同机会的不同解法只作对照，不能占用多个选题名额。
+## 同一题怎么从普通工具变成值得追查的方案
 
-**对照接手人。** 按 [PM Skills 价值主张](https://github.com/phuryn/pm-skills/blob/main/pm-product-strategy/skills/value-proposition/SKILL.md)和 [GOV.UK 完整任务原则](https://www.gov.uk/service-manual/service-standard/point-2-solve-a-whole-problem)，让同一笔样本走到下一位使用者。举例，原流程 6 步能发出可回填的交接表，新方案 3 步导出，却需要对方花 2 步修列名、1 步重建编号，收益为零。先试沿用对方模板和稳定编号，仍需返工才考虑换题。实际计算写进 `trials[题名].evidence`，下游损失纳入 `before/after`，不得一边计全程、一边只计本软件里的操作。
+[一位剪辑师的原帖](https://community.adobe.com/questions-729/help-relinking-hundreds-of-files-with-identical-names-1410741)说，自己一直在一台机器上工作，交给另一位使用不同系统的人时，几百个重名文件可能接错。逐个改名代价大。这里有具体对象、交接时刻和已有办法。**原帖只证明这位用户的经历。** “软件只看文件名”是发帖人的理解，不能当现行产品事实。
 
-**分清一次性迁移与重复任务。** 举例，改用新模板要先映射 8 个字段，此后每单从 6 步减为 4 步。处理 4 单才抵平，处理第 5 单才开始净省步骤。若这批工作只有 2 单，旧方法共花 12 步，新方法要花 16 步。先试沿用现有列名，消除映射再比较。不要推测下月还会有订单。以上只是算例，实际批次的设置和处理放在同一个任务边界，立项和成品都依据它计步。
-
-## 用成熟做法产生产品差异
-
-按 [Anthropic 产品构思](https://github.com/anthropics/knowledge-work-plugins/blob/main/product-management/skills/product-brainstorming/SKILL.md)、[IDEO 类比法](https://www.designkit.org/methods/analogous-inspiration.html)和 [Shape Up 的边界取舍](https://basecamp.com/shapeup/3.5-chapter-14)，在最费事的一个决定上比较三种路子。
-
-| 路子 | 怎样想 | 如何选择 |
-| --- | --- | --- |
-| 沿用成熟方案 | 找人们已经会用的最短流程，优先试自带功能、现成模板或许可合适的组件 | 若现成办法已满足，继续找真实缺口。已指定项目则直接沿用能解决问题的部分 |
-| 删去一次人工转交 | 从接收人的终稿倒推。去掉一次重复输入、格式转换、上下文切换或事后核对 | 保留必要复核、可追溯性和撤销能力。减少的工作没有转嫁给下一人再采用 |
-| 借另一行业的操作 | 抽取任务关系。批改可借版本差异比较，资源冲突可借排期轨道，现场断网可借离线队列 | 只迁移解决问题的机制。用相同输入对比，若更难解释或更易误用就退回熟悉的方案 |
-
-例如批量调整一张清单，现成工具已能预览新值，再补一个预览页没有意义。若公开证据显示接收人还要逐行找差异，可让清单直接标出会变的行、受影响的下游项和需要人判断的冲突，确认后只交变更结果。这个例子拿来思考，不能据此声称市场已有该需求。
-
-在 `switch_if` 留下具体的放弃条件。比如“同行最短路径只需三步，且无需事后修表，就不做这一方案”。在 `tradeoff` 写本方案丢掉的能力、迁入成本或额外风险。两者分开。优先保留能直接减少实际返工、又不损害可恢复性的路径。
-
-## 让最危险的假设先接受检验
-
-按[假设排序](https://github.com/phuryn/pm-skills/blob/9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef/pm-product-discovery/skills/prioritize-assumptions/SKILL.md)优先验证“判断一旦错，产品就没有价值”的未知项。选一笔足以推翻它的样本，固定起点、完成条件和最低改善量。按[原型选择](https://github.com/mattpocock/skills/blob/558baad362af1352fb24c7998d758ba15ed8d581/skills/engineering/prototype/SKILL.md)，规则问题先用状态表或手算，操作问题先用同题线框试走。无需预先开发三款软件。
-
-| 观察 | 取舍与记录 |
+| 同一道题的变化 | 下一步怎样选 |
 | --- | --- |
-| 省下的操作被设置、补录或下游返工抵消 | 把遗漏的步骤计回 `trials`，在 `tradeoff` 说明代价。改善消失就重选 |
-| 关键数据拿不到，或只能从营销文案猜当前步骤 | 继续找操作原文和可验证样例。确有阻碍时记录 `exclude`，不要虚构对照数值 |
-| 有优势且基本功能未退步 | 在 `evidence` 记下实际路径和证据类型。先实现最能推翻判断的一条完整流程，最终以 `review.advantage` 复查 |
+| 弱化成“素材管理中心” | 扫盘、分类、缩略图和数量图表都能做。若两个同名镜头对调，已连接数仍是满的。删掉这些外壳后，谁来发现接错？ |
+| 追到“一键按属性重连” | [Adobe 已支持多属性匹配](https://helpx.adobe.com/premiere/desktop/organize-media/file-organization/locate-and-link-offline-files.html)，还可在交出前[归集素材并复制项目](https://helpx.adobe.com/premiere/desktop/organize-media/create-projects/copy-project.html)。先试这些办法。原盘可用且归集已解决，就放弃这条卖点。 |
+| 再追到“项目已经交出，哪些看似正常的剪辑点要复核” | **待证设想**。若原盘暂不可得，手头确有可靠的旧版参考画面和剪辑点对应关系，可把同一剪辑点的参考帧与候选帧并排，点一个候选预览所有受影响的片段。由接手人确认，未定项保留待核位置。先不直接改写工程。 |
 
-运行 `shortlist --explain` 看是哪项评分决定名次，哪些试走刚好达标。先查容易漏算的准备、交接和错误修复。只追查能反转选择的因素。开放题可顺位换题，指定题保留范围，先换解法。纸面走查与成品实测分开报告。
+借[机会树的同题比较](https://www.producttalk.org/opportunity-solution-trees/)，分别在**交出前改变输入、处理中改变决定、交出后定位后果**三处找解法。只挑最能省去返工的继续。例中若用户只有一份已损坏的项目，拿不到任何可信参照，第三种也可能不成立。若目标是交出可直接续剪的项目，仅列待核位置仍没做完。把重连及接收方重开确认都算进比较。
 
-## 怎样拆出约 40 项真正有用的能力
+**向别的行业借一个动作，再反过来查同行。** 按 [IDEO 的类比法](https://www.designkit.org/methods/analogous-inspiration.html)，将“一个源片段被多处引用”类比为 [Excel 追踪从属单元格](https://support.microsoft.com/en-us/excel/display-the-relationships-between-formulas-and-cells)。但 Premiere 已能[定位所有引用的时码](https://helpx.adobe.com/premiere/desktop/edit-projects/change-clip-sequence/find-clips-in-a-sequence.html)和[并排比较画面](https://helpx.adobe.com/premiere/desktop/get-started/source-and-program-monitor-adjustments/compare-edits-to-clips-in-the-program-monitor.html)。再删掉“能跳转”和“能对看”这两条优势。只追一个问题，接手人能否在改动前一次看清换源对所有切入点的影响，减少反复定位和试换？若熟手用原工具组合操作同样方便，就放弃这条路线。
 
-借鉴[用户故事地图](https://github.com/deanpeters/Product-Manager-Skills/blob/main/skills/user-story-mapping/SKILL.md)和[按业务规则拆分](https://github.com/deanpeters/Product-Manager-Skills/blob/main/skills/user-story-splitting/SKILL.md)。先沿时间顺序画出操作者从拿到原件到交接结果的路径，再向每一步追问“谁有权改变什么，什么情况下要走另一条路”。先贯通一条能被接收人使用的路径，再补齐独立的决定。技术试通只能说明路径可行。
+**让设计先遇上最难的一笔。** 虚构两条同名、同起始时码的素材，首帧都是黑场。一个源片段用在片头和片尾，两个候选在片头切入点都显示舞台，片尾切入点分别是谢幕和空台。旧版参考画面是谢幕。只核首帧或只核片头都会漏掉差别。若片尾参考也缺失，两条都保留为候选并指出缺哪一帧，别承诺自动判对。这个样本只用于推演，不能证明行业频率或实测收益。
 
-1. [统一术语](https://github.com/mattpocock/skills/blob/558baad362af1352fb24c7998d758ba15ed8d581/skills/engineering/domain-modeling/SKILL.md)。按真实单据区分“计划出库”“已出库”“可分配”，明确单位、起算点和状态转换。把关键关系写进 `spec.data`，范围和舍弃原因写进 `capabilities.scope`。界面、代码和手册用词一致。
-2. [按角色和任务拆分](https://github.com/phuryn/pm-skills/blob/9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef/pm-execution/skills/user-stories/SKILL.md)。从收到输入到下游使用结果，逐段找需要独立决策的动作。再看部分完成、发生变更、冲突、撤回、重开时谁还需要什么。把至少三条完整流程放入 `benchmarks`。每条选择一个 `core`，在 `outcomes` 写各项可见预期。功能少就回访缺失的行业步骤。调整目标数量要有业务理由。
-3. [按能单独演示的路径开发](https://github.com/mattpocock/skills/blob/558baad362af1352fb24c7998d758ba15ed8d581/skills/engineering/to-tickets/SKILL.md)。每项都能说明“改变哪一条规则或输入，哪个用户会看到什么差异”。同一判断的列、按钮、快捷键和不同单位合并。一次操作触发多个规则时，只有能分别构造失败并影响不同任务的结果才分计。数据表、接口和界面等开发层次不计功能。
-4. **沿使用者读回。** 授权分工时给每条关键流程指定一位执行者，负责从输入追到最后一个实际使用结果的页面或文件。参见 [Matt Pocock 的任务衔接反馈](https://github.com/mattpocock/skills/issues/310)和[验收遗漏实例](https://github.com/mattpocock/skills/issues/924)。实例中写入有记录、接口能响应，读出页面仍为空。各环节分别通过后，再把同一笔数据贯穿一次。
+## 把最容易推翻的假设先算清
 
-## 用一笔数据分清独立功能与重复读数
+借 [PM Skills 的假设排序](https://github.com/phuryn/pm-skills/blob/main/pm-product-discovery/skills/prioritize-assumptions/SKILL.md)，优先核实“一旦错就没人需要换”的未知项。上例先核实交接后还有没有可对齐的参照，再考虑怎样比较画面。规则问题可先手算，操作问题可按 [Shape Up 的流程草图](https://basecamp.com/shapeup/1.3-chapter-04)只画所在位置、可做动作、到达结果。无需先做三套产品。
 
-[ERPNext 分批交货](https://docs.frappe.io/erpnext/delivery-note)展示了如何处理未发部分。[退回后遗漏可处理条目的报告](https://github.com/frappe/erpnext/issues/59730)和[对应修复](https://github.com/frappe/erpnext/pull/59947)提醒我们核对下一张单据能否读到应处理的行，以及处理完会不会重复出现。下面仅用虚构的发货草稿说明测试方法。
+复用 `brief.json`，把已知与推测分开写。下列是写法示意，没有试走过的值不填。
 
-订单 5 件，可用 8 件，暂未实际出库。草稿中计划发出 3 件，续发单应列 2 件，计划后可分配 5 件。按[场景设计](https://github.com/phuryn/pm-skills/blob/9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef/pm-execution/commands/test-scenarios.md)复用这张草稿。
+- **原文所见**放进 `sources[].finding`。当事人报告的条件、维护者确认的原因、目标版本能做的事分别归给各自原文。`need_url` 指向已读的行业操作或失败原文，`peer / url` 指向同条件下损失最小的现有方法及其操作依据。
+- **尚待推翻的判断**写进 `trials[题名]`。例如 `tradeoff` 写“需要接手人准备与当前剪辑一致的参考片”，`switch_if` 写“用现有属性和旧路径就能把冲突组全部正确接回，且无需追加核对”。前者是代价，后者是放弃条件。
+- **实际走过的路径**写进 `evidence`，注明手算、线框试走或实际操作。先固定 `task / sample / metric / gain` 和完成标准，再记 `before / after`。手工仍可完成就别记为受阻。若用错误数，把错误、遗漏和未处理项的判法先定好，不能靠全部留待核对取胜。基线拿不到就补查或说明 `exclude`，不得用理想操作数充当观察。
 
-| 改动 | 续发单 | 可分配 | 还要看什么 |
-| --- | --- | --- | --- |
-| 计划改为 4 件 | 1 件 | 4 件 | 重新打开续发入口，仍能找到这行 |
-| 试填 6 件，超过订单量 | 1 件 | 4 件 | 指明超量，保留上次有效计划 |
-| 纠正为 2 件 | 3 件 | 6 件 | 旧错误消失，后续操作可用 |
+## 换过去，眼前这批就能受益吗
 
-若两列都只是发货摘要，合为一项。若要分计，固定计划 2 件，把订单改为 6 件，核实续发单改成 4 件而可分配仍为 6 件。再让另一张订单尝试占用 7 件，确认超量被拦截。这样分别验到了续发任务生成和跨单占用限制。
+沿 [Moesta 对换用经历的追问](https://www.intercom.com/blog/podcasts/podcast-bob-moesta-on-jobs-to-be-done)，找出旧数据怎样带过去、谁愿意再用一次。[NN/g 的备份向导反例](https://www.nngroup.com/articles/measure-learnability/)说明，初次容易上手的逐屏指导也可能让熟手每次都得走完相同步骤。按[完整任务原则](https://www.gov.uk/service-manual/service-standard/point-2-solve-a-whole-problem)把准备、交接和接手方补救都算进去。先确认某个设置到底能沿用多久。每换一份表都要重新映射，就把映射算进每单。
 
-`R21` 提醒核实编号系列，`R24` 提醒核实不同入口与换算单位。网页 `R22` 对同一画面的静态同值结果成组提示。保留能独立反驳的任务，例如一条变更只影响续发单，另一条影响可分配量。若只能证明显示了多个值，合并后到同行的异常处理、部分完成和后续交接中找遗漏，避免继续拆字段。
+**算出值得改哪一步。** 假设旧路径每单 6 步，新路径先映射 8 个字段，以后每单 4 步。做 4 单才抵平，第 5 单开始节省。若这批只有 2 单，新路径要 16 步，旧路径只用 12 步。保持每单 4 步，首次准备最多只能用 **3 步** 才能净省。先试直接读现有模板，让人只确认歧义列。拿缺列、同名异义的表核实能否守住 3 步且不误配。做不到就沿用旧办法或换解法，别拿想象中的后续订单摊销。
 
-交付前按 [OpenSpec 的变更范围](https://github.com/Fission-AI/OpenSpec/blob/44db134422e9a8e730e00a5c789a6b7d23a57027/schemas/spec-driven/schema.yaml)区分新增、修改、移除及应保留的行为。按 [Spec Kit 的实现复查](https://github.com/github/spec-kit/blob/571736d35db0f0611f2faf90bc0703f2eb632670/templates/commands/converge.md)逐项反查现有结果、源码、画面和手册。缺失、只做一半、与约定冲突就修复并复测。发现额外行为先查范围和副作用。没有缺口时结束，避免重写已通过的材料。
+确有同批记录和试走依据时，用[可选的 `switching` 对照](research-review.md#本批要做几笔)让这个判断进入排序。只有一笔可靠记录就按这一笔从头算。步数只能说明操作量，不能推断节约了多少时间或用户一定会换。
+
+制作委托按[操作规程](lifecycle.md)走 `start → shortlist → rank`。遇到接近或可疑的结果，用 `shortlist --explain` 只追查能反转选择的一项。开放题前三项均失败再顺位补一项，指定题保留原题。选定后沿用这笔样本，把**为什么选它、哪项决定最容易错、结果由谁接着用**带到[功能规划](capabilities.md)和[界面设计](ui-playbook.md)。成品按原口径复核，纸面优势不等于实际改善。

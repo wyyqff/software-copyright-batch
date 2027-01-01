@@ -50,7 +50,9 @@ def folder(base, name):
     return path
 
 
-def start(base, key, direction, *, edition=4, catalog=None, fixed=None):
+def start(
+    base, key, direction, *, edition=4, catalog=None, fixed=None, product_only=False
+):
     plan = folder(folder(base, "plans"), slug(key))
     need(
         direction.strip() and not plan.exists(),
@@ -60,10 +62,12 @@ def start(base, key, direction, *, edition=4, catalog=None, fixed=None):
     modern = edition == 4
     if fixed is not None:
         need(modern and discovery.useful(clean(fixed)), "指定题目需要明确的短名称")
+    need(not product_only or modern, "仅软件开发模式需要新计划")
+    scope = {"product_only": True} if product_only else {}
     past = discovery.library(load(catalog)) if catalog is not None else []
     plan.mkdir(parents=True)
     if modern:
-        save(plan / "edition.json", dict(edition=4, fixed=fixed, method="4.1"))
+        save(plan / "edition.json", dict(edition=4, fixed=fixed, method="4.1", **scope))
     save(
         plan / "brief.json",
         dict(
@@ -81,6 +85,7 @@ def start(base, key, direction, *, edition=4, catalog=None, fixed=None):
                     else {}
                 )
                 for k in ["official", "failure", "github", "industry"]
+                if not (product_only and k == "official")
             ],
             topics=[
                 dict(name=fixed or "", reason="", scores=[0] * 7, exclude="")
@@ -91,6 +96,7 @@ def start(base, key, direction, *, edition=4, catalog=None, fixed=None):
                 dict(edition=4, method="4.1", history=past, trials={}) if modern else {}
             ),
             **(dict(fixed=fixed) if fixed else {}),
+            **scope,
         ),
     )
     print(plan / "brief.json")
@@ -212,10 +218,16 @@ def rank(base, plan, *, preview=False, explain=False, local_preview=False):
                 "请链接到具体 GitHub 项目",
             )
         kinds.add(ref["kind"])
-    need(
-        {"official", "failure", "github", "industry"} <= kinds,
-        "需官方、失败案例、开源实现和行业调研",
-    )
+    if brief.get("product_only"):
+        need(
+            {"failure", "github", "industry"} <= kinds,
+            "仅软件开发需失败案例、开源实现和行业调研",
+        )
+    else:
+        need(
+            {"official", "failure", "github", "industry"} <= kinds,
+            "需官方、失败案例、开源实现和行业调研",
+        )
     names = set()
     ranking = []
     built = has_product(base, plan)
@@ -279,6 +291,8 @@ def rank(base, plan, *, preview=False, explain=False, local_preview=False):
             )
         profile = discovery.qualify(brief, ranking, peers, prior_problems=known)
         extra = dict(edition=4, peers=peers, profile=profile, titles=dict(records))
+        if brief.get("product_only"):
+            extra["product_only"] = True
         if "method" in brief:
             extra["method"] = brief["method"]
             extra["prior_problems"] = known
@@ -395,6 +409,8 @@ def outline(decision):
         )
     if modern:
         design["method"] = decision["method"]
+        if decision.get("product_only"):
+            design["product_only"] = True
     primary = decision.get("agreement", {})
     return dict(
         topic=decision["selected"],
@@ -442,7 +458,8 @@ def current(plan):
     ranked_inputs(brief, ranking)
     need(
         decision.get("edition", 3) == discovery.edition(plan, brief)
-        and decision.get("method") == brief.get("method"),
+        and decision.get("method") == brief.get("method")
+        and decision.get("product_only", False) is brief.get("product_only", False),
         "选题格式不一致，请重新 rank",
     )
     if brief.get("edition") == 4:
@@ -482,7 +499,8 @@ def plan_spec(plan):
     edition = decision.get("edition", 3)
     need(
         spec.get("edition", 3) == edition
-        and spec.get("method") == decision.get("method"),
+        and spec.get("method") == decision.get("method")
+        and spec.get("product_only", False) is decision.get("product_only", False),
         "规格版本须与选题格式一致",
     )
     if edition == 4:
@@ -582,6 +600,10 @@ def validate_spec(base, plan, *, derive=False):
 
 def prepare(base, plan, root):
     spec = validate_spec(base, plan)
+    need(
+        not spec.get("product_only"),
+        "本计划只做软件，按平台实测和交接程序，无需创建登记档案",
+    )
     batch.init(
         argparse.Namespace(
             root=root,
@@ -950,8 +972,67 @@ def platform_spec(base, plan):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="选题、验证与分项目交付")
-    commands = parser.add_subparsers(dest="cmd", required=True)
+    import art
+    import methods
+    import route
+
+    parser = argparse.ArgumentParser(
+        prog="flow.py",
+        description="软件与软著交付 · V5",
+        usage="%(prog)s 命令 [参数]",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""从这一行开始
+  首次使用       guide [new|upgrade|materials|…]     查看委托范围与每步结果
+  继续原工作     next 工作区 --only 项目代号        只读查一项的下一步
+  先看界面       preview 输出目录 --tour            中文导览与两份交互示例
+
+按目的查命令
+  借鉴成熟方法   methods
+  选题与规划     start · shortlist · rank · catalog
+  设计与实现     preview · visual · art · design
+  网页实测       prepare · probe · diagnose · checklist
+  核对与材料     screen · run · status · materials
+  单项交付       deliver · verify-delivery · handoff · destination · verify-history
+  受托合订       assess · bundle · verify-bundle
+
+命令后加 -h 查看参数。只做软件用 start --product-only，实测后交软件即止。""",
+    )
+    commands = parser.add_subparsers(
+        dest="cmd", required=True, help=argparse.SUPPRESS, metavar="命令"
+    )
+    route.attach(commands)
+    methods.attach(commands)
+    art.attach(commands)
+    preview = commands.add_parser(
+        "preview",
+        description="打开导览，或比较相同任务的布局与截图。只写本地评审 HTML，不打开工程。",
+    )
+    preview.add_argument(
+        "out", type=Path, help="评审示例的本机输出目录，不使用交付偏好"
+    )
+    source = preview.add_mutually_exclusive_group()
+    source.add_argument(
+        "--tour", action="store_true", help="生成使用导览，附两份独立评审示例"
+    )
+    source.add_argument(
+        "--sample",
+        choices=("captions", "changes"),
+        help="虚构样片。默认字幕与音轨，changes 看改稿与费用",
+    )
+    source.add_argument(
+        "--input",
+        type=Path,
+        help="只读取指定的本地 JSON，内含已脱敏的 visual 对象或它本身",
+    )
+    source.add_argument(
+        "--images",
+        type=Path,
+        nargs="+",
+        metavar="图片",
+        help="直接比较 2 至 3 张已脱敏本机 PNG 或 JPEG，画面会内嵌到本页",
+    )
+    preview.add_argument("--task", help="实图对照的任务说明，不写文件名和标准答案")
+    preview.add_argument("--blind", action="store_true", help="隐藏原有结论和关联标记")
     screen = commands.add_parser(
         "screen", help="在立项或写材料前预判登记路径，不建工作区"
     )
@@ -1106,6 +1187,11 @@ def main():
         if cmd == "start":
             sub.add_argument("--direction", required=True)
             sub.add_argument(
+                "--product-only",
+                action="store_true",
+                help="只做软件，按实测交接，不整理登记材料",
+            )
+            sub.add_argument(
                 "--fixed", help="仅在用户已指定唯一题目时填写该短题名，仍做同题验收"
             )
             sub.add_argument(
@@ -1135,7 +1221,29 @@ def main():
             sub.add_argument("--skill", default=os.getenv("SCB_MATERIALS_SKILL"))
         if cmd == "prepare":
             sub.add_argument("--root", required=True, type=Path)
-    args = parser.parse_args()
+    args = parser.parse_args(None if len(sys.argv) > 1 else ["guide"])
+    if args.cmd in ("guide", "methods", "art"):
+        return {"guide": route, "methods": methods, "art": art}[args.cmd].run(args)
+    if args.cmd == "preview":
+        if args.tour:
+            import tour
+
+            need(args.task is None, "--task 只用于实图对照")
+            print(tour.render(args.out, args.blind))
+            return 0
+        import visual_report
+
+        print(
+            visual_report.preview(
+                args.out,
+                args.sample,
+                args.blind,
+                source=args.input,
+                images=args.images,
+                task=args.task,
+            )
+        )
+        return 0
     if args.cmd == "destination":
         import delivery
 
@@ -1175,7 +1283,12 @@ def main():
         return resume.run(base, args)
     if args.cmd == "start":
         return start(
-            base, args.id, args.direction, catalog=args.history, fixed=args.fixed
+            base,
+            args.id,
+            args.direction,
+            catalog=args.history,
+            fixed=args.fixed,
+            product_only=args.product_only,
         )
     plans = folder(base, "plans")
     if getattr(args, "standalone", False):
@@ -1228,6 +1341,12 @@ def main():
                 return 0
             need(plan.is_dir(), "先运行 start")
             if args.cmd == "materials":
+                if (plan / "edition.json").exists():
+                    mark = load(checked(plan, "edition.json"))
+                    need(
+                        not (isinstance(mark, dict) and mark.get("product_only")),
+                        "本计划只做软件，不运行原版材料流程",
+                    )
                 with batch.writer(plan):
                     save(
                         plan / "materials-status.json",
@@ -1261,8 +1380,12 @@ def main():
                             "blocked": "受阻标记",
                         }[task["metric"]]
                         print(
-                            f"先验证「{task['output']}」能否交给下一人使用。{metric}须从 {task['before']} 降到 {task['before'] - task['gain']} 或更少。"
+                            f"先验证「{task['output']}」能否交给下一人使用。{metric}须从 {task['before']} 降到 {discovery.step_target(task)} 或更少。"
                         )
+                        if "switching" in task:
+                            print(
+                                f"准备操作只计一次，按原范围 {task['switching']['uses']} 笔复算本批收益。"
+                            )
             elif args.cmd == "design":
                 with batch.writer(plans), batch.writer(plan):
                     original = digest(checked(plan, "spec.json"))

@@ -1,45 +1,66 @@
-# 软件著作权批次 Skill · V4.1
+# 软著产品设计与交付 · V5.0
 
-给 Codex 一个行业方向。它会先找出用户正在反复做的事，拿同一项任务和成熟工具比较，再决定做哪种软件。**优先把业务做深、界面做清楚，最后从实际交付的版本整理软著材料初稿。** 一个项目一个中文 ZIP。
+给 Codex 一个行业方向，或一份要改进的软件。它会找出用户在哪一步反复返工，拿同一笔任务对比成熟产品，再动手做功能和界面。需要登记材料时，从交付版本整理可编辑初稿与 PDF。**默认每款软件单独交付一个中文 ZIP。**
 
-[Skill 入口](skills/software-copyright-batch/SKILL.md) · [怎样选题](skills/software-copyright-batch/references/product-playbook.md) · [怎样做界面](skills/software-copyright-batch/references/ui-playbook.md) · [全流程命令](skills/software-copyright-batch/references/lifecycle.md) · [V4.1 改进与依据](docs/iteration-v41.md) · [前期调研](docs/sources-v4.md)
+[开始使用](#一句话开始)　·　[导览截图](docs/guide-v5.png)　·　[Skill 入口](skills/software-copyright-batch/SKILL.md)　·　[V5 设计与借鉴](docs/iteration-v5.md)　·　[安装](#安装)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/studio-v5-dark.png">
+  <img src="docs/studio-v5.png" alt="同一条字幕、争议字、采访手记和音轨标记同步选中，左侧可换三种工作区布局" width="100%">
+</picture>
+
+*内置评审页，使用虚构字幕。选一句话，换布局，看看还能不能找到对应的批注与复听位置。*
 
 ## 一句话开始
 
-> 用 $software-copyright-batch 做一款适合小型制造车间的 Windows 工具。具体题目自己找，优先解决容易返工的环节，最后只交一个压缩包。
+已安装时，在 Codex 里告诉助手要做到哪一步。
 
-> 用 $software-copyright-batch 从两个互不相似的方向各做一款软件。排除已授权历史里的相近题材，分别交付。
+> 用 $software-copyright-batch，以小型制造车间为方向，找出最值得减少返工的一项工作。先试同行的最快办法，再做成 Windows 解压即用的工具，按实际版本整理软著内部稿。只交一个中文压缩包。
 
-> 用 $software-copyright-batch 只改这个已有软件的界面。保留文件格式和快捷键，重点处理连续录入、误操作和小窗口。
+> 用 $software-copyright-batch，先评估印刷后道方向。给我最值得做的一题、行业依据和会让你放弃它的条件。先不做软件。
 
-> 用 $software-copyright-batch 只把以后软著的默认交付位置设成 D:/软著/交付。保留现有文件和仓库位置。
+> 用 $software-copyright-batch，只改这个已有软件。保留数据和快捷键，解决连续录入容易选错行、改完回不到原处的问题。不要重做材料。
 
-> 用 $software-copyright-batch 只优化 Skill 本身。先查同行经验，禁止新建软件和改动已有作品。
+多款可直接说“从互不相似的方向各做一款，排除已授权历史里的同类作品，单独交付”。只做软件、只比界面、核对 PDF、处理补正、取现成包或续做已有批次，也能单独委托。**助手负责操作，接收人无需维护计划文件。**
 
-也能[只评估方向](skills/software-copyright-batch/references/research-review.md)、[核对已有 PDF](skills/software-copyright-batch/references/pdf-audit.md)、[处理补正](skills/software-copyright-batch/references/materials-draft.md)或[续做上次的批次](skills/software-copyright-batch/references/lifecycle.md)。用户已指定唯一题目时，在题内选择更好的做法。
+## 先看怎么做
 
-## 从方向到成品
+下载仓库后，在仓库根目录用 PowerShell 运行。导览只需 Python 3.10+，离线生成一页中文说明和两个交互示例，不读取项目。
 
-| 阶段 | 助手要做的事 | 如何判断值得继续 |
-| --- | --- | --- |
-| [选题](skills/software-copyright-batch/references/product-playbook.md) | 从返工、操作和行业限制初筛至少 15 个独立问题，先对照前三项。查版本、快捷入口、历史相似方向和放弃条件 | 与最有效的现成方法做同题对照。`shortlist --explain` 显示哪些评分可能反转名次，哪项优势刚好达标 |
-| [功能](skills/software-copyright-batch/references/capabilities.md) | 从下一人需要的成果倒推至少三条流程，按产品规划约 40 项可独立验证的能力，超出 32–48 项时说明取舍 | 改变输入能观察核心规则和下游结果，拒绝时保留有效数据。未选中的对象不应误改。字段、入口和单位不凑数 |
-| [界面](skills/software-copyright-batch/references/ui-playbook.md) | 先看两款成熟同行。`visual --layout --blind` 在定案前用同一份脱敏内容比较三种布局、两档窗口 | 关掉标题仍能认出工作对象。用稳定标识追踪同一项，逐页看实图、焦点、空态与异常恢复 |
-| [实现](skills/software-copyright-batch/references/engineering-playbook.md) | 先找[现有 Skill、库和平台控件](skills/software-copyright-batch/references/methods.md)，自行实现行业规则。优先 Windows 解压即用，按业务选择本地服务、数据库或离线网页 | 最难的一条业务流程先能独立完成。演示数据可切换和重置，正式数据隔离保存 |
-| [实测](skills/software-copyright-batch/references/design-review.md) | 少量样本覆盖输入、变化、纠错、重开和交接。[复核重复实现和串稿](skills/software-copyright-batch/references/reuse-review.md) | 每项承诺都能看到独立结果。实际收益与立项依据相符。改动后只复测受影响的部分 |
-| [交付](skills/software-copyright-batch/references/lifecycle.md) | 核对当次规则、程序、文档、实机截图和最终压缩包。批次受阻时逐项续做 | 网页用真实浏览器回放。[桌面和服务](skills/software-copyright-batch/references/platform-review.md)核对真实启动入口和解压复测记录。只交本轮核实通过的副本 |
+```powershell
+$flow = 'skills/software-copyright-batch/scripts/flow.py'
+$out = Join-Path $env:TEMP 'software-copyright-batch-v5'
+python -B $flow preview $out --tour
+```
 
-## 实际怎样选布局
+在浏览器打开打印出的 `使用导览-….html`，三个 HTML 放在一起。切换委托和目标平台，展开步骤看具体做法。只有把委托发给助手才会开始工作。
 
-以字幕校对为例，先交给评审者同一个任务和同样的两行字幕。三个方案分别侧重目录与批注、整行字幕与音轨、批注与音轨的同时对照。校对人先找需要复听的片段，再判断左右切换时哪里容易跟丢，最后才看作者原先的选择。缩到窄窗还要能找到同一行。
+| 可以亲手试的地方 | 看看哪个决定会改变 |
+| --- | --- |
+| 选题建议 | 旧方法每笔 6 步，新工具每笔 4 步，首次设置 8 步。做 4 笔才持平。若每笔还要额外复核一次呢？ |
+| 字幕与批注 | “银沙城”和“银沙埕”只差一个字。选中争议句，切换布局、窄窗与原表，核对手记、音轨和时码是否仍指向同一处 |
+| 改稿与费用 | 先找增费最多的项目。再扣掉 2 米门洞，观察哪项变成第一，哪几条金额和依据应当保持原样 |
 
-![内置盲评页的虚构样片。三个方案同时展示相似字幕，保留完整时码与状态](docs/layout-review-v41.png)
+有自己的设计时可[直接对照两三张脱敏截图](skills/software-copyright-batch/references/visual-plan.md)，也可读一份已有布局。等尺寸图支持拖动分界线和方向键对照。实图含有的文字仍可见，生成的页面留在本机。
 
-图中使用[文档自带的虚构数据](skills/software-copyright-batch/references/visual-plan.md)。`visual --layout --blind` 在本地生成可切换的比较页。真实项目的评审页、操作实图和交付偏好不放进仓库。
+## 一笔任务怎样变成软件
 
-## 接收人拿到什么
+| 阶段 | 助手要做出的判断 |
+| --- | --- |
+| [选题](skills/software-copyright-batch/references/product-playbook.md) | 找当事人的困难、现成工具的最快解法和已修复的旧问题。开放方向合并同类线索后比较至少 15 个独立问题，先试前三个。优势抵不过换用代价就换题。指定唯一题目则在题内换解法 |
+| [功能](skills/software-copyright-batch/references/capabilities.md) | 从交出去的结果倒推至少三条完整流程。用两个外表相似、结论不同的输入找出核心规则。按产品类型规划约 40 项可独立演示的能力，按钮、单位和重复入口合并计算 |
+| [界面](skills/software-copyright-batch/references/ui-playbook.md) | 对照两款成熟同行。先试信息应该怎样呈现，再用同一笔材料盲比三种布局。最难的操作先在目标平台做通，再把有效的设计带到相邻页面、弹窗和错误状态 |
+| [开发与实测](skills/software-copyright-batch/references/engineering-playbook.md) | 核实既有组件和许可，行业规则自行实现。按业务选择 Windows 桌面、本地服务或离线网页。演示区可切换、重置，与正式数据隔离。复用少量样本，确认变更、拒绝、纠错、重开和交接结果 |
+| [材料与交付](skills/software-copyright-batch/references/lifecycle.md) | 按委托核当次要求和同版实机证据，核页、解压复测、逐项交接。受阻项保留原件，继续其余项目。旧稿与未经核实的信息单列 |
 
-每款软件交一个 ZIP。`deliver` 先生成可核对的独立包，按平台完成实测后，`handoff` 只把本轮核实的包放到[个人交付位置](skills/software-copyright-batch/references/lifecycle.md#本机交付位置)。不会覆盖同名异版文件。`flow.py destination` 可单独查询或用 `--set` 持久设置。`handoff --to` 仅另存本次成品。未设置目录时直接使用工作区 `outputs/独立交付/`。以下用 V1.0 示意。
+助手负责查原文、写软件、看实图和修复。脚本提供[分步指引](skills/software-copyright-batch/references/lifecycle.md)、[可复用方法](skills/software-copyright-batch/references/methods.md)、[样式导出与按内容换布局](skills/software-copyright-batch/references/art.md)和复核工具。可以单独查看一条路线或查一个界面问题。
+
+```powershell
+python -B $flow guide new --product-only --platform windows
+python -B $flow methods design --platform web --issue '高密度的中文表格行高与焦点'
+```
+
+## 完整交付长什么样
 
 ```text
 软件全称_V1.0.zip
@@ -58,17 +79,15 @@
         └── 权属与经办变量.json
 ```
 
-完整解压后按 `00_请先阅读.txt` 启动。历史回执、开发计划、诊断日志和其他客户资料不随单项包交接。同一接收人明确要求合并时可用[合订交接](skills/software-copyright-batch/references/bundle.md)。
+先完整解压，按 `00_请先阅读.txt` 启动。`handoff` 只转交本轮核实成功的项目，不覆盖同名异版文件。可以说“把以后软著的默认交付位置设为 D:/软著/交付，保留旧包和仓库位置”。未指定时使用工作区 `outputs/独立交付/`。[位置与续做](skills/software-copyright-batch/references/lifecycle.md#本机交付位置) · [按需合订](skills/software-copyright-batch/references/bundle.md)
 
-**材料供内部核对，不能整包上报。** 约 40 项是产品规划目标。登记要求另按[国家版权局登记办法](https://www.ncac.gov.cn/xxfb/flfg/bmgz/202410/t20241015_869486.html)、[当次表单和签章要求](skills/software-copyright-batch/references/registration.md)核实。身份、权属、开发方式、生成工具使用情况和日期按事实处理，缺证据留待核实。工具不代签、代报或保证获批。
+**登记材料供内部核对，不能整包上报。** 约 40 项是产品规划目标。办事要求按[国家版权局登记办法](https://www.ncac.gov.cn/xxfb/flfg/bmgz/202410/t20241015_869486.html)、当次申请页面及声明原文[逐项核实](skills/software-copyright-batch/references/registration.md)。身份、权属、日期、开发经过和工具使用据实处理，未知留空。不代签、代报或承诺获批。
 
-## 材料流程
-
-默认使用本 Skill 的内部初稿流程。[内部初稿与补正](skills/software-copyright-batch/references/materials-draft.md)吸收了 [Fokkyp 原作者](https://github.com/Fokkyp/SoftwareCopyright-Skill) 的业务分析和手册整理方法。明确要运行原作者的确认流程时，按[版本对照与原版接口](skills/software-copyright-batch/references/materials-bridge.md)使用单独安装的 2.5。2.7 的许可和工具要求有变化，暂不接入该版本的执行程序。原版需本人确认的项目保持待确认。
+默认使用[内置初稿与补正流程](skills/software-copyright-batch/references/materials-draft.md)，参考 [Fokkyp 原作者](https://github.com/Fokkyp/SoftwareCopyright-Skill)的方法。只有明确委托原版确认流程时才需另装受支持的 2.5。2.7 的许可和工具约束有变化，详见[版本对照](skills/software-copyright-batch/references/materials-bridge.md)。
 
 ## 安装
 
-Windows PowerShell 示例。Python 3.10+，安装到当前用户的 Codex 技能目录。首次安装时按下列步骤操作。已有同名安装请先备份并比对本地改动。
+Windows PowerShell 首次安装示例。已下载仓库可跳过克隆，在仓库根目录从 `$homeDir` 一行开始。已有安装先保留副本并比对本地改动。
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -86,10 +105,12 @@ python -B skills/software-copyright-batch/scripts/doctor.py
 Copy-Item -LiteralPath 'skills/software-copyright-batch' -Destination $dest -Recurse
 ```
 
-重新打开会话后调用 `$software-copyright-batch`。只需回放可安装 `requirements-web.txt`。只用批处理与底稿可安装 `requirements.txt`。自动回放另需桌面 Chrome。生成 Word 需要全局 [OfficeCLI 1.0.151](https://github.com/iOfficeAI/OfficeCLI/releases/tag/v1.0.151)。实测页数需要 Windows 上的 Microsoft Word。工具不会自动安装或升级这些组件。
+新开 Codex 会话后调用 `$software-copyright-batch`。只需底稿可用 [requirements.txt](requirements.txt)，网页回放用 [requirements-web.txt](requirements-web.txt) 和桌面 Chrome。生成 Word 另需 [OfficeCLI 1.0.151](https://github.com/iOfficeAI/OfficeCLI/releases/tag/v1.0.151)，实际核页需要 Windows 桌面版 Microsoft Word。详见[按任务选依赖](skills/software-copyright-batch/references/environment.md)。
 
-## 维护与升级
+## 版本与回退
 
-[技能迭代指引](skills/software-copyright-batch/references/maintenance.md) · [环境要求](skills/software-copyright-batch/references/environment.md) · [V4 迭代](docs/iteration-v4.md) · [V3 实测复盘](docs/iteration-v3.md) · [历史资料索引](docs/reading-index.md)
+V5.0 沿用 `edition: 4`、`method: "4.1"` 的计划格式。保留旧版工作区和手改件，续做先查 `next`，只核历史成品用 `verify-history`。个人交付位置、工作区、身份和历史资料保存在仓库外。
 
-既有 V3 和 V4.0 计划保留原格式。新建计划使用 `edition: 4`、`method: "4.1"`。升级后先按[操作规程](skills/software-copyright-batch/references/lifecycle.md)读进度，保留手改件，只补失效项目。旧成品用 `verify-history` 和原回执核验。个人交付位置、工作区、匿名历史、交付物与身份资料均留在公共仓库之外。
+[升级前的 V4.1 分支](https://github.com/wyyqff/software-copyright-batch/tree/backup/v4.1-before-v5)可单独克隆用于恢复。回退前保存当前安装目录，按[回退步骤](docs/iteration-v5.md#回退)切换指令和脚本。
+
+[维护方法](skills/software-copyright-batch/references/maintenance.md) · [V4.1 复盘](docs/iteration-v41.md) · [V4 来源](docs/sources-v4.md) · [早期研读索引](docs/reading-index.md)

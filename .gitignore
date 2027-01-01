@@ -12,8 +12,13 @@ __pycache__/
 *.docx
 *.pdf
 *.png
-# One public screenshot made solely from the documentation's synthetic sample.
+# Only the named, synthetic screenshots of the Skill's own documentation.
 !/docs/layout-review-v41.png
+!/docs/guide-v5.png
+!/docs/studio-v5.png
+!/docs/studio-v5-dark.png
+!/docs/compare-v5.png
+!/docs/decision-v5.png
 *.jpg
 *.jpeg
 **/cases/
@@ -59,4 +64,7 @@ __pycache__/
 **/业务特征*.json
 **/录屏/
 **/布局比选-*.html
+**/布局比选示例-*.html
+**/实图对照-*.html
+**/使用导览-*.html
 **/界面核对-*.html

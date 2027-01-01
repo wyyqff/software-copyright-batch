@@ -1,33 +1,65 @@
-# 操作规程
+# 从委托到交接
 
-由助手执行下列动作。脚本负责可复算的检查，由助手联网、阅读、产品设计、开发和实机观察。命令在本技能目录运行，`python` 代表同一个已核实的 Python 3.10+ 解释器。Windows 可优先使用 Codex 根目录下已验证的 `tools/software-copyright-batch/Scripts/python.exe`。除用户指定项目外，产品、批次和临时测试分别使用独立的非公开目录。所有 JSON 使用 UTF-8。一个工作区只处理一个授权范围。
+**先选委托。有进度就从当前一步继续。** 助手负责找资料、设计、实现、观察和交接。以下命令从技能目录运行，`flow` 是 `python -B scripts/flow.py` 的简写。用户只要结果时，最终给可用文件的位置和确实影响使用的限制。
 
-## 一　研究和设计
+| 现在要解决什么 | 从哪一步开始 |
+| --- | --- |
+| 还没开工 | `flow guide` 列出委托。做新软件用 `flow guide new --platform windows`。只改已有软件用 `guide upgrade`，直接盘点获准的单个根目录 |
+| 工作区已经存在 | `flow next $W --only alpha --json` 按当前文件给出一步。独立桌面或服务工作区加 `--standalone` |
+| 某一步缺做法 | 例如 `flow methods design --platform windows`。按需查 `discover / design / build / verify / materials / deliver / maintain` 的[现成方法](methods.md)，用到哪一步查哪一步 |
+| 只有局部委托 | `guide assess` 只评估方向（`flow assess` 另用于已有包），`guide visual` 按现有截图或布局比选，`guide materials` 做内部稿或补正，`guide audit` 只核对 PDF。仅维护技能看 `guide maintain` |
+| 只取包或改位置 | `guide handoff` 核对现成包。`guide destination` 只处理[本机交付位置](#本机交付位置)，两项都不开发作品 |
 
-`$W` 是批次根，`$app` 是软件目录，`$P` 是计划，`$C` 是项目核查记录。`alpha` 为例，实际 ID 用小写字母、数字、短横线和下划线，以字母或数字开头。只为获准的新项目建档。已有项目直接看[程序清单](commands.md)。
+`guide` 和 `next` 都只显示建议。前者不读取项目，后者只读检查，不建锁、不运行程序、不修回执。带 `--json` 时，先读 `action` 和 `done_when`，按需打开 `guide` 指向的一页。`command` 是从技能目录执行的 PowerShell 示例，值为 `null` 时做手工核对。先核实适用条件与授权，不把输出当脚本串行执行。只查进度时到此为止。只想看指引时还可以直接运行 `python -B scripts/route.py resume`，无需工作区。
+
+## 已有工作区先看这里
+
+把 `$W` 设为原工作区的绝对路径。只查本轮 ID，全部项目都已获准时可省略 `--only`。独立 `batch.py init` 工作区的 `$W` 指向直接包含 `cases/` 的目录。
+
+```powershell
+$W = 'D:/制作批次'
+python -B scripts/flow.py next $W --only alpha beta --json
+```
+
+| 逐项状态 | 接下来怎样做 |
+| --- | --- |
+| `pending` 待续 | 读 `stage` 和 `detail`。委托允许时，按 `action` 先补必要输入，再用相应命令。只做软件的 `product` 阶段由助手实测、交接后结束，脚本不推断完成 |
+| `blocked` 受阻 | 核对该项原件和失败原因，保留手工修改。其他项照常进行。缺少对照范围时不要靠删记录绕开核对 |
+| `ready` 已核包 | 仅说明工作区独立包与本次依据一致。外部副本、接收人环境和原版确认另核。`--require-ready` 要求所列各项均有这种包，只做软件时不用 |
+
+`next --only` 不打开未列出的作品。选题阶段只看本项是否已有可用对照，排除项不占名额。定案时 `rank` 仍核实同批差异。正式 `checklist` 仍核实最新诊断。原记录依赖其他项目的重复复核时，须在获准后把对应 ID 一起列入 `--only`。附设计说明的包需要全批最新诊断，只有全批获准时才去掉 `--only` 查验。`upstream` 单列原版材料分支，不能据此推断真实确认或登记结果。
+
+## 新项目先确定一件值得做的事
+
+使用同一已核实的 Python 3.10+。Windows 可优先使用 Codex 根目录下已验证的 `tools/software-copyright-batch/Scripts/python.exe`。产品、批次和临时测试使用独立的非公开目录，JSON 用 UTF-8。一个工作区只处理一个授权范围。已有项目直接看[已有软件](workflow.md)和[程序清单](commands.md)。
+
+`$W` 是批次根，`$app` 是软件目录，`$P` 是计划，`$C` 是核查记录。`$id` 使用 1 至 48 个小写字母、数字、短横线或下划线，首位为字母或数字。以下以 `alpha` 为例。
 
 ```powershell
 $W = 'D:/制作批次'
 $app = 'D:/产品/工具甲'
-$P = Join-Path $W 'plans/alpha'
-$C = Join-Path $W 'batch/cases/alpha'
-python -B scripts/flow.py screen --planned
-python -B scripts/flow.py start $W --id alpha --direction '行业方向'
-# 联网阅读原文，补齐 $P/brief.json 中 sources、topics
-python -B scripts/flow.py shortlist $W --id alpha
-# 按题名补齐 trials。遇到撞题、分数接近或优势很小时，在 shortlist 后加 --explain 看依据
-python -B scripts/flow.py rank $W --id alpha
-# 保留同题任务，先填 visual.specimen 与三套 options 的 grid 和 compact
-python -B scripts/flow.py visual $W --id alpha --layout --blind
-# 试读同一任务，决定布局，再补齐其余规格
-python -B scripts/flow.py design $W --id alpha
+$id = 'alpha'
+$direction = '行业方向'
+$P = Join-Path $W "plans/$id"
+$C = Join-Path $W "batch/cases/$id"
 ```
 
-- 开工按[方法清单](methods.md)和[登记分流](registration.md)核查。选题见[同题对照](research-review.md)。`start` 可附 `--fixed "用户指定的唯一题目"` 或 `--history "已授权特征.json"`。同一批次要先后 `rank`，让后续项目看见已选问题。调研、布局和实现可以独立进行。缺失某一项证据只影响该项。禁止手改 `edition.json`、回执或摘要来规避检查。
-- `spec.json` 的 `topic` 沿用决策。`name/version` 写真实全称和版本，`users/data` 写使用场景和数据关系，`design/layout` 写视觉取舍和页面差异，`architecture/difference/license_review` 写平台、独有价值和实际授权。按[业务能力](capabilities.md)填 `benchmarks/capabilities`，按[视觉规划](visual-plan.md)填 `visual`。`design` 把独立结果汇入 `features`，列出要先打通的联动关系。完成规格不等于实现功能。
-- 选型服从业务。Windows 单机工具优先解压即用，多表事务、并发或共享协作按需求选择本地数据库与服务，纯静态页面须能满足实际存储、恢复和离线运行。按[产品验收](design-review.md)做最难的路径，再展开其余任务。先用一笔样本算出正确结果和失败结果，写能发现错误的测试，再实现并验证。有实际需求才扩展测试量。
+**只选一条开工路径。** 只做软件用 `flow guide new --product-only` 查看精简路径，运行 `flow start $W --id $id --direction $direction --product-only`，跳过登记来源和材料步骤。需要内部稿时，先按[登记分流](registration.md)运行 `flow screen --planned`，再用 `flow start $W --id $id --direction $direction`。唯一指定题目追加 `--fixed "指定题目"`。已有获准特征可加 `--history "已授权特征.json"`。不要手改 `edition.json`、回执或摘要。
 
-## 二　选择实测路线
+| 当前要做的决定 | 操作与完成信号 |
+| --- | --- |
+| 现成办法到底差在哪 | 联网读原文、失败与修复，填 `$P/brief.json` 的 `sources` 和 `topics`。`flow shortlist $W --id $id --explain` 查入围理由，按题名补齐 `trials` |
+| 值不值得继续 | 按[同题对照](research-review.md)核实实际改善，`flow rank $W --id $id` 保留选中任务和样本。同一批次依次定案，后续项目能看到已选问题 |
+| 一眼能否找到操作对象 | 按[视觉规划](visual-plan.md)先用一条会让结论反转的样本决定看什么。将脱敏信息放入 `visual.specimen`，按内容选 `views`，给三案补 `grid` 和 `compact`。`flow visual $W --id $id --layout --blind` 试读宽窄窗口，再确定选择。可选用 `flow art $W --id $id --platform windows` 导出桌面视觉规范 |
+| 哪项结果应先实现 | 在 `spec.json` 沿用 `topic`。填 `name/version`、`users/data`、`design/layout` 和 `architecture/difference/license_review`。按[业务能力](capabilities.md)补 `benchmarks/capabilities` 与 `visual`。`flow design $W --id $id` 核对规格，汇入 `features` 并列出联动关系 |
+
+## 实现和实测
+
+先算出一笔样本的正确与失败结果，做能发现错误的检查。用这笔样本从主工作区走到接收人能用的结果，再展开其他任务。只在必要时增加测试量。Windows 单机工具优先解压即用，多表事务、并发或协作按需使用数据库与服务。纯网页须满足存储、恢复和离线运行。
+
+**只要软件时，在这里交接。** 按[产品验收](design-review.md)与[平台实测](platform-review.md)复核变更、拒绝、纠正、重开和实际导出。已有启动授权时从交付副本再走一遍核心操作。交可用软件、启动方法和实测限制。不为登记创建 `project.json` 或跑后面的材料打包命令。
+
+## 需要内部稿时，按平台采集同版证据
 
 分类实测[环境](environment.md)，先查可用条件再承诺输出。网页打印用 `python -B scripts/doctor.py --require web delivery`，桌面或服务打印用 `--require delivery`。某个组件缺失只限制相应分支，不能把未核页的文件当成已核印刷件。
 
@@ -65,7 +97,7 @@ python -B scripts/flow.py checklist $W --id alpha --init
 
 `probe` 在 1440×900 和 1024×576 两个逻辑窗口回放所有状态，后者模拟 150% 像素比。旧 V3 计划沿用六组。`diagnose` 另测初始窄屏和阅读设置，结合[界面](ui-review.md)、[手册](manual-review.md)与研究。浏览器模拟无法证明原生系统缩放。按产品目标另测关键窗口，修复问题再更新图片。
 
-## 三　先看证据，再做材料
+## 用实测结果写材料
 
 按[内部材料流程](materials-draft.md)撰写。入口实际摘要填 `checks.tested_build_sha256`，每章的 `image` 与场景顺序完全一致，`evidence` 指向功能所在的运行源码文件。检查业务数字、状态、字段、权属空白和页眉。明确要求原版时另按[独立桥接](materials-bridge.md)做采集和原版确认，绝不从内部验收推导真实确认。
 
@@ -79,9 +111,9 @@ python -B scripts/flow.py checklist $W --id alpha --init
 | `visual / advantage / reuse` | [逐页与状态](visual-plan.md)、[同题实测](research-review.md)及复用候选处理。必须先看实图，再写结论 |
 | `resolutions` | 对每项诊断写处置与复测或不适用依据。R08 另填 `reuse` 为 `not_used / removed / licensed`，复用需说明授权范围和履约依据 |
 
-## 四　打包、复核和续跑
+## 交一款软件和一套内部稿
 
-换会话、查询进度或混合批次中断时，先用 `python -B scripts/flow.py next $W --only alpha beta`，选择全部获授权项目时可省略 `--only`。只有原生独立目录时改用 `next $B --standalone`。`--json` 输出逐项状态、阶段、原因、上游状态和 `guide`。从当前技能目录打开 `guide` 指向的参考页，续做同一批次时只读当前环节。每个项目单独判断，不重跑已通过且依据未变的步骤。只读，不建锁、不启动程序、不修补回执。V4.1 在立项前核对实际入围与达标情况，排除项的记录不占名额。`next --only` 不读取其他作品，提示只反映本项判断，最终 `rank` 仍须核对同批历史。`pending` 按提示补足，`blocked` 先修该项。`ready` 只说明工作区独立包与本次依据一致。外部目录里的副本要另核。`--require-ready` 要求所选项目全部达到此状态。原版确认、接收人环境与登记判断须另外核实。
+先确认可交付程序及源码。**以下四步仅用于有计划的离线网页。** 桌面及服务用[原生流程](platform-review.md)核页，制作独立包后先做解压复测，再转交。已有成品只取包时，用 `next` 核对状态后直接走最后一步。
 
 ```powershell
 python -B scripts/flow.py run $W --only alpha --mode native

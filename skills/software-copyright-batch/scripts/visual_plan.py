@@ -125,6 +125,16 @@ def tracks(grid):
     return rows
 
 
+def regions(rows):
+    result = {}
+    for i, row in enumerate(rows, 1):
+        for j, label in enumerate(row, 1):
+            result.setdefault(label, []).append((i, j))
+    for label, points in result.items():
+        ys, xs = zip(*points)
+        yield label, (min(ys), min(xs), max(ys) + 1, max(xs) + 1)
+
+
 def _wireframe(grid):
     """Compare area geometry, ignoring renames, proportions and mirror images."""
     rows = tracks(grid)
@@ -151,7 +161,7 @@ def located(rows, locator):
     return bool(locator) and any(locator in row for row in records(rows))
 
 
-def validate_layout(value, *, modern=False):
+def validate_layout(value, *, modern=False, distinct=True):
     """A draft only needs three layouts and the content shared by their previews."""
     need(isinstance(value, dict), "缺少界面规划 visual")
     options = value.get("options")
@@ -162,7 +172,7 @@ def validate_layout(value, *, modern=False):
         "请比较三种主工作区线框",
     )
     shapes = {_wireframe(o.get("grid")) for o in options}
-    need(len(shapes) == 3, "线框结构重复，改标签、比例或镜像不算新方案")
+    need(not distinct or len(shapes) == 3, "线框结构重复，改标签、比例或镜像不算新方案")
     if not modern:
         return
 
@@ -194,6 +204,10 @@ def validate_layout(value, *, modern=False):
         >= 2,
         "主区样片至少需要两行不同内容，表头不计入样本",
     )
+    if "views" in specimen or "change" in specimen:
+        import representations
+
+        representations.validate(specimen)
     locator = specimen.get("locator", "")
     need(
         isinstance(locator, str) and locator == locator.strip(),
@@ -229,6 +243,10 @@ def validate(value, *, modern=False):
     need(len(refs) == len(peers), "同类界面原文重复")
     _distinct((p.get("note") for p in peers), "各界面的实际借鉴点")
     validate_layout(value, modern=modern)
+    if "identity" in value:
+        import art
+
+        art.validate(value["identity"])
     _distinct((o.get("tradeoff") for o in options), "各线框的使用得失")
     choice = value.get("choice")
     need(type(choice) is int and 1 <= choice <= 3, "choice 需为选中线框序号 1 至 3")

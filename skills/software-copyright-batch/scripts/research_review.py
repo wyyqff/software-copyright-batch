@@ -179,7 +179,7 @@ def reuse_evidence(value):
     return True
 
 
-def source_review(sources, notes, add, today):
+def source_review(sources, notes, add, today, *, require_rules=True):
     by_url = {}
     rules = False
     for i, source in enumerate(sources, 1):
@@ -244,7 +244,7 @@ def source_review(sources, notes, add, today):
                     )
             elif use != "ideas":
                 add("R08", place, "标明只借鉴思路还是复用文件，再决定许可核对范围。")
-    if not rules:
+    if require_rules and not rules:
         add("R06", "规则依据", "补读主管机构原文，核实适用范围后再标记 rule。")
     for a, b in repeated((i, reference(s["url"])) for i, s in enumerate(sources, 1)):
         add(
@@ -744,7 +744,11 @@ def review(work, ident, init=False):
         issues.append({"code": code, "where": where, "advice": advice})
 
     sources = source_review(
-        brief["sources"], notes.get("sources", {}), add, date.today()
+        brief["sources"],
+        notes.get("sources", {}),
+        add,
+        date.today(),
+        require_rules=not brief.get("product_only"),
     )
     choice_review(brief, decision, spec, notes.get("shortlist", {}), sources, add)
     skipped = compare_history(plan, spec, add)

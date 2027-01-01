@@ -150,6 +150,13 @@ def edition(plan, brief):
             method in (None, "4.1") and brief.get("method") == method,
             "不能更改计划的选题方法版本，请恢复原始调研格式",
         )
+        scope = stored.get("product_only", False) if isinstance(stored, dict) else False
+        need(
+            type(scope) is bool
+            and brief.get("product_only", False) is scope
+            and (not scope or method == "4.1"),
+            "不能更改计划的仅软件开发范围",
+        )
         need(fixed == brief.get("fixed"), "不能更改委托指定的题目或开放选题范围")
         if fixed:
             need(
@@ -159,7 +166,13 @@ def edition(plan, brief):
     else:
         need(
             value == 3
-            and not {"history", "trials", "fixed", "method"}.intersection(brief),
+            and not {
+                "history",
+                "trials",
+                "fixed",
+                "method",
+                "product_only",
+            }.intersection(brief),
             "缺少或混用了计划格式标识，按原版本恢复",
         )
     return value
@@ -242,6 +255,60 @@ def candidates(brief, ranked, prior_problems=()):
     return possible, siblings
 
 
+def _switching_scope(trial):
+    if "switching" not in trial:
+        return None
+    item = trial["switching"]
+    need(
+        trial["metric"] == "steps"
+        and isinstance(item, dict)
+        and set(item) == {"uses", "before_setup", "after_setup", "basis"}
+        and useful(item["basis"]),
+        "switching 仅用于步骤对照，需本批笔数、双方一次性准备步数和可核实的复用依据",
+    )
+    uses, old, new = item["uses"], item["before_setup"], item["after_setup"]
+    need(
+        all(type(n) is int and n >= 0 for n in (uses, old, new)) and uses > 0,
+        "本批 uses 须为正整数，before_setup、after_setup 须为非负整数",
+    )
+    return uses, old, new
+
+
+def step_target(trial, before=None):
+    """Keep the per-item goal and require a strict saving over the evidenced batch."""
+    gain = trial["gain"]
+    scope = _switching_scope(trial)
+    if scope:
+        uses, old, new = scope
+        gain = max(gain, (new - old) // uses + 1)
+    return (trial["before"] if before is None else before) - gain
+
+
+def switching_estimate(trial, after):
+    """Project a per-item count. One-time setup is outside that count on both paths."""
+    scope = _switching_scope(trial)
+    if not scope:
+        return None
+    uses, old, new = scope
+    before_total = old + uses * trial["before"]
+    after_total = new + uses * after
+    saving = trial["before"] - after
+    if saving > 0:
+        first = max(1, (new - old) // saving + 1)
+    else:
+        first = 1 if old + saving > new else None
+    setup_limit = before_total - uses * after - 1
+    return dict(
+        estimated=True,
+        uses=uses,
+        before_total=before_total,
+        after_total=after_total,
+        net_saved=before_total - after_total,
+        first_saving_use=first,
+        max_after_setup=setup_limit if setup_limit >= 0 else None,
+    )
+
+
 def measured(trial, after):
     """All measures count losses for one task; smaller is better."""
     before, gain = trial["before"], trial["gain"]
@@ -255,7 +322,7 @@ def measured(trial, after):
         need(max(before, after, gain) <= 1, "使用阻碍只记 0 或 1")
     if metric == "steps":
         need(before and after, "步骤数不含零步，自动处理也应包括启动任务")
-    return before - after >= gain
+    return after <= step_target(trial)
 
 
 def agreement(trial):
@@ -270,6 +337,8 @@ def commitment(brief, selected):
     """Keep the problem and disconfirmation criterion with the selected task."""
     trial = brief["trials"][selected]
     fixed = agreement(trial)
+    if "switching" in trial:
+        fixed["switching"] = trial["switching"].copy()
     if brief.get("method") == "4.1":
         topic = next(t for t in brief["topics"] if t["name"] == selected)
         fixed.update(
@@ -374,10 +443,12 @@ def preview_notes(brief, ranked, routes, best_baseline, pending):
                 metric=trial["metric"],
                 margin=trial["before"] - trial["after"] - trial["gain"],
             )
+            if "switching" in trial:
+                item["switching"] = switching_estimate(trial, trial["after"])
             if brief.get("method") == "4.1":
                 group, _, overlap = routes[name]
                 strongest = best_baseline[group]
-                limit = strongest - trial["gain"]
+                limit = step_target(trial, strongest)
                 item.update(
                     alternatives=len(trial.get("alternatives", [])),
                     best_before=strongest,
@@ -433,6 +504,12 @@ def qualify(brief, ranked, peers, *, preview=False, explain=False, prior_problem
             lead = trials[group]
             if any(trial.get(k) != lead[k] for k in ("task", "sample", "metric")):
                 row["hold"] = f"同一问题，任务、样本或指标与 {group} 不同，不能递补"
+                continue
+            # A sibling must not bypass setup by dropping the original scope.
+            scope = _switching_scope(trial) or ()
+            original = _switching_scope(lead) or ()
+            if scope[:2] != original[:2]:
+                row["hold"] = f"本批笔数或基线准备与 {group} 不同，统一口径后复核"
                 continue
         elif name not in possible:
             continue
@@ -497,6 +574,12 @@ def qualify(brief, ranked, peers, *, preview=False, explain=False, prior_problem
             row["hold"] = "同题预设目标不同，只参考同行基线，不能直接递补"
         elif not better:
             row["hold"] = "同题优势未达到预设目标"
+            trial = trials[name]
+            if (
+                "switching" in trial
+                and trial["before"] - trial["after"] >= trial["gain"]
+            ):
+                row["hold"] = "计入一次性准备后，本批预计没有净节省"
         elif group in admitted:
             row["hold"] = f"同一问题已有达标解法 {admitted[group]}"
         else:
@@ -555,7 +638,8 @@ def verify_result(brief, spec, review, scenes):
         and useful(row.get("result")),
         "补齐 review.advantage 的同题实测结果与过程",
     )
-    need(measured(trial, row.get("observed")), "成品实测未达到立项优势，修正流程后重测")
+    reached = measured(trial, row.get("observed"))
+    need(reached or "switching" in trial, "成品实测未达到立项优势，修正流程后重测")
     matches = [
         check
         for scene in scenes
@@ -612,3 +696,12 @@ def verify_result(brief, spec, review, scenes):
             row["observed"] == count,
             f"实测步骤应与回放从起点至该场景的 {count} 个操作一致",
         )
+        estimate = switching_estimate(trial, count)
+        if estimate:
+            need(
+                reached,
+                f"单笔实测 {count} 步，按原定 {estimate['uses']} 笔和一次性准备预计"
+                f"由 {estimate['before_total']} 步变为 {estimate['after_total']} 步，"
+                "须同时达到单笔目标且本批有净节省",
+            )
+            return estimate

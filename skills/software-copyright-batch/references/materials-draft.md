@@ -21,7 +21,9 @@
 
 ## 补正和规则变化怎样处理
 
-沿用 [Copyright Forge 的补正分流](https://github.com/Rodert/copyright-forge-skill/blob/main/skills/copyright-forge/prompts/correction/workflow.md)和[规则变化核查](https://github.com/Rodert/copyright-forge-skill/blob/main/skills/copyright-forge/prompts/rules-update/workflow.md)。先固定实际送审副本。把每条意见对应到原句或页码、当期依据、软件事实和需联动修改的文件。更名要同时核界面、手册、页眉、填表参考与版本。跨版本功能变更先找对应构建。缺证时只列待核事项。只要求建议时不改副本。
+参考 [Copyright Forge 的补正分流](https://github.com/Rodert/copyright-forge-skill/blob/main/skills/copyright-forge/prompts/correction/workflow.md)和[规则变化核查](https://github.com/Rodert/copyright-forge-skill/blob/main/skills/copyright-forge/prompts/rules-update/workflow.md)。先固定送审副本，按[登记前分流](registration.md)核通知类型和状态。逐条对应到原句或页码、当期依据、软件事实和需联动修改的文件。更名同步核界面、手册、页眉、填表参考与版本。跨版本变更先找对应构建。缺证列待核项，只要建议时不改副本。
+
+[经办人反馈的 AIGC 检出率高](https://github.com/Fokkyp/SoftwareCopyright-Skill/issues/47)和[另附 Git 记录的个人经验](https://github.com/Fokkyp/SoftwareCopyright-Skill/issues/34#issuecomment-8177473878)均属个案，不能据此设定通过阈值或必交附件。先核通知指向程序、文档还是两者，分别对照该版制作记录。只按本件要求补证，不默认索要完整仓库或开发日志，不外传材料测分，不凭分数改写制作经过。
 
 规则变动要分清发布日期、实际生效日和适用项目。将旧口径、新证据和受影响环节放在同一条记录。出现冲突优先核实登记机构当次说明。原作者工具更新后先查[接口差异](materials-bridge.md)，不让第三方模板代替当次表单。
 

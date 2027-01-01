@@ -1,4 +1,7 @@
 interface:
-  display_name: "软著产品制作与交付"
-  short_description: "先筛选题并打磨业务功能和全部界面，再整理软著初稿，每款单独交付"
-  default_prompt: "用 $software-copyright-batch 从我给的方向出发，先联网找同行最快做法和实际返工，挑出值得做的问题。优先做好完整业务和每个页面，少量样本逐项验收。按委托范围整理内部核对稿，每款一个中文 ZIP，交到已确认的本机目录。"
+  display_name: "软著产品设计与交付"
+  short_description: "从行业方向选题，打磨功能与界面，整理登记材料初稿，每款软件单独交付"
+  icon_small: "./assets/brand.svg"
+  icon_large: "./assets/brand.svg"
+  brand_color: "#5141D7"
+  default_prompt: "用 $software-copyright-batch 从我的方向中挑出真正值得解决的问题，完成软件和界面实测，按交付范围整理内部稿，每款一个中文 ZIP。"
