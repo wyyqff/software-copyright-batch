@@ -112,12 +112,15 @@ def _rows(path):
             _require(len(cells) == header.count("\t") + 1, message)
             loc = {"line": number}
             if header == _UIA:
-                box, _, _, text, value, enabled = cells
+                box, kind, _, text, value, enabled = cells
                 _require(
                     re.fullmatch(r"-?\d+,-?\d+,[1-9]\d*,[1-9]\d*", box)
                     and enabled in ("True", "False"),
                     message,
                 )
+                if kind == "ListItemName":
+                    # Accessibility context can identify a row, never its visible result.
+                    continue
                 if size:
                     # Coordinates are already in image pixels, including at high DPI.
                     x, y, w, h = map(int, box.split(","))

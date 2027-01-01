@@ -43,6 +43,16 @@ class Transition(unittest.TestCase):
         for term in ("secret message", "untouched", "private-0", "changed", "button", "label3"):
             self.assertNotIn(term, json.dumps(result))
 
+    def test_accessible_row_names_only_identify_items(self):
+        from native_index import _rows
+
+        for p in self.paths:
+            with p.open("a", encoding="utf8") as log:
+                log.write("10,200,70,40\tListItemName\trowA\tHidden name\t\tTrue\n")
+            self.assertNotIn("Hidden name", str(list(_rows(p))))
+        result = transition.trace(self.paths, ["rowA"], [], offscreen=True)
+        self.assertIn("row_name", result["fields"][0]["issues"])
+
     def test_missing_neighbor_and_lost_value(self):
         p = self.paths[2]
         p.write_text(

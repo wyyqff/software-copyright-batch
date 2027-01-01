@@ -414,6 +414,44 @@ def examples(cap, changes, path):
     return f'<aside class="examples"><h2>更多交互样片</h2>{cards}<small>三组虚构数据，仅用于演示布局和取舍。</small></aside>'
 
 
+def link_case():
+    """Historical posts. A shared noun cannot turn separate outcomes into repeat use."""
+    examples = (
+        ("90113", "分发前移除外部依赖", "收到多份表，想省去逐一打开和断开的操作。"),
+        ("49703", "找到引用外链的单元格", "先找引用位置，再判断是否继续更新。"),
+        ("42305", "打开时确认数据刷新", "从超链接打开后，担心外部数据没有更新。"),
+    )
+    targets = ["判定使用了哪版底表", "批量断开", "定位到格", "确认刷新"]
+    actions = [
+        "三条帖子都没说发帖人同时持有几版底表，还得反复判定来源。继续找直接求助，不能合并计为三人。",
+        "第一条提到了批量清除。继续核实回复中的现成办法是否覆盖实际文件和引用类型。",
+        "第二条要定位。先查宿主的链接查找能力，不能从查找位置推断出判定版本。",
+        "第三条关心更新提示。要追查后续修复与触发方式，不能当作今天仍存在的普遍故障。",
+    ]
+    options = "".join(
+        f'<label><input type="radio" id="need-{i}" name="need"{"" if i else " checked"}>{item}</label>'
+        for i, item in enumerate(targets)
+    )
+    posts = "".join(
+        f'<dt><a target="_blank" rel="noopener noreferrer" href="https://bbs.wps.cn/topic/{key}">原帖 {i} ↗</a></dt>'
+        f'<dd data-post="{i}"><strong>{title}</strong><br>{text}</dd>'
+        for i, (key, title, text) in enumerate(examples, 1)
+    )
+    decisions = "".join(
+        f'<div data-need="{i}"><h3>{"只有 1 条对应" if i else "没有直接依据"}</h3><p>{act}</p></div>'
+        for i, act in enumerate(actions)
+    )
+    return f"""
+    <article class="finding request-match" data-case="4">
+      <div class="finding-text"><h2>同样都提到外链，想做的是同一件事吗？</h2>
+        <fieldset><legend class="sr">切换预期结果</legend>{options}</fieldset>
+        <dl>{posts}</dl></div>
+      <section><span>对照这三条历史求助</span>{decisions}
+        <a class="research-link" target="_blank" rel="noopener noreferrer" href="https://support.microsoft.com/zh-cn/excel/manage-workbook-links">核实 Excel 内置路径 ↗</a>
+      </section>
+    </article>"""
+
+
 def field_cases():
     """The same task goes through the public-evidence veto used at selection."""
     from datetime import date
@@ -476,7 +514,8 @@ def field_cases():
         "找会反复收货品表的仓管和商品运营，核实两次独立批次里对应关系在哪一步出错。",
         "只查“批量打印”容易漏掉“合并补白”。沿着需要交付的 PDF 反查操作，比只查打印机设置更准确。",
     ]
-    menu, facts = [], []
+    menu = ['<label><input name="case" type="radio" id="case-4" checked><i>01</i>表格外链</label>']
+    facts = [link_case()]
     for n, (
         label,
         task,
@@ -508,9 +547,8 @@ def field_cases():
         ]
         if result != ("covered" if covered else "research"):
             raise ValueError("国内选题样例与当前筛选规则不符，请检查原始证据")
-        selected = " checked" if not n else ""
         menu.append(
-            f'<label><input name="case" type="radio" id="case-{n}"{selected}><i>0{n + 1}</i>{label}</label>'
+            f'<label><input name="case" type="radio" id="case-{n}"><i>0{n + 2}</i>{label}</label>'
         )
         facts.append(f"""
         <article class="finding" data-case="{n}">
@@ -691,6 +729,7 @@ def batch_pilot():
 
 def render(folder, blind):
     import proofroom
+    import state_board
     from design_library import bookshelf
     from interaction_atlas import render as atlas
     from journey import lesson
@@ -703,6 +742,7 @@ def render(folder, blind):
     )
     nav, content, rules = manual()
     tabs = (
+        ("sequence", "交互复盘"),
         ("proof", "界面试排"),
         ("atlas", "操作比选"),
         ("domestic", "国内选题"),
@@ -715,12 +755,13 @@ def render(folder, blind):
     tabs = "".join(f'<a href="#{k}" data-section="{k}">{text}</a>' for k, text in tabs)
     header = ui.topbar(
         "软著设计室",
-        badge="V10.0",
+        badge=ui.version(),
         extra=f'<span class="id-tag">{icon("lock-keyhole", 14)}本地导览</span>',
     )
     main = f"""
 <nav class="sections" aria-label="评审视图">{tabs}</nav>
 <main class="tour">
+<section id="sequence" class="sheet">{state_board.demo()}</section>
 <section id="proof" class="sheet">{proofroom.demo(None if blind else changes)}</section>
 <section id="atlas" class="sheet">{atlas()}</section>
 <section id="pilot" class="sheet">{lesson()}{batch_pilot()}</section>
@@ -735,7 +776,7 @@ def render(folder, blind):
     html = ui.document(
         "软著设计室 · 使用导览",
         header + main,
-        css=ui.asset("tour.css") + ui.asset("interaction-atlas.css") + ui.asset("journey.css") + ui.asset("proofroom.css") + rules,
+        css=ui.asset("tour.css") + ui.asset("interaction-atlas.css") + ui.asset("journey.css") + ui.asset("proofroom.css") + ui.asset("state-board.css") + rules,
         body_class="intro",
         script_file="tour.js",
     )

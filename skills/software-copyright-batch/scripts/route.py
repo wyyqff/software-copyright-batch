@@ -129,7 +129,7 @@ STEPS = {
     ),
     "choose": Step(
         "research-review",
-        "按 references/demand.md 先排除同题与过窄受众。国内日常工作优先。按 references/journey.md 从原件算到接收，区分每次取数、回填和首次设置。",
+        "按 references/demand.md 逐人查原件、重复任务与最小结果，先排除同题与过窄受众。国内日常工作优先。按 references/journey.md 从原件算到接收，区分每次取数、回填和首次设置。",
         "能够说出谁会因此换工具、能省下什么、哪条新事实会让这项优势消失。",
         "flow.py next $W --only {id} --json",
     ),
@@ -448,6 +448,7 @@ def describe(intent, platform="auto", *, product_only=False):
             )
         ]
         by_stage["choose"]["options"] = [
+            option("只读重看旧档第一项，替换序号与输入、结果短语", "flow.py scout $brief --recheck 1 --core $source $outcome"),
             option("追查求助原帖与后续修复", "flow.py methods discover --case 旧故障"),
             option(
                 "有一条线索就查，无需先评分",
@@ -462,6 +463,7 @@ def describe(intent, platform="auto", *, product_only=False):
             option("有同题优势且确认比对范围后定题", "flow.py rank $W --id $id"),
         ]
         by_stage["design"]["options"] = [
+            option("用一句核心任务找可能做错的结果，先选最有区分力的一例", "flow.py challenge --task $task"),
             option("查对应主题的原文和验证动作，例如按钮", "flow.py library 按钮"),
             option("按实际任务替换 compare，对照两条操作路径", "flow.py art --study compare"),
             option(
@@ -471,6 +473,7 @@ def describe(intent, platform="auto", *, product_only=False):
                    "flow.py visual $W --id $id --layout --tune"),
         ]
         by_stage["product"]["options"] = [
+            option("用功能清单排查只验证了入口的风险。已留读数可加 --observed $record --controls $shots", "flow.py challenge $spec"),
             option(
                 "探查目标平台的成熟界面方法",
                 f"flow.py methods design --platform {platform}",
@@ -489,6 +492,16 @@ def describe(intent, platform="auto", *, product_only=False):
                     "flow.py transition $before $after $denied $fixed --offscreen --change main result --keep neighbor",
                 )
             )
+            by_stage["product"]["options"].extend([
+                option(
+                    "核对宽窄与恢复后的同名队列，缩放示例对应 96、144、96 dpi",
+                    "flow.py window-fit $wide $narrow --scale 100 150 --restored $back --restore-scale 100 --offscreen --queue RowA RowB --viewport rows.viewport",
+                ),
+                option(
+                    "获准在本机复看四张同名 PNG 时，可在同一页逐项定位。输出包含完整截图",
+                    "flow.py transition $before $after $denied $fixed --offscreen --change main result --keep neighbor --board $out",
+                ),
+            ])
         if "platform-draft" in by_stage and platform == "windows":
             by_stage["platform-draft"]["options"] = [
                 option(

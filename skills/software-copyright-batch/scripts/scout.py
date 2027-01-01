@@ -9,7 +9,8 @@ from batch import load, need
 from research_review import example_text
 
 POLICY = "utility-1"
-REVIEW = "routine-1"
+REVIEW = "direct-1"
+REVIEWS = ("routine-1", REVIEW)
 LABEL = {"covered": "淘汰", "research": "待查", "eligible": "可对照"}
 
 
@@ -34,21 +35,24 @@ def market_option(cmd):
 
 
 def screen(rows, *, market=demand.DEFAULT_MARKET, review=REVIEW):
-    need(review in (None, REVIEW), "无法识别复用审查版本，请按建档时的规则核实")
+    need(review is None or review in REVIEWS, "无法识别复用审查版本，请按建档时的规则核实")
     need(
         isinstance(rows, list) and rows and all(isinstance(r, dict) for r in rows),
         "请提供至少一条带 demand 的候选记录",
     )
+    cards = demand.pool(
+        rows, market=market, routine=review in REVIEWS, direct=review == REVIEW
+    )
     return [
         dict(name=str(r.get("name") or "").strip() or f"线索 {i}", **card)
-        for i, (r, card) in enumerate(
-            zip(rows, demand.pool(rows, market=market, routine=review == REVIEW)), 1
-        )
+        for i, (r, card) in enumerate(zip(rows, cards), 1)
     ]
 
 
-def next_step(cards, fixed=False):
+def next_step(cards, fixed=False, *, direct=False):
     if any(c["state"] == "eligible" for c in cards):
+        if direct:
+            return "可对照仅表示结构相符。逐条回读原帖，核实同一人确有输入并反复求取该结果，再做历史排重和同题对照。"
         return "仅对有依据的方向继续历史排重和同题对照。尚未立项。"
     if any(c["state"] == "research" for c in cards):
         return "补查原帖、后续修复和最强替代，未知不能当作市场空白。"
@@ -62,7 +66,7 @@ def report(data, *, market=None):
     rows = brief.get("topics", [data] if isinstance(data, dict) else data)
     archived = brief.get("edition") == 4 and brief.get("policy") == POLICY
     if "demand_review" in brief:
-        need(brief["demand_review"] == REVIEW, "复用审查版本与当前规则不一致")
+        need(brief["demand_review"] in REVIEWS, "复用审查版本与当前规则不一致")
         need("market" in brief, "新计划缺少目标市场，请恢复原始 market")
     if "market" in brief:
         stored = brief["market"]
@@ -86,7 +90,56 @@ def report(data, *, market=None):
     return {
         "candidates": cards,
         "counts": {k: sum(c["state"] == k for c in cards) for k in LABEL},
-        "action": next_step(cards, fixed),
+        "action": next_step(cards, fixed, direct=review == REVIEW),
+    }
+
+
+def recheck(brief, number, *, core=None, market=None):
+    """Replay the whole pool twice but disclose only the requested candidate."""
+    topics = brief.get("topics") if isinstance(brief, dict) else None
+    need(isinstance(topics, list) and topics, "--recheck 需要含 topics 的计划 JSON")
+    need(type(number) is int and 1 <= number <= len(topics), "候选序号从 1 开始，不能超出 topics")
+    pos = number - 1
+    # A blank slot has no findings. Never drop a slot, reorder by score or use
+    # a trial's sample / peer as evidence of the reporter's actual need.
+    rows = [{} if row in (None, "") else row for row in topics]
+    need(all(isinstance(row, dict) for row in rows), "请核查计划中的候选格式")
+    target = market_name(brief.get("market", market))
+    need(market is None or market_name(market) == target, "目标市场与计划不一致")
+    archived = brief.get("edition") == 4 and brief.get("policy") == POLICY
+    previous = brief.get("demand_review")
+    if archived:
+        before = report(dict(brief, topics=rows))["candidates"][pos]
+    else:
+        before = {
+            "state": "unavailable",
+            "reasons": ["缺少可复算的历史初筛规则，不推断当时的结论"],
+        }
+
+    row = rows[pos]
+    if core is not None:
+        source, result = core
+        record = row.get("demand")
+        record = record if isinstance(record, dict) else {}
+        rows[pos] = dict(row, demand=dict(record, core={"input": source, "output": result}))
+    after = screen(rows, market=target)[pos]
+    if after["state"] == "eligible" and len(rows) > 1:
+        # Other historical candidates can lack core. Do not let that hide a
+        # collision between formerly viable tasks based on the same reports.
+        broad = before if archived and previous == "routine-1" else screen(
+            rows, market=target, review="routine-1"
+        )[pos]
+        if broad["state"] != "eligible":
+            after = broad
+    return {
+        "number": number,
+        "name": after["name"],
+        "read_only": True,
+        "original": dict(review=previous, market=brief.get("market"),
+                         state=before["state"], reasons=before["reasons"]),
+        "current": dict(review=REVIEW, market=target,
+                        state=after["state"], reasons=after["reasons"]),
+        "action": "仅按现有记录复盘，未联网或改档。可对照仍须逐人回查原帖，不代表立项。",
     }
 
 
@@ -97,6 +150,9 @@ def attach(commands):
     )
     cmd.add_argument("input", metavar="文件或 -", help="UTF-8 JSON，- 表示标准输入")
     market_option(cmd)
+    cmd.add_argument("--recheck", type=int, metavar="N", help="只读复盘计划中第 N 项，从 1 开始")
+    cmd.add_argument("--core", nargs=2, metavar=("输入短语", "结果短语"),
+                     help="仅供 --recheck 临时核对，不修改计划")
     cmd.add_argument("--json", action="store_true", help="供下一步读取，包括逐项原因")
 
 
@@ -112,6 +168,20 @@ def run(args):
         )
     else:
         data = load(Path(args.input))
+    if args.recheck is not None:
+        result = recheck(data, args.recheck, core=args.core, market=args.market)
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        else:
+            print(f"#{result['number']}　{result['name']}")
+            for key, title in (("original", "原规则"), ("current", "最新规则")):
+                item = result[key]
+                print(title, item["review"] or "", LABEL.get(item["state"], "无法复算"))
+                for reason in item["reasons"]:
+                    print("  ·", reason)
+            print(result["action"])
+        return 0
+    need(args.core is None, "--core 只与 --recheck 配合使用")
     result = report(data, market=args.market)
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -131,12 +201,15 @@ def run(args):
     return 0
 
 
-def witness(record):
+def witness(record, *, direct=False):
     # Only the task boundary is frozen. Re-reading a source may change the
     # review date or uncover a solution, in which case eligibility is recomputed.
-    return {
+    boundary = {
         k: record[k] for k in ("task", "audience", "input", "output", "gap", "access")
     }
+    if direct:
+        boundary["core"] = {k: record["core"][k] for k in ("input", "output")}
+    return boundary
 
 
 def _first_file(record):
@@ -156,7 +229,7 @@ def trial_fields(record):
     }
 
 
-def bind(record, trial, name, *, require_paths=False):
+def bind(record, trial, name, *, require_paths=False, direct=False):
     """No swap from the user's core task to a convenient demonstration."""
     need(
         trial["task"] == record["task"] and trial["output"] == record["output"],
@@ -166,6 +239,15 @@ def bind(record, trial, name, *, require_paths=False):
         record["input"] in trial["sample"],
         f"{name} 对照样本须保留求助时可拿到的输入，勿另设条件",
     )
+    if direct:
+        known = demand.required_conditions(record)
+        extra = demand.conditions(
+            trial["sample"], trial.get("object", ""), trial.get("rule", "")
+        ) - known
+        need(
+            not extra,
+            f"{name} 对照样本新增条件或规则涉及{'、'.join(sorted(extra))}，先回到原始需求核实",
+        )
     reports = {s["url"]: s for s in record["signals"]}
     # Carry the evidence boundary into both web and native release pricing.
     first = _first_file(record)

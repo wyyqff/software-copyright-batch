@@ -54,6 +54,17 @@ class ReviewDesk(unittest.TestCase):
                         value,
                     )
 
+                self.assertTrue(page.locator("#sequence").is_visible())
+                self.assertEqual(page.locator(".sb-data strong").all_inner_texts(), ["2.4", "13.2", "1,320", "24"])
+                for cmd, cost in (("forward","1,320"), ("forward","1,440"), ("compare","1,320"), ("compare","1,440")):
+                    page.locator(f".sb button[data-{cmd}]").evaluate("el => el.click()")
+                    self.assertEqual(page.locator(".sb-data strong").nth(2).inner_text(), cost)
+                show("domestic")
+                self.assertTrue(page.locator('[data-need="0"]').is_visible())
+                press("need-2")
+                self.assertTrue(page.locator('[data-need="2"]').is_visible())
+                self.assertFalse(page.locator('[data-need="0"]').is_visible())
+                show("proof")
                 self.assertTrue(page.locator("#proof").is_visible())
                 show("atlas")
                 self.assertTrue(page.locator("#atlas").is_visible())
@@ -144,7 +155,7 @@ class ReviewDesk(unittest.TestCase):
                     links and all(x.startswith("https://www.uisdc.com/") for x in links)
                 )
                 page.set_viewport_size({"width": 390, "height": 820})
-                for tab in ["sources", "domestic", "controls", "guide", "pilot", "atlas", "review", "proof"]:
+                for tab in ["sources", "domestic", "controls", "guide", "pilot", "atlas", "review", "proof", "sequence"]:
                     show(tab)
                     self.assertTrue(
                         page.evaluate("document.documentElement.scrollWidth <= innerWidth"),

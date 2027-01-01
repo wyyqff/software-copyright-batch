@@ -67,16 +67,18 @@ class Frame:
     owner: tuple
     controls: dict
     unnamed: int
+    anonymous_text: tuple = ()
 
     def dip(self, pixels):
         return round(pixels * 100 / self.scale, 1)
 
 
-def _read(file, scale, phase, *, offscreen=False):
+def _read(file, scale, phase, *, offscreen=False, include_text=False):
     path = local(Path(file))
     if path.suffix.lower() != ".txt" or (scale is not None and not 100 <= scale <= 500):
         raise FitError(f"{phase}需要 .txt 控件表和 100 至 500 的显示缩放百分数。")
     controls = defaultdict(list)
+    anonymous = []
     unnamed = 0
     with checked(path.parent, path.name).open(encoding="utf-8-sig") as source:
         head = next(source, "").rstrip("\n")
@@ -104,10 +106,14 @@ def _read(file, scale, phase, *, offscreen=False):
             ):
                 raise FitError(f"{phase}控件表第 {line} 行格式不符。")
             box, kind, key, name, value, enabled = cells
-            if not key.strip():
+            if key.strip():
+                bucket = controls[key]
+            elif include_text and kind == "Text":
+                bucket = anonymous
+            else:
                 unnamed += int(kind in _ACTIONS)
                 continue
-            controls[key].append(
+            bucket.append(
                 Control(
                     line,
                     tuple(map(int, box.split(","))),
@@ -125,6 +131,7 @@ def _read(file, scale, phase, *, offscreen=False):
         (pid, stamp if stamp.startswith("startTicks") else None),
         controls,
         unnamed,
+        tuple(anonymous),
     )
 
 
@@ -230,7 +237,8 @@ def _conflicts(first, frame, selected):
 
 
 def review(
-    wide, narrow, scale, track=(), restored=None, restore_scale=None, *, layout=False, offscreen=False
+    wide, narrow, scale, track=(), restored=None, restore_scale=None, *,
+    layout=False, offscreen=False, queue=(), viewport=None,
 ):
     """Return only row references, geometry and changes. No paths, IDs or text."""
     if (restored is None) != (restore_scale is None):
@@ -241,12 +249,18 @@ def review(
         or len(set(track)) != len(track)
     ):
         raise FitError("需要两次显示缩放，跟踪标识不得重复或留空。")
+    if queue and (len(queue) < 2 or len(set(queue)) != len(queue)
+                  or not all(k.strip() for k in queue)):
+        raise FitError("--queue 需要至少两个不同的非空行标识。")
+    if viewport is not None and (not queue or not viewport.strip() or viewport in queue):
+        raise FitError("--viewport 需配合 --queue，使用独立的非空视口标识。")
+    options = {"offscreen": offscreen, "include_text": bool(queue)}
     frames = [
-        _read(wide, scale[0], _PHASES[0], offscreen=offscreen),
-        _read(narrow, scale[1], _PHASES[1], offscreen=offscreen),
+        _read(wide, scale[0], _PHASES[0], **options),
+        _read(narrow, scale[1], _PHASES[1], **options),
     ]
     if restored is not None:
-        frames.append(_read(restored, restore_scale, _PHASES[2], offscreen=offscreen))
+        frames.append(_read(restored, restore_scale, _PHASES[2], **options))
     first = frames[0]
     keys = track or [
         k for k, rows in first.controls.items() if any(r.kind in _ACTIONS for r in rows)
@@ -262,6 +276,14 @@ def review(
         for p, f in zip(_PHASES, frames)
     ]
     notes = []
+    if queue:
+        from window_queue import compare
+
+        for view, report in zip(views, compare(frames, queue, viewport)):
+            view["queue"] = report
+        if not viewport:
+            notes.append("队列只比对到窗口边缘。指定 --viewport 后才能排查滚动容器内的裁切。")
+        notes.append("队列按传入顺序编号。文字框与行名称分别比较，需查原图确认实际字形和省略号。")
     if not keys:
         notes.append(
             "未匹配到带标识的常用操作控件。可用 --track 指定结果控件，或直接看原图。"
@@ -324,6 +346,11 @@ def _print(result, explicit):
     for note in result["notes"]:
         print(note)
     for view in result["windows"]:
+        if "queue" in view:
+            from window_queue import describe
+
+            for message in describe(view["queue"]):
+                print(view["phase"], message)
         for pair in view.get("new_intersections", []):
             a, b = pair["lines"]
             p, q = pair["baseline_lines"]
@@ -373,6 +400,11 @@ def _arguments(cli):
         "--offscreen", action="store_true",
         help="只读 WPF 离屏表。--scale 填渲染比例，144 dpi 填 150，禁止混用桌面采集表。",
     )
+    cli.add_argument(
+        "--queue", nargs="+", default=[], metavar="ID",
+        help="比较至少两个行标识下的 .label、.detail 文字及 .state 状态",
+    )
+    cli.add_argument("--viewport", help="队列可见内容区的 AutomationId，缺省仅用窗口边缘")
     cli.add_argument("--restored", type=Path, help="恢复后控件表 .txt")
     cli.add_argument("--restore-scale", type=int, help="恢复后显示缩放百分数")
     output = cli.add_mutually_exclusive_group()
@@ -401,6 +433,8 @@ def run(args):
             args.restore_scale,
             layout=getattr(args, "map", False),
             offscreen=getattr(args, "offscreen", False),
+            queue=getattr(args, "queue", ()),
+            viewport=getattr(args, "viewport", None),
         )
     except (ValueError, OSError, OverflowError) as exc:
         message = (

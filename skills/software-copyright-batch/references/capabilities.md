@@ -4,6 +4,8 @@
 
 ## 先构造一次会改变选择的输入
 
+未写代码时可用 [challenge](challenge.md) 从一句任务反推缺口。例如 `flow challenge --task "同名名单更正后要分批交给接收人"`。只挑最可能改变产品取舍的一组，用同一小样核实谁会选错、哪一步要重做。能在现成产品里办完就回到选题。
+
 [OpenCutList 的排料说明](https://docs.opencutlist.org/features/parts/parts-list/cutting-diagrams)列出了用料数、余料大小、切割长度等不同目标。[旧故障](https://github.com/lairdubois/lairdubois-opencutlist-sketchup-extension/issues/285)里，前一块余料放得下零件，后一块放不下，程序把暂时没用上的余料判成无效。[修复已合并](https://github.com/lairdubois/lairdubois-opencutlist-sketchup-extension/pull/287)。可借来区分“本单用不上”和“以后也不能用”。不能把旧故障当作今天的竞品缺口。
 
 **以下是虚构算例。** 两根同规格净长 1000 mm 的料，今天要取 450 mm 两件、250 mm 两件。每切下一件损耗 4 mm，余料不能拼接。两种排法都是四刀，共余 584 mm。只做利用率、排名和导出，用户仍看不出该选哪个。

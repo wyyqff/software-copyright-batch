@@ -1,15 +1,28 @@
 """Shared offline review controls. No task data is used as HTML, SVG or CSS."""
 
+import json
+import re
 from base64 import b64encode
 from functools import lru_cache
 from hashlib import sha256
 from html import escape as e
-import json
 from pathlib import Path
 
 from batch import checked, link, need
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
+
+
+@lru_cache(maxsize=1)
+def version():
+    meta = (
+        checked(ASSETS.parent, "SKILL.md")
+        .read_text(encoding="utf-8-sig")
+        .partition("---")[2]
+        .partition("---")[0]
+    )
+    found = re.search(r'(?m)^  version: "(\d+\.\d+)"$', meta)
+    return "V" + found[1] if found else "本机版"
 
 
 @lru_cache(maxsize=12)
@@ -66,12 +79,19 @@ def document(title, content, *, css="", body_class="", stills=False, script_file
     if script_file:
         need(
             (script_file, stills)
-            in {("inspect.js", True), ("tour.js", False), ("reel.js", False), ("proofroom.js", False)},
+            in {
+                ("inspect.js", True),
+                ("tour.js", False),
+                ("reel.js", False),
+                ("proofroom.js", False),
+                ("state-board.js", True),
+            },
             "评审页脚本不适用于此类页面",
         )
         script = asset(script_file).replace("\r\n", "\n")
         if script_file == "tour.js":
-            script += "\n" + asset("proofroom.js").replace("\r\n", "\n")
+            for name in ("proofroom.js", "state-board.js"):
+                script += "\n" + asset(name).replace("\r\n", "\n")
         code = b64encode(sha256(script.encode()).digest()).decode("ascii")
         script_policy = f" script-src 'sha256-{code}';"
         content += f"<script>{script}</script>"

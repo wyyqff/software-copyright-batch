@@ -761,11 +761,23 @@
 .cases label:has(:checked) {box-shadow:inset 0 -3px var(--brand);color:var(--brand);font-weight:650}
 .finding,.action-lab {display:grid;grid-template-columns:1.9fr 1fr;align-items:stretch}
 .finding {display:none}
+.cases:has(#case-4:checked) [data-case="4"],
 .cases:has(#case-0:checked) [data-case="0"],
 .cases:has(#case-1:checked) [data-case="1"],
 .cases:has(#case-2:checked) [data-case="2"],
 .cases:has(#case-3:checked) [data-case="3"] {display:grid}
 .finding-text,.finding section,.action-lab section {padding:clamp(23px,3.4vw,52px);min-width:0}
+.request-match [data-need] {display:none}
+.request-match:has(#need-0:checked) [data-need="0"],
+.request-match:has(#need-1:checked) [data-need="1"],
+.request-match:has(#need-2:checked) [data-need="2"],
+.request-match:has(#need-3:checked) [data-need="3"] {display:block}
+.request-match:has(#need-1:checked) [data-post="1"] strong,
+.request-match:has(#need-2:checked) [data-post="2"] strong,
+.request-match:has(#need-3:checked) [data-post="3"] strong {color:var(--brand);text-decoration:underline;text-underline-offset:4px}
+.cases .request-match fieldset {gap:7px;padding:0;margin:20px 0 0;border:0}
+.cases .request-match label {padding:7px 11px;border:1px solid var(--line);border-radius:4px}
+.cases .request-match label:has(:checked) {border-color:currentColor;box-shadow:none;background:var(--tint)}
 .finding h2,.action-lab h2 {font-size:clamp(21px,2vw,27px);line-height:1.45}
 .finding dl {display:grid;grid-template-columns:5em minmax(0,1fr);margin-top:27px;gap:21px 12px;line-height:1.9}
 .finding dd {color:var(--body)}

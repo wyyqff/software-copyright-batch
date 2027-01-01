@@ -2,7 +2,7 @@
 name: software-copyright-batch
 description: 用于从行业方向筛选中国大陆多类用户仍需反复手工解决的常见需求、严格排除同题软件、开发功能完整的 Windows 小工具或改进既有产品和界面、准备中国软件著作权登记材料初稿、核稿补正和逐项交付。也用于只评估可行性、比较已有布局、续做软著批次、设置今后交付位置或维护本 Skill。一般编程、纯法规问答和明确只用原版 software-copyright-materials 的委托不触发。
 metadata:
-  version: "10.1"
+  version: "11.0"
 ---
 
 # 先找常见且还没解决的事
@@ -13,7 +13,7 @@ metadata:
 
 ## 只走本次委托需要的路
 
-在技能目录运行 `python -B scripts/flow.py` 列出入口，下文简称 `flow`。`$W` 是当前工作区，`$id` 是获准处理的项目代号。`flow guide <委托>` 给出步骤和结束条件。只读当前一步需要的参考页。用户只想体验 Skill 时，用 `flow preview $out --tour` 在本地评审目录生成含界面试排、操作比选、国内选题、全程试算、界面评审、按钮反馈、工作流程与设计资料的导览和三份虚构样片，给出导览链接即止。
+在技能目录运行 `python -B scripts/flow.py` 列出入口，下文简称 `flow`。`$W` 是当前工作区，`$id` 是获准处理的项目代号。`flow guide <委托>` 给出步骤和结束条件。只读当前一步需要的参考页。用户只想体验 Skill 时，用 `flow preview $out --tour` 在本地评审目录生成含交互复盘、界面试排、操作比选、国内选题、全程试算、界面评审、按钮反馈、工作流程与设计资料的导览和三份虚构样片，给出导览链接即止。
 
 - **有方向，要求做到成品**，用 `guide new`，走下方主流程。指定唯一题目加 `start --fixed`，只交软件用 `guide new --product-only`。款数按委托。只要选题建议或明确先别做，用 `guide assess` 和[选题方法](references/product-playbook.md)，给出依据、取舍和放弃条件就结束，不建档。
 - **有软件**，用 `guide upgrade`，按[现有项目](references/workflow.md)先盘点单个授权目录的入口、架构、数据与页面。沿用好用的操作，保留用户数据。只改界面或功能就做到实测。
@@ -30,8 +30,8 @@ metadata:
 
 - 有登记委托时，先按[登记分流](references/registration.md)查当前官方规则与声明，`screen --planned` 预判或 `--record` 核对脱敏事实。提前查[打印环境](references/environment.md)。只做软件则跳过。
 - 依[国内需求](references/product-playbook.md)并行搜常用文件、办公收发、设备交接等不同场景。追到求助者后续回复，确认手里有什么、交给谁、哪里出错。按原件、任务动词、别名与目标结果中英文检索，查宿主内置、商业龙头、开源、插件、小工具和组合。**发现一条能交出同样结果的现成路径就淘汰。** 收费、步骤多、换皮、改名、附加导出都不能翻案。先撤掉自己加的限制再判断。
-- 对照[严格筛选](references/demand.md)，找近一年两位独立当事人的反复手工记录，跨渠道或不同真实工作场景。用独立流程原文查同一人能否经常拿到所需的**整套**输入。迁移一次反复重试、稀有双平台交集、作者调研、转载、下载量不算复用证据。核实周期与原帖是否相符，按批到件追到下一次独立触发。按件独立交差而周期未知时，核对原句与每份独立结果，只用一份计步，不推测复用次数。默认中国大陆，只有委托明确要求时才换 `--market`。
-- 只要建议可用 `flow scout -`，不建档。制作时按 `start → scout → shortlist --explain → rank`。指定题已覆盖则报告现成路径，不擅自换题。开放题保留反例，换渠道、人群与任务继续找。查不到合格方向就说明边界，接受零立项。制作中发现覆盖也要停下新增投入，保留原件。
+- 对照[严格筛选](references/demand.md)，找近一年两位独立当事人的反复手工记录，跨渠道或不同真实工作场景。**每人分别核对手上的原件、反复发生的工作和最小交付结果。** 在 `demand.core` 中保留必要的输入与结果短语。删除自拟条件后若有人已解决，或把几项不同诉求拼起来才有需求，就换题。用独立流程原文查同一人能否经常拿到所需的**整套**输入。迁移一次反复重试、稀有双平台交集、作者调研、转载、下载量不算复用证据。核实周期与原帖是否相符，按批到件追到下一次独立触发。按件独立交差而周期未知时，核对原句与每份独立结果，只用一份计步，不推测复用次数。默认中国大陆，只有委托明确要求时才换 `--market`。
+- 只要建议可用 `flow scout -`，不建档。重看旧判断用 `scout $brief --recheck 1 --core $source $outcome`，保留原计划。制作时按 `start → scout → shortlist --explain → rank`。指定题已覆盖则报告现成路径，不擅自换题。开放题保留反例，换渠道、人群与任务继续找。查不到合格方向就说明边界，接受零立项。制作中发现覆盖也要停下新增投入，保留原件。
 
 ### 2　从收到原件算到真正交还
 
@@ -43,15 +43,15 @@ metadata:
 
 ### 3　先打通一个决定，再扩展
 
-**功能。** 从接收方实际会用的结果反推[三条完整流程](references/utility-depth.md)。先改变一个条件，让判断反转，检查一个必须改变的下游结果和一个不能变的邻项。若交接物只回显原始输入，或者目标应用会合并、忽略关键值，先修交接逻辑。按[能力设计](references/capabilities.md)规划约 40 项有独立结果的实用能力。合并重复入口、单位和字段。去掉无关页面后太薄就换题。
+**功能。** 从接收方实际会用的结果反推[三条完整流程](references/utility-depth.md)。用 `flow challenge --task $task` 从[反例](references/challenge.md)找一项最会误导人的假成功。先改变一个条件，让判断反转，检查一个必须改变的下游结果和一个不能变的邻项。若交接物只回显原始输入，或者目标应用会合并、忽略关键值，先修交接逻辑。按[能力设计](references/capabilities.md)规划约 40 项有独立结果的实用能力。合并重复入口、单位和字段。去掉无关页面后太薄就换题。
 
-**界面。** 对照两款相邻成熟产品的实际操作。按[工作台设计](references/ui-playbook.md)选 direct、queue、compare、canvas、timeline、form 之一，用 `flow art --study compare --json` 获取两种做法与空白字段。按[设计索引](references/design-library.md)查一个影响决定的细节，读相关原文。先拿同一笔原件试两种操作，再用 `visual --layout --blind` [盲比三种结构](references/visual-plan.md)。按真实对象、差别和误操作选择布局，保留关键数字、来源、范围、单位和纠正入口。不要把示意图、侧栏、卡片或配色当成通用模板。
+**界面。** 对照两款相邻成熟产品的实际操作。按[工作台设计](references/ui-playbook.md)选 direct、queue、compare、canvas、timeline、form 之一，用 `flow art --study compare --json` 获取两种做法与空白字段。按[设计索引](references/design-library.md)查一个影响决定的细节，读相关原文。先拿同一笔原件试两种操作，再用 `visual --layout --blind` [盲比三种结构](references/visual-plan.md)。按真实对象、差别和误操作选择布局，保留关键数字、来源、范围、单位和纠正入口。Windows 第一屏先呈现可作决定的工作对象。在最先挤不下的宽度重排，缩回去仍指向刚才那一项。不要把示意图、侧栏、卡片或配色当成通用模板。
 
 **实现。** 按[桌面方法](references/windows-utility.md)和[交互规范](references/art.md)写实测或推演所得的取舍。确定结构后补齐 `visual.identity`、`visual.interaction`，用 `visual $W --id $id --layout --tune` 在项目内容上试排。保留能改善阅读顺序与操作的选择，回写相应字段，用 `design` 核对。`art $W --id $id --platform windows --require-actions` 导出 WinUI 3 样式及命令，WPF 用 `--platform wpf`。检查主次、阻塞原因、处理中、失败与恢复。
 
 按[工程方法](references/engineering-playbook.md)在目标平台完成一次正常操作、拒绝、纠错和读回。**看过运行画面和交接结果，再展开其他页面。** 行业规则自行实现，按[复用审查](references/reuse-review.md)消除重复实现与串稿，保留许可和出处。按业务选型，优先 Windows 解压即用。少量演示数据可重置，与正式区隔离。
 
-**验收。** 同一组小样本覆盖各项能力。按[实图复核](references/design-review.md)检查长中文、窄窗、单项与全局、焦点、弹窗、返回位置。有控件表用 `window-fit --map` 查贴靠后的交叠，`transition` 核对生效、拒绝和纠正时的联动与保留。WPF 离屏表加 `--offscreen`。网页检查按钮是否被别的层截住。用代码重开并[读回交接物](references/export-review.md)。区分布局与系统交互、格式核验与目标程序实测、软件内操作与全程估算。未覆盖的行为明示。只复测受修复影响的部分。只做软件到此交接。
+**验收。** 同一组小样本覆盖各项能力。按[实图复核](references/design-review.md)检查长中文、窄窗、单项与全局、焦点、弹窗、返回位置。有实录用 `challenge $spec --observed $record --controls $shots` 追查共用回执、静态按钮和没有变化的结果。用 `window-fit --map` 查交叠，同名队列加 `--queue`。`transition` 核对改值、拒绝和恢复，有授权才用 `--board` 生成含完整截图的[本地复盘页](references/windows-offscreen.md#在一页上定位四次操作)。WPF 表加 `--offscreen`。网页检查按钮是否被别的层截住。用代码重开并[读回交接物](references/export-review.md)。区分布局与系统交互、格式核验与目标程序实测、软件内操作与全程估算。未覆盖的行为明示。只复测受修复影响的部分。只做软件到此交接。
 
 ### 4　需要材料时，从同一版本写稿
 

@@ -26,12 +26,13 @@ def eligible(task="核对换批后漏移的留样瓶", suffix="01"):
         "audience": "留样库交班员",
         "input": f"批次 {suffix} 的换架清单",
         "output": f"批次 {suffix} 未移交瓶号",
-        "gap": "只看总数会漏掉同名异批的一瓶",
+        "core": {"input": "换架清单", "output": "未移交瓶号"},
+        "gap": "只看总数会漏掉换架时遗落的一瓶",
         "access": "交班员能从现有扫码枪导出两份带批号的表格",
         "reach": {
             "url": f"https://example.net/process/{suffix}",
             "scope": "common",
-            "finding": "各站点交班前须按批次复查前一班移出的瓶号",
+            "finding": "各站点每天交班前按换架清单核实未移交瓶号",
             "route": "交班员从值班表入口提交差额清单给当班复核人",
         },
         "checks": [
@@ -46,7 +47,7 @@ def eligible(task="核对换批后漏移的留样瓶", suffix="01"):
             for kind, name, finding in (
                 ("builtin", "系统比对", "按行显示，换位的瓶号全部算新增"),
                 ("leader", "库位主程序", "核同名合计，漏掉换批的瓶号"),
-                ("utility", "清单插件", "按末次扫码覆盖前值，不能找出漏移"),
+                ("utility", "清单插件", "按末次扫码覆盖前值，不能找出未移交瓶号"),
             )
         ],
         "signals": [
@@ -55,7 +56,10 @@ def eligible(task="核对换批后漏移的留样瓶", suffix="01"):
                 "actor": actor,
                 "occurred_on": today,
                 "workaround": workaround,
-                "recurrence": "每天交班时核对",
+                "recurrence": (
+                    "每天据换架清单追查未移交瓶号",
+                    "每日签收时核对换架清单，退回未移交瓶号",
+                )[i],
                 "cycle": "daily",
                 "local": "中国大陆｜分站按省级抽样交接表记录交班",
                 "scene": ("采样点移交实物", "保管室按班验收")[i],
@@ -72,11 +76,21 @@ def eligible(task="核对换批后漏移的留样瓶", suffix="01"):
     }
 
 
+def trial_demand(trial, suffix="01"):
+    """Keep the synthetic question about the same inputs as the historical trial."""
+    record = eligible(trial["task"], suffix)
+    sample, result = trial["sample"], trial["output"]
+    record.update(input=sample, output=result, core=dict(input=sample, output=result))
+    record["signals"][0]["recurrence"] = f"每天收到{sample}，要交付{result}"
+    record["signals"][1]["recurrence"] = f"每天签收{sample}后核实{result}"
+    record["reach"]["finding"] = f"各站点交班前依据{sample}生成{result}"
+    record["checks"][2]["finding"] = f"只能逐行比对，无法交付{result}"
+    return record
+
+
 def attach_trial(item, trial, suffix="01"):
     """Connect a historical comparison fixture to a synthetic manual baseline."""
-    record = eligible(trial["task"], suffix)
-    record.update(input=trial["sample"], output=trial["output"])
-    item["demand"] = record
+    record = item["demand"] = trial_demand(trial, suffix)
     primary = record["signals"][0]
     trial.update(
         need_url=primary["url"],
@@ -104,15 +118,15 @@ def independent_files():
     for signal, trigger, repeat, outcome in (
         (
             intake,
-            "分站单独送来待交接的留样清单",
-            "每一个不同文件都要查漏移的瓶号",
+            "分站单独送来待交接的换架清单",
+            "每一个不同文件都要查未移交瓶号",
             "退回该份清单的差异明细给送件分站",
         ),
         (
             review,
-            "保管室收到新签收的验收报表",
+            "保管室收到新签收的换架清单",
             "每次收到新报表都要按表内瓶号查复",
-            "给对应的接收人单独出具这份报表的核对结果",
+            "给对应的接收人单独出具这份报表的未移交瓶号",
         ),
     ):
         signal.update(
@@ -261,6 +275,75 @@ class PerFileDemand(unittest.TestCase):
                         scout.bind(record, trial | patch, "留样核对")
 
 
+class SameJob(unittest.TestCase):
+    def test_link_cleanup_and_a_search_for_a_cell_do_not_prove_source_attribution(self):
+        record = eligible()
+        record.update(
+            task="多份同名底表反查来源",
+            input="回传表和多份同名底表",
+            output="逐格给出来源判断",
+            core=dict(input="同名底表", output="来源判断"),
+        )
+        record["reach"]["finding"] = "结算部门常要在多份同名底表间反查来源，给出来源判断"
+        record["checks"][0]["finding"] = "仅断开链接，不能给出来源判断"
+        one, two = record["signals"]
+        one["recurrence"] = "每天清理收到的工作簿，只要求断开外部链接"
+        two["recurrence"] = "每天按同名底表查找引用位置"
+        one["scene"] = "曾有多份同名底表，设想能反查来源并给出来源判断"
+        two["cost"] = "手动做来源判断"
+        row = {"demand": record}
+        self.assertEqual(demand.assess(row, direct=False)["state"], "eligible")
+        for data in (row, [row], {"topics": [row], "demand_review": "routine-1",
+                                  "market": "中国大陆"}):
+            card = scout.report(data)["candidates"][0]
+            self.assertEqual(card["state"], "research")
+            self.assertTrue(all(any(f"第{i}条" in note for note in card["reasons"]) for i in (1, 2)))
+        one["recurrence"] = "每天收到多份同名底表，反查来源并提交来源判断"
+        two["recurrence"] = "每天根据同名底表提交来源判断"
+        self.assertIn("多版本", " ".join(demand.assess(row)["reasons"]))
+        two["recurrence"] = "每天下班前从多份同名底表反查来源，提交来源判断"
+        self.assertEqual(demand.assess(row)["state"], "eligible")
+        record["checks"][0]["result"] = "covered"
+        del record["core"]
+        self.assertEqual(demand.assess(row)["state"], "covered")
+
+    def test_only_direct_work_is_relevant_not_assumed_or_negated_phrases(self):
+        for event in (
+            "每天拿不到换架清单，只能登记未移交瓶号",
+            "每天看换架清单，但不需要未移交瓶号",
+            "每天看换架清单，原帖未说明要未移交瓶号",
+            "每天只核对未移交瓶号",
+            "每天送换架清单",
+        ):
+            with self.subTest(event=event):
+                item = eligible()
+                item["signals"][0]["recurrence"] = event
+                self.assertEqual(demand.assess({"demand": item})["state"], "research")
+        for patch in (
+            {"core": None},
+            {"core": dict(input="清单", output="瓶号")},
+            {"core": dict(input="换架清单", output="过期瓶号")},
+            {"output": "改为追踪过期瓶号"},
+            {"gap": "只有同时持有多份同名清单时才有问题"},
+        ):
+            self.assertEqual(demand.assess({"demand": eligible() | patch})["state"], "research")
+
+    def test_minimum_result_in_workflow_and_closest_tool_and_per_file(self):
+        for section, key in (("reach", "reach.finding"), ("checks", "core.output"),
+                             ("per_file", "第2条")):
+            with self.subTest(section=section):
+                item = independent_files()
+                if section == "reach":
+                    item["reach"]["finding"] = "每班副手只点算换架清单总数"
+                elif section == "checks":
+                    item["checks"][2]["finding"] = "能核对数量，缺附加动画"
+                else:
+                    item["signals"][1]["per_file"]["outcome"] = "仅归档签收的原表"
+                card = demand.assess({"demand": item})
+                self.assertEqual(card["state"], "research")
+                self.assertIn(key, " ".join(card["reasons"]))
+
+
 class Demand(unittest.TestCase):
     def test_one_verified_hit_ends_research_even_in_a_high_scoring_row(self):
         proof = eligible()["checks"][0]
@@ -391,7 +474,7 @@ class Demand(unittest.TestCase):
             s.update(
                 local="中国大陆｜翻译项目组按学校公示要求交付文稿",
                 cycle="batch",
-                recurrence="每次收到新课程课件都要核对",
+                recurrence="每次收到换架清单都要核实未移交瓶号",
                 occurred_on=(today - timedelta(days=8)).isoformat(),
             )
 
@@ -404,7 +487,7 @@ class Demand(unittest.TestCase):
             s["next_batch"] = {
                 "url": s["url"],
                 "occurred_on": today.isoformat(),
-                "trigger": f"接到第{n + 3}期课程定稿",
+                "trigger": f"接到第{n + 3}期换架清单，另核未移交瓶号",
             }
         self.assertEqual(state(), "eligible")
         a["local"] = "中国大陆｜中文翻译转载"
@@ -416,6 +499,7 @@ class Demand(unittest.TestCase):
         good = a["next_batch"]
         for invalid in (
             {"trigger": "重试"},
+            {"trigger": "另接一份课程定稿"},
             {"occurred_on": a["occurred_on"]},
             {"url": b["url"]},
             {"url": item["reach"]["url"]},
@@ -450,14 +534,14 @@ class Demand(unittest.TestCase):
             "每天汇总，每月月底一次性导出",
             "月末汇总",
         ):
-            signal.update(recurrence=recurrence, cycle="monthly")
+            signal.update(recurrence=recurrence + "，按换架清单追查未移交瓶号", cycle="monthly")
             self.assertEqual(scout.report(current)["counts"]["eligible"], 1)
         signal.update(
-            recurrence="每次收到新清单",
+            recurrence="每次收到换架清单核实未移交瓶号",
             cycle="batch",
             occurred_on=(date.today() - timedelta(days=7)).isoformat(),
             next_batch={
-                "trigger": "保管室接到新班次的清单",
+                "trigger": "保管室接到新班次的换架清单，再核未移交瓶号",
                 "url": signal["url"],
                 "occurred_on": date.today().isoformat(),
             },
@@ -476,7 +560,7 @@ class Demand(unittest.TestCase):
     def test_common_extension_cannot_hide_mandatory_joint_access(self):
         item = eligible()
         row = {"demand": item}
-        item.update(input="两份 CSV", access="必须同时拥有两款小众平台的导出权限")
+        item.update(input="两份 CSV 换架清单", access="必须同时拥有两款小众平台的导出权限")
         card = demand.assess(row)
         self.assertEqual(card["state"], "research")
         self.assertIn("reach.finding", card["reasons"][0])
@@ -484,7 +568,10 @@ class Demand(unittest.TestCase):
         item["access"] = "任一平台均可导出，不必同时拥有两套系统"
         self.assertEqual(demand.assess(row)["state"], "eligible")
         item["access"] = "需分别导出两套系统的当班清单"
-        item["reach"]["finding"] = "交班人分别从收货台和保管台导出，交班前按批次核对"
+        item["reach"]["finding"] = "交班人分别从收货台和保管台导出换架清单，交班前核对未移交瓶号"
+        self.assertEqual(demand.assess(row)["state"], "research")
+        for report in item["signals"]:
+            report["recurrence"] += "，分别从两套系统取表"
         self.assertEqual(demand.assess(row)["state"], "eligible")
         item["signals"][0].update(status="solved")
         self.assertEqual(demand.assess(row)["state"], "covered")

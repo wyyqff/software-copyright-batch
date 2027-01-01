@@ -175,7 +175,7 @@ def inspect(base, plans, cases, key, standalone, *, local_only=False):
             spec = load(checked(plan, "spec.json"))
             if spec.get("method") == "4.1" and not spec.get("visual", {}).get("choice"):
                 note = "定题后先用反例核实判断，再用同一份脱敏样片比较三种结构。"
-                if spec.get("demand_review") == scout.REVIEW:
+                if spec.get("demand_review") in scout.REVIEWS:
                     import journey
 
                     trial = load(checked(plan, "brief.json"))["trials"][selected]

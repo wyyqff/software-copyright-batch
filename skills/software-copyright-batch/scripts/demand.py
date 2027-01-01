@@ -1,6 +1,7 @@
 """Evidence review for small utilities. Offline checks cannot prove market absence."""
 
 import re
+import unicodedata
 from datetime import date
 
 from research_review import concrete, norm, reference
@@ -21,6 +22,7 @@ def template():
         "audience": "",
         "input": "",
         "output": "",
+        "core": {"input": "", "output": ""},
         "gap": "",
         "access": "",
         "reach": {"url": "", "scope": "", "finding": "", "route": ""},
@@ -464,7 +466,125 @@ def _routine(data, reasons):
             )
 
 
-def assess(row, *, market=DEFAULT_MARKET, routine=True):
+# These flags can disprove a match, never prove one. In particular, possession
+# of several versions does not follow from receiving a large batch of files.
+_EXTRA = {
+    "同名": r"同名|重名|名称相同|同一文件名",
+    "多版本": r"(?:多|两|不同|历次|新旧|[2-9])(?:个|份|套|种)?版本|多版(?:本|对照|比对)|"
+    r"(?:多|两|三|四|五|[2-9])(?:份|个)(?:不同的?)?(?:同名|重名|候选)|新旧两版",
+    "多端输入": _JOINT.pattern + r"|两端|双方分别|分别从|两边|多源",
+    "来源判定": r"(?:倒查|反查|追查|推断|比对|判断|判定|核验|确认|区分|识别).{0,6}(?:来源|源版本)|"
+    r"来源(?:核验|判定|追溯)|溯源",
+}
+_BARE = re.compile(
+    r"(?:多个|多份|一份|同名|原始|批量|用户|本地|常用|待处理|已有|现有|原)?"
+    r"(?:文件|资料|数据|文档|表格|报表|清单|输入|输出|结果|附件|记录|信息|"
+    r"报告|导出|导入|比对|比较|对照|处理|核对|操作|版本|来源|异常|差异|"
+    r"csv|pdf|excel|wps|xlsx?|docx?|图片|文本)"
+)
+
+
+def conditions(*fields):
+    """Risk prompts for the analyst, including late additions to a trial."""
+    return {
+        key
+        for field in fields
+        for key, pattern in _EXTRA.items()
+        if re.search(pattern, field)
+        and not (
+            key == "多端输入"
+            and re.search(r"不必同时|无需同时|任选其一|二选一|任一平台", field)
+        )
+    }
+
+
+def required_conditions(record):
+    return conditions(*(record[k] for k in ("task", "input", "access", "output", "gap")))
+
+
+def _phrase(text):
+    # Preserve qualifiers, decimal points, signs and case-sensitive units.
+    return " ".join(unicodedata.normalize("NFKC", text).split()).rstrip("。")
+
+
+def _mentions(terms, text):
+    """Check both sides of *this* event. A negative about supply is not supply."""
+    source, result = terms
+    line = _phrase(text)
+    if not (
+        0 <= line.find(source) <= line.rfind(result) - len(source)
+        or 0 <= line.find(result) <= line.rfind(source) - len(result)
+    ):
+        return False
+    return not (
+        re.search(
+            r"(?:没有|缺少|拿不到|无法取得|未持有|未收到|并无|假设有|若有|如有)\s*"
+            + re.escape(source),
+            line,
+        )
+        or re.search(
+            r"(?:无需|不必|不需要|未要求|不要求|假定要|推测要)\s*" + re.escape(result),
+            line,
+        )
+        or re.search(r"原帖未(?:提|说明)|尚未核实|待核实|只是推测|仅为假设", line)
+    )
+
+
+def _direct(data, reasons):
+    """Require the same minimal job per primary source, without pooling authors."""
+    core = data.get("core")
+    core = core if isinstance(core, dict) else {}
+    source, result = (_phrase(_text(core, k)) for k in ("input", "output"))
+    if any(
+        not _specific(term)
+        or len(norm(term)) < 2
+        or _BARE.fullmatch(norm(term))
+        or term not in _phrase(data[key])
+        for key, term in (("input", source), ("output", result))
+    ) or source == result:
+        reasons.append(
+            "用 demand.core.input 和 core.output 从 input、output 各取一个具体短语，"
+            "分别指出缺一不可的原件条件和当事人所求的最小结果"
+        )
+        return
+
+    required = required_conditions(data)
+    for i, signal in enumerate(data["signals"], 1):
+        cycle = _text(signal, "cycle")
+        events = {"recurrence": signal["recurrence"]}
+        if cycle == "per_file":
+            unit = signal["per_file"]
+            events["recurrence"] += "；" + "；".join(
+                _text(unit, k) for k in ("trigger", "repeat", "outcome")
+            )
+        if cycle == "batch":
+            events["next_batch.trigger"] = signal["next_batch"]["trigger"]
+        for field, event in events.items():
+            if not _mentions((source, result), event):
+                reasons.append(
+                    f"第{i}条 {field} 未同时对应 core.input 与 core.output，"
+                    "回查同一人此时实际取得的原件和必须交出的结果"
+                )
+            if missing := required - conditions(event):
+                reasons.append(
+                    f"第{i}条 {field} 待核{'、'.join(sorted(missing))}，不能借用他人的条件"
+                )
+    finding = data["reach"]["finding"]
+    if not _mentions((source, result), finding) or not required <= conditions(finding):
+        reasons.append(
+            "reach.finding 需独立印证该输入条件下同一工作如何发生，不能只查相邻任务"
+        )
+    if not any(
+        result in _phrase(c["finding"])
+        for c in data["checks"]
+        if _text(c, "kind") != "history"
+    ):
+        reasons.append(
+            "去掉自拟附加功能，再用最强现成办法核实 core.output，查明最小结果是否已覆盖"
+        )
+
+
+def assess(row, *, market=DEFAULT_MARKET, routine=True, direct=True):
     """Return an explainable outcome without reading scores or mutating evidence."""
     data = row.get("demand")
     if not isinstance(data, dict):
@@ -495,6 +615,8 @@ def assess(row, *, market=DEFAULT_MARKET, routine=True):
         result["breadth"] = _market(data, market, refs, reasons)
         if routine and not reasons:
             _routine(data, reasons)
+            if direct and not reasons:
+                _direct(data, reasons)
     return {
         **result,
         "state": "research" if reasons else "eligible",
@@ -554,11 +676,13 @@ def _groups(rows, cards, market):
     return (sorted(group) for i, group in enumerate(groups) if i == group[0])
 
 
-def pool(rows, *, market=DEFAULT_MARKET, routine=True):
+def pool(rows, *, market=DEFAULT_MARKET, routine=True, direct=True):
     """Propagate a single counterexample through renamed tasks and sibling routes."""
     from discovery import problem_key
 
-    cards = [assess(row, market=market, routine=routine) for row in rows]
+    cards = [
+        assess(row, market=market, routine=routine, direct=direct) for row in rows
+    ]
     for group in _groups(rows, cards, market):
         if len(group) < 2:
             continue

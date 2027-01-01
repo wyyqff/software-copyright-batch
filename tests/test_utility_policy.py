@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from test_discovery import case_brief
 from test_product_flow import call
-from test_demand import eligible
+from test_demand import eligible, trial_demand
 import batch
 import flow
 
@@ -38,9 +38,7 @@ class MarketFirst(unittest.TestCase):
         self.doc["sources"] = [s for s in fixture["sources"] if s["kind"] != "official"]
         winner = fixture["topics"][1]
         self.trial = fixture["trials"][winner["name"]]
-        self.proof = eligible(self.trial["task"])
-        self.proof["output"] = self.trial["output"]
-        self.proof["input"] = self.trial["sample"]
+        self.proof = trial_demand(self.trial)
         self.trial.update(
             journey=dict(start="收到值班表", finish="接班员拿到差额结果", entry=[], exit=[]),
             need_url=self.proof["signals"][0]["url"],
@@ -109,7 +107,9 @@ class MarketFirst(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "没有合格"):
             flow.rank(self.work, self.plan)
         self.proof["signals"][0]["cycle"] = "weekly"
-        self.proof["signals"][0]["recurrence"] = "每周五交班时核对"
+        self.proof["signals"][0]["recurrence"] = (
+            f"每周五交班时对{self.trial['sample']}出具{self.trial['output']}"
+        )
         self.save()
         flow.rank(self.work, self.plan)
         decision = batch.load(self.plan / "decision.json")
@@ -122,6 +122,44 @@ class MarketFirst(unittest.TestCase):
         self.save()
         with self.assertRaisesRegex(ValueError, "目标市场"):
             flow.rank(self.work, self.plan)
+
+    def test_direct_scope_blocks_late_prerequisites_and_pins_minimum_result(self):
+        self.assertEqual(self.doc["demand_review"], "direct-1")
+        old = self.trial["sample"]
+        self.trial["sample"] += "，额外准备多份同名文件"
+        self.save()
+        with self.assertRaisesRegex(ValueError, "对照样本新增"):
+            flow.rank(self.work, self.plan)
+        self.trial["sample"] = old
+        self.save()
+        self.assertEqual(flow.rank(self.work, self.plan), "编校")
+        decision = batch.load(self.plan / "decision.json")
+        self.assertEqual(decision["agreement"]["demand"]["core"], self.proof["core"])
+        self.proof["core"]["input"] = "稿件版本"
+        self.save()
+        with self.assertRaises(ValueError):
+            flow.current(self.plan)
+
+    def test_routine_one_does_not_rewrite_old_agreements_or_skip_rehearsal(self):
+        self.doc["demand_review"] = "routine-1"
+        self.proof.pop("core")
+        self.save()
+        with self.assertRaisesRegex(ValueError, "demand_review"):
+            flow.rank(self.work, self.plan)
+        marker = batch.load(self.plan / "edition.json")
+        marker["demand_review"] = "routine-1"
+        batch.save(self.plan / "edition.json", marker)
+        self.assertEqual(flow.rank(self.work, self.plan), "编校")
+        evidence = ("brief.json", "decision.json", "spec.json", "edition.json")
+        before = [(self.plan / k).read_bytes() for k in evidence]
+        decision = batch.load(self.plan / "decision.json")
+        self.assertNotIn("core", decision["agreement"]["demand"])
+        self.assertEqual(flow.current(self.plan), "编校")
+        self.assertEqual(flow.plan_spec(self.plan)[0]["demand_review"], "routine-1")
+        resume = json.loads(call("next", self.work, "--only", "fresh", "--json")[1])[0]
+        self.assertEqual(resume["stage"], "visual")
+        self.assertIn("首笔含准备", resume["detail"])
+        self.assertEqual(before, [(self.plan / k).read_bytes() for k in evidence])
 
     def test_v7_workspaces_keep_their_original_screen_but_loose_rows_do_not(self):
         marker = batch.load(self.plan / "edition.json")
@@ -191,6 +229,56 @@ class MarketFirst(unittest.TestCase):
         )
         self.assertNotIn(self.hit["signals"][0]["actor"], out)
         self.assertNotIn(self.hit["checks"][0]["url"], out)
+
+    def test_recheck_compares_old_rules_without_borrowing_manual_steps(self):
+        self.doc["demand_review"] = "routine-1"
+        core = self.proof.pop("core")
+        self.doc["topics"].extend([{}, {"demand": None}, {"demand": {"signals": []}}])
+        second = self.proof["signals"][1]
+        second["workaround"] = second["recurrence"]
+        second["recurrence"] = "每日只收校订通知"
+        self.save()
+        snapshot = self.file.read_bytes()
+        args = ("scout", self.file, "--recheck", "2", "--core", core["input"], core["output"])
+        code, out = call(*args, "--json")
+        self.assertFalse(code, out)
+        row = json.loads(out)
+        self.assertEqual((row["number"], row["name"]), (2, "编校"))
+        self.assertEqual(row["original"]["state"], "eligible")
+        self.assertEqual(row["current"]["state"], "research")
+        self.assertIn("第2条 recurrence", " ".join(row["current"]["reasons"]))
+        self.assertNotIn(second["url"], out)
+        self.assertNotIn(second["workaround"], out)
+        code, out = call(*args)
+        self.assertFalse(code, out)
+        self.assertIn("原规则 routine-1 可对照", out)
+        self.assertIn("最新规则 direct-1 待查", out)
+        self.assertEqual(self.file.read_bytes(), snapshot)
+        self.assertNotIn("current", json.loads(call("scout", self.file, "--json")[1]))
+
+    def test_recheck_keeps_veto_and_aliases_from_the_whole_candidate_pool(self):
+        self.doc["demand_review"] = "routine-1"
+        core = self.proof.pop("core")
+        args = ("scout", self.file, "--recheck", "2", "--json")
+        override = ("--core", core["input"], core["output"])
+        self.save()
+        self.assertEqual(json.loads(call(*args)[1])["current"]["state"], "research")
+        self.assertEqual(json.loads(call(*args, *override)[1])["current"]["state"], "eligible")
+        alias = deepcopy(self.doc["topics"][1])
+        alias.update(name="同一批求助换了说法", opportunity="夹带另一种损失")
+        self.doc["topics"].append(alias)
+        self.save()
+        result = json.loads(call(*args, *override)[1])
+        self.assertEqual(result["current"]["state"], "research")
+        self.assertIn("拆成不同问题", str(result["current"]["reasons"]))
+        self.hit["task"] = self.proof["task"]
+        self.save()
+        result = json.loads(call(*args, *override)[1])
+        self.assertEqual(result["original"]["state"], "covered")
+        self.assertEqual(result["current"]["state"], "covered")
+        for wrong in (("--recheck", 0), ("--recheck", 4), override):
+            with self.assertRaises(ValueError):
+                call("scout", self.file, *wrong)
 
     def test_windows_piped_utf8_signature_with_non_utf8_console(self):
         raw = json.dumps(

@@ -48,7 +48,7 @@ $C = Join-Path $W "batch/cases/$id"
 
 | 当前要做的决定 | 操作与完成信号 |
 | --- | --- |
-| 还要不要做 | 先按[严格排除同题](demand.md)做 `flow scout "$P/brief.json" --json`。一条能完成的办法就淘汰，查不清就补原文。新委托默认中国大陆。查到独立的重复使用、日常输入和跨渠道或跨场景证据才评分。零合格不立项 |
+| 还要不要做 | 先按[严格排除同题](demand.md)做 `flow scout "$P/brief.json" --json`。一条能完成的办法就淘汰，查不清就补原文。新委托默认中国大陆。每位当事人分别对应 `demand.core` 的输入与最小结果，两件相邻任务不能拼接。旧档复盘用 `scout $brief --recheck 1 --core $source $outcome`，不改原决定。查到独立的重复使用、日常输入和跨渠道或跨场景证据才评分。零合格不立项 |
 | 现成办法到底差在哪 | 联网读原文、失败与修复，填 `$P/brief.json` 的 `sources` 和 `topics`。`flow shortlist $W --id $id --explain` 查入围理由，按题名补齐 `trials` |
 | 值不值得继续 | 先按[取数与交还](journey.md)算首笔，再按[同题对照](research-review.md)核实实际改善，`flow rank $W --id $id` 保留选中任务和样本。同一批次依次定案，后续项目能看到已选问题 |
 | 用户该怎样操作 | 选择[两种操作方式](art.md)，用 `flow art --study compare --json` 获取待填字段与检查问题，按实际任务换掉 compare。在[设计索引](design-library.md)查一处相关细节，补齐新计划的 `visual.interaction` 与 `visual.identity`。保留其他视觉字段 |
@@ -87,7 +87,7 @@ python -B scripts/flow.py prepare $W --id alpha --root $app
 ```
 
 - `click/check/uncheck/hover/wait` 用 `selector`。`fill/select/press` 另填 `value`。`key` 用 `value` 发按键，`reload` 不带选择器。下载、文件回读和恢复参见[导出复核](export-review.md)。结果用完整可见的 `text` 或 `value`，其他辅助项可用 `contains/count/focused/unclipped/unobstructed/accessible_name` 等。`fit` 仅列需要完整显示的控件。
-- 按[功能规则](capabilities.md)复用少量场景核对全量结果。两个短序列分别测有效联动、拒绝与纠正，以及演示重置后的正式区读回。纯界面证据可用 `visual_only: true`、`features: []`，仍需可见断言和实图。预先保留不可替换的原图，`probe` 会刷新测试图。
+- 按[功能规则](capabilities.md)复用少量场景核对全量结果。挑一个[能揭露误判的反例](challenge.md)核对目标、范围和交接结果。同一画面可证明多项，每项要能说出哪一种错误会让它单独失败。两个短序列分别测有效联动、拒绝与纠正，以及演示重置后的正式区读回。纯界面证据可用 `visual_only: true`、`features: []`，仍需可见断言和实图。预先保留不可替换的原图，`probe` 会刷新测试图。
 
 ```powershell
 python -B scripts/flow.py probe $W --id alpha

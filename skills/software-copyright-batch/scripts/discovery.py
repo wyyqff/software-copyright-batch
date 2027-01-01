@@ -184,7 +184,8 @@ def edition(plan, brief):
         if "demand_review" in brief or isinstance(stored, dict) and "demand_review" in stored:
             need(
                 "market" in brief
-                and brief.get("demand_review") == stored.get("demand_review") == scout.REVIEW,
+                and brief.get("demand_review") == stored.get("demand_review")
+                and brief.get("demand_review") in scout.REVIEWS,
                 "日常需求复核规则与建档时不同，恢复原始 demand_review",
             )
         scope = stored.get("product_only", False) if isinstance(stored, dict) else False
@@ -531,16 +532,18 @@ def commitment(brief, selected):
             switch_if=trial["switch_if"],
         )
         if brief.get("policy") == scout.POLICY:
-            fixed["demand"] = scout.witness(topic["demand"])
+            fixed["demand"] = scout.witness(
+                topic["demand"], direct=brief.get("demand_review") == scout.REVIEW
+            )
             fixed["alternatives"] = [a.copy() for a in trial.get("alternatives", [])]
             if trial["metric"] == "blocked":
                 fixed["blocker"] = trial["blocker"]
     return fixed
 
 
-def check_context(name, trial, sources, *, record=None, require_paths=False):
+def check_context(name, trial, sources, *, record=None, require_paths=False, direct=False):
     if record is not None:
-        scout.bind(record, trial, name, require_paths=require_paths)
+        scout.bind(record, trial, name, require_paths=require_paths, direct=direct)
     need(
         isinstance(trial.get("need_url"), str)
         and (
@@ -813,6 +816,7 @@ def qualify(brief, ranked, peers, *, preview=False, explain=False, prior_problem
                 sources,
                 record=records.get(name),
                 require_paths="market" in brief,
+                direct=brief.get("demand_review") == scout.REVIEW,
             )
         if "demand_review" in brief:
             journey.check(trial, name)

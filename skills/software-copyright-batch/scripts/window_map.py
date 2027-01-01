@@ -29,6 +29,10 @@ rect.a{stroke:var(--blue);fill:var(--blue);stroke-width:2}
 rect.b{stroke:var(--ink);fill:none;stroke-width:2;stroke-dasharray:6 4}
 rect.hit{stroke:var(--red);fill:var(--red);fill-opacity:.65;stroke-width:2}
 strong{color:var(--red)}
+.queue svg{height:168px;margin-bottom:8px}
+.queue p{margin:.5em 0;overflow-wrap:anywhere}
+.queue p:first-of-type{color:var(--ink)}
+.queue rect.cut{stroke:var(--red);fill:none;stroke-width:3;stroke-dasharray:3 3}
 @media(forced-colors:active){rect{stroke:CanvasText!important}rect.hit{fill:Highlight!important}}
 """
 
@@ -82,6 +86,41 @@ def _zoom(view, lines, pair=None):
     return _figure(label, area, drawing)
 
 
+def _queue(windows):
+    if "queue" not in windows[0]:
+        return ""
+    from window_queue import describe
+
+    panels = []
+    for window in windows:
+        report = window["queue"]
+        clip = report["viewport_px"]
+        heading = escape(window["phase"])
+        panel = f"<h3>{heading}</h3>"
+        if clip:
+            drawing = ""
+            for row in report["rows"]:
+                if "visible_px" not in row:
+                    continue
+                drawing += _box(row["visible_px"], "other")
+                for label in row["labels"]:
+                    drawing += _box(label["rect_px"], "a" if label["intact"] else "cut")
+            drawing += _box(clip, "b")
+            x, y, right, bottom = clip
+            pad = max(6, min(right - x, bottom - y) // 16)
+            area = x - pad, y - pad, right - x + 2 * pad, bottom - y + 2 * pad
+            region = "视口" if report["scope"] == "viewport" else "窗口"
+            panel += _figure(f"{heading}{region}　{right-x} × {bottom-y} px", area, drawing)
+        panel += "".join(f"<p>{escape(msg)}</p>" for msg in describe(report))
+        panels.append("<div>" + panel + "</div>")
+    return (
+        '<section class="queue"><h2>相近项能否分清</h2>'
+        '<p>长虚线标出比较范围，实线标出完整文字框，短虚线标出超出行或范围的文字框。'
+        '按指定顺序找项，再按行号看原表。范围外的内容可能未画出。</p>'
+        '<div class="grid">' + "".join(panels) + "</div></section>"
+    )
+
+
 def render(result):
     """Produce a local static HTML document. All labels are fixed or numeric."""
     base, *later = result["windows"]
@@ -111,6 +150,7 @@ def render(result):
 <body><main><h1>窗口交叠定位</h1>
 <p>浅色轮廓是控件表里的可见范围。实心标记提示新增交叠，按原图像素回查。</p>
 <div class="grid">{overview}</div>
+{_queue(result["windows"])}
 <section><h2>对照原表行号</h2>
 <p>同一对控件用实线和虚线区分。下图各自放大，实际尺寸以原图为准。</p></section>
 {''.join(details)}

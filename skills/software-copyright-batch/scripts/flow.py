@@ -1059,13 +1059,15 @@ def main():
     import journey
     import methods
     import native_index
+    import challenge
+    import studio_ui
     import transition
     import window_fit
     import route
 
     parser = argparse.ArgumentParser(
         prog="flow.py",
-        description="软件与软著交付 · V10.1",
+        description=f"软件与软著交付 · {studio_ui.version()}",
         usage="%(prog)s 命令 [参数]",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""从这一行开始
@@ -1076,7 +1078,7 @@ def main():
 按目的查命令
   借鉴成熟方法   methods · library 按钮 · art --study compare
   选题与规划     scout · pilot · start · shortlist · rank · catalog
-  设计与实现     preview · visual · art · design · window-fit · transition
+  设计与实现     challenge · preview · visual · art · design · window-fit · transition
   实测与复核     prepare · probe · diagnose · evidence · checklist
   核对与材料     screen · run · status · materials
   单项交付       deliver · verify-delivery · handoff · destination · verify-history
@@ -1093,6 +1095,7 @@ def main():
     journey.attach(commands)
     native_index.attach(commands)
     scout.attach(commands)
+    challenge.attach(commands)
     transition.attach(commands)
     window_fit.attach(commands)
     art.attach(commands)
@@ -1329,6 +1332,8 @@ def main():
     args = parser.parse_args(None if len(sys.argv) > 1 else ["guide"])
     if args.cmd == "scout":
         return scout.run(args)
+    if args.cmd == "challenge":
+        return challenge.run(args)
     if args.cmd == "transition":
         return transition.run(args)
     if args.cmd == "window-fit":

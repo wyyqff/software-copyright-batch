@@ -12,6 +12,7 @@ TIPS = {
     "outside": "控件越界，请核对原图裁切",
     "different_kind": "控件类型改变，请核验标识是否复用",
     "empty": "缺少读数，空白不可推作零",
+    "row_name": "辅助名称只标识列表项，请查该行可见结果",
     "action_only": "只有按钮标题，改查结果字段",
     "no_change": "操作后没有可见变化，检查是否只命中了固定表头",
     "lost_on_error": "拒绝后没有保留上次的有效读数",
@@ -20,13 +21,15 @@ TIPS = {
 }
 
 
-def trace(paths, change, keep, *, offscreen=False):
+def trace(paths, change, keep, *, offscreen=False, _frames=None):
     ids = list(change) + list(keep)
     if len(paths) != 4 or len(set(Path(p).resolve() for p in paths)) != 4:
         raise frame.FitError("按起点、生效、拒绝和纠正的顺序给出四张不同的控件表。")
     if not change or any(not k.strip() for k in ids) or len(set(ids)) != len(ids):
         raise frame.FitError("指定至少一个应变字段，标识不可空白、重复或跨组。")
     frames = [frame._read(p, None, name, offscreen=offscreen) for p, name in zip(paths, PHASES)]
+    if _frames is not None:
+        _frames.extend(frames)
     tracks = []
     for i, key in enumerate(ids):
         changed = i < len(change)
@@ -36,6 +39,8 @@ def trace(paths, change, keep, *, offscreen=False):
         pattern = []
         if not flags:
             cells = [g[0] for g in groups]
+            if any(item.kind == "ListItemName" for item in cells):
+                flags.append("row_name")
             if len({item.kind for item in cells}) != 1:
                 flags.append("different_kind")
             if all(
@@ -91,12 +96,26 @@ def attach(commands):
     )
     cli.add_argument("--keep", nargs="+", default=[], help="应始终不变的标识")
     cli.add_argument("--offscreen", action="store_true", help="仅使用 WPF 离屏表")
+    cli.add_argument("--board", type=Path, help="在此目录生成含四张原始 PNG 的本地复盘页")
+    cli.add_argument("--images", type=Path, help="同名 PNG 所在目录，默认在控件表旁查找")
+    cli.add_argument("--labels", nargs="+", help="按应变、保持顺序给出的公开字段名")
     cli.add_argument("--json", action="store_true")
 
 
 def run(args):
     try:
-        result = trace(args.tables, args.change, args.keep, offscreen=args.offscreen)
+        if not args.board and (args.images or args.labels):
+            raise frame.FitError("--images 和 --labels 仅适用于 --board。")
+        captured = []
+        result = trace(
+            args.tables, args.change, args.keep, offscreen=args.offscreen, _frames=captured
+        )
+        if args.board:
+            from state_board import write
+
+            result["board"] = str(
+                write(args.board, args.tables, captured, result, args.labels, args.images)
+            )
     except (ValueError, OSError, OverflowError, RuntimeError) as exc:
         msg = (
             str(exc) if isinstance(exc, frame.FitError) else "请核实表头、本机路径和文件读取权限。"
@@ -112,4 +131,6 @@ def run(args):
             hint = "。".join(TIPS[k] for k in f["issues"])
             print(f"#{f['index']} {group}  {f['pattern'] or '待查'}  表行 {nums}  {hint}".rstrip())
         print(*result["notes"], sep="\n")
+        if args.board:
+            print(result["board"])
     return 0

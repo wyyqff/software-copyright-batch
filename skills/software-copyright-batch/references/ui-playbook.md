@@ -63,6 +63,23 @@ Windows 先读[小工具的首屏与贴靠](windows-utility.md)。用手边的�
 
 若任务改为从清单定位地块，参照 [QGIS 属性表](https://docs.qgis.org/3.40/en/docs/user_manual/working_with_vector/attribute_table.html)，让地图连续可见。区分移到某地块和选中待编辑地块。收起属性栏后仍能辨认编号、轮廓和比例尺。重新排序后尝试编辑，确认作用对象没变。
 
+## Windows 先把工作对象做得可辨认
+
+在设计首屏时先遮掉产品名、说明句、侧栏和统计区。只剩工作区时，用户应能认出当前材料、看出关键差别、知道继续会改动哪些内容。如果不同领域的两张首屏互换标题也成立，先换表达，再定配色。借鉴 [frontend-design](https://github.com/anthropics/skills/blob/main/skills/frontend-design/SKILL.md) 对独特视觉方向的要求与 [Impeccable](https://github.com/pbakaus/impeccable) 对层级和密度的拆分。桌面端保留系统字体、原生键盘语义、可见焦点和熟悉的窗口行为。
+
+| 要辨认的差别 | 占用主要画面的内容 | 缩窄时先移走什么 | 仍须同屏的判断依据 |
+| --- | --- | --- | --- |
+| 来源容易混淆 | 把同名对象按稳定顺序成对列出，路径只显最短可区分段，省略共同前缀 | 次要列、全局汇总 | 原名、区分段、处理状态、当前范围 |
+| 原件与输出不同 | 同一标尺或基线上的前后两份实物，差异处才用强调色 | 低频工具、冗长说明 | 同一位置的旧值、新值、单位和影响 |
+| 一处改动牵动多处 | 主对象旁放可编辑标注，变更直接反映到预览，受保护对象保持原位 | 常驻参数栏、装饰图例 | 选择位置、最近有效结果、纠正入口 |
+| 连续处理小件 | 稳定输入区、当前条目和上一条收据。重复字段沿用时写明来源 | 较早记录、偏好设置 | 当前写入对象、单位、上次是否成功 |
+
+**定一次视觉方向，给一个具体理由。** 例如需要迅速辨别版本时，保留原件的比例和页边，正文以原件为主，细线对齐差异行，强调色只标出此次更改。若要在高速录入时看清进度，则把光标、字段名与回执排在一条视线上。导览里的展位图只用来展示这些选择，不把图纸风格带进无关项目。
+
+1. 采用 [Windows 字阶](https://learn.microsoft.com/en-us/windows/apps/design/signature-experiences/typography)，先对齐中文基线、数字小数位、单位、时间与图标光学中心。第二行文字要能帮助排除另一项。移除重复标题和角标，解决中文末尾孤字。把颜色关掉，仍须分得清选中、已完成、冲突和无效。
+2. 按 [CommandBar](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/command-bar) 将低频项让到溢出菜单。常用动作紧挨其作用对象，批量动作显示范围。没有足够证据时不给出确定结论，允许比较、跳过和返回。重算时原位更新，不让主按钮、滚动位置和活动行漂移。
+3. 按 [列表和详情](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/list-details) 在内容放不下时切到单栏，返回按对象标识定位。套用 [break-ui](https://github.com/emilkowalski/skills/blob/main/skills/break-ui/SKILL.md) 的压力场景时只挑一项能暴露实际风险的变化。参照[中间宽度的重叠问题](https://github.com/microsoft/PowerToys/issues/41951)，用同一对同名长中文、不同尾号，在布局切换点两侧查一次。看到断点两侧都稳定就停，不做大规模矩阵。
+
 ## 盲选之后，先做一段能用的主流程
 
 1. **在线框里排除误读。** 用同一份脱敏材料按[布局比选](visual-plan.md)比较三种结构及其窄窗形式。按内容选条目、属性、时码轨或表格。用 `visual --layout --blind` 先独立找对象、依据和下一步。对会反转的决定，试着[切换一项业务条件](visual-plan.md#用一个变化检验布局)，核对受到影响的值和应该保持不变的值。写下每案最费力的一步，再填 `tradeoff / choice / reason`。三案都看不清时回到结构上改。

@@ -59,6 +59,76 @@ class WindowFit(unittest.TestCase):
         with self.assertRaisesRegex(window_fit.FitError, "混用"):
             window_fit.review(large, self.wide, [150, 100], offscreen=True)
 
+    def test_queue_distinguishes_the_same_text_from_the_same_row_name(self):
+        def capture(stem, clip, state):
+            rows = f"4,10,{clip},80\tPane\tQ.viewport\t\t\tTrue\n"
+            for key, y, detail, badge in (("privateA", 10, "甲组", state),
+                                          ("privateB", 50, "乙组", "已完成")):
+                rows += (
+                    f"4,{y},230,40\tListItem\t{key}\t私密件\t\tTrue\n"
+                    f"8,{y},{60 if clip == 230 else 48},16\tText\t{key}.label\t私密件\t\tTrue\n"
+                    f"90,{y},115,16\tText\t{key}.detail\t{detail}\t\tTrue\n"
+                    f"8,{y+20},60,16\tText\t{key}.state\t{badge}\t\tTrue\n"
+                )
+            p = self.table(stem, "500x300", rows)
+            body = p.read_text("utf-8-sig").split("\n", 1)[1]
+            p.write_text("WPF offscreen | 500x300 | 144 dpi\n" + body, "utf-8")
+            return p
+
+        wide = capture("宽队列", 230, "待检查")
+        narrow = capture("窄队列", 135, "已退回")
+        args = [
+            str(wide), str(narrow), "--offscreen", "--scale", "150", "150",
+            "--queue", "privateA", "privateB", "--viewport", "Q.viewport",
+            "--restored", str(wide), "--restore-scale", "150",
+        ]
+        outputs = []
+        for opts in (["--json"], ["--map"], []):
+            stream = StringIO()
+            with redirect_stdout(stream):
+                self.assertEqual(0, window_fit.main(args + opts))
+            outputs.append(stream.getvalue())
+        for secret in ("privateA", "Q.viewport", "甲组", "私密件", "待检查", "已退回", str(self.root)):
+            self.assertNotIn(secret, "".join(outputs))
+        before, during, back = [v["queue"] for v in json.loads(outputs[0])["windows"]]
+        self.assertEqual([c["field"] for c in before["collisions"]], ["name"])
+        self.assertEqual(during["collisions"][0], {
+            "field": "label", "rows": [1, 2], "distinct_at_baseline": True,
+        })
+        self.assertIn("state_changed", during["rows"][0]["issues"])
+        self.assertIn("label_cut", during["rows"][1]["issues"])
+        self.assertEqual(during["rows"][0]["visible_px"], [4, 10, 139, 50])
+        self.assertEqual(before, back)
+        wrapped = capture("缩短", 220, "待检查")
+        risk = window_fit.review(wide, wrapped, [150, 150], queue=("privateA", "privateB"),
+                                 viewport="Q.viewport", offscreen=True)
+        self.assertIn("narrow_label", risk["windows"][1]["queue"]["rows"][0]["issues"])
+        self.assertIn('class="cut"', outputs[1])
+        self.assertIn("基准可区分", outputs[2])
+
+    def test_queue_missing_viewport_is_not_an_unclipped_row(self):
+        rows = (
+            "4,0,130,32\tListItem\tA\t第一\t\tTrue\n"
+            "4,12,80,12\tText\t\t主标签\t\tTrue\n"
+            "4,32,130,32\tListItem\tB\t第二\t\tTrue\n"
+            "4,42,80,12\tText\t\t主标签\t\tTrue\n"
+        )
+        original = self.table("队列", "300x180", "4,0,130,32\tPane\tClip\t\t\tTrue\n" + rows)
+        missing = self.table("失去视口", "300x180", rows)
+        args = (original, missing, [100, 100])
+        data = window_fit.review(*args, queue=["A", "B"], viewport="Clip")
+        first, lost = [v["queue"] for v in data["windows"]]
+        self.assertTrue(first["rows"][0]["inferred"])
+        self.assertEqual(first["rows"][1]["issues"], ["outside"])
+        self.assertEqual(lost["issues"], ["unknown_viewport"])
+        self.assertNotIn("visible_px", lost["rows"][0])
+        self.assertEqual(lost["collisions"], [])
+        plain = window_fit.review(*args, queue=["A", "B"])
+        self.assertEqual(plain["windows"][1]["queue"]["collisions"][0]["field"], "label")
+        for keys in ([], ["A"], ["A", "A"], ["A", "Clip"]):
+            with self.assertRaises(window_fit.FitError):
+                window_fit.review(*args, queue=keys, viewport="Clip")
+
     def test_physical_scale_is_not_a_layout_change(self):
         other = self.table("缩放", "1200x600", "12,12,120,48\t" + self.button)
         data = window_fit.review(self.wide, other, [100, 150])
