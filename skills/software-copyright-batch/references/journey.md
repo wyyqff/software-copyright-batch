@@ -77,3 +77,7 @@ V9 建档后，`shortlist` 返回的 `trials[题名].journey` 自带空字段。
 定案后 `next --only … --json` 在视觉规划前提示首笔负担。先让最常见输入走到接收端，再单改一项必须改变输出的条件。按[功能深度](utility-depth.md)追到下游实际采用的结果，保护无关项。观测与预测矛盾时，先改路径，再补其他页面。单笔实测与包含外部动作的推算在评审页分别标注。外部操作没有实证时不得称整程已经实测。
 
 依据包括 [GOV.UK 完整任务](https://www.gov.uk/service-manual/service-standard/point-2-solve-a-whole-problem)、[NN/g 旅程分析](https://www.nngroup.com/articles/journey-mapping-101/)、[高风险假设验证](https://www.gov.uk/service-manual/agile-delivery/how-the-alpha-phase-works)和 [Shape Up 先打通一段](https://basecamp.com/shapeup/3.2-chapter-11)。步数只衡量操作负担，不能预测销量或市场规模。
+
+### 别把测试适配器的调用次数当成用户步数
+
+一次传入多个路径可以验证读取逻辑，但用户的系统文件选择器通常只能从当前目录多选。先查这些文件实际放在哪里。跨目录时逐次计入定位与选择，或者实现范围明确的同名查找，再按用户选目录的真实操作计价。列出受支持的目录、缺件、重名、超限和返回路径。能用现成上游组合直接交出同样结果时仍要淘汰。

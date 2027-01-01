@@ -12,7 +12,7 @@ if __name__ == "__main__":
     sys.dont_write_bytecode = True
 
 from batch import checked
-from native_index import _ORIGIN, _UIA
+from native_index import _ORIGIN, _UIA, _WPF
 from reuse_review import local
 
 _ACTIONS = {
@@ -72,15 +72,23 @@ class Frame:
         return round(pixels * 100 / self.scale, 1)
 
 
-def _read(file, scale, phase):
+def _read(file, scale, phase, *, offscreen=False):
     path = local(Path(file))
-    if path.suffix.lower() != ".txt" or not 100 <= scale <= 500:
+    if path.suffix.lower() != ".txt" or (scale is not None and not 100 <= scale <= 500):
         raise FitError(f"{phase}需要 .txt 控件表和 100 至 500 的显示缩放百分数。")
     controls = defaultdict(list)
     unnamed = 0
     with checked(path.parent, path.name).open(encoding="utf-8-sig") as source:
         head = next(source, "").rstrip("\n")
-        if not _ORIGIN.fullmatch(head) or next(source, "").rstrip("\n") != _UIA:
+        if offscreen:
+            if not _WPF.fullmatch(head) or next(source, "").rstrip("\n") != _UIA:
+                raise FitError(f"{phase}需要 WPF 离屏表，不能混用桌面采集表。")
+            dpi = int(head.split(" | ")[2].split()[0])
+            if scale is None:
+                scale = dpi * 100 / 96
+            if abs(dpi * 100 / 96 - scale) > 0.51:
+                raise FitError(f"{phase}的位图 DPI 和 --scale 不符，请按 96 DPI 为 100% 换算。")
+        elif not _ORIGIN.fullmatch(head) or next(source, "").rstrip("\n") != _UIA:
             raise FitError(f"{phase}缺完整表头，请用 capture_window.ps1 的原始控件表。")
         pid, dims, stamp, *_ = head.split(" | ")
         size = tuple(map(int, dims.split("x")))
@@ -113,7 +121,7 @@ def _read(file, scale, phase):
         raise FitError(f"{phase}没有可定位控件，直接复核原图和键盘路径。")
     return Frame(
         size,
-        scale,
+        scale if scale is not None else 100,
         (pid, stamp if stamp.startswith("startTicks") else None),
         controls,
         unnamed,
@@ -222,7 +230,7 @@ def _conflicts(first, frame, selected):
 
 
 def review(
-    wide, narrow, scale, track=(), restored=None, restore_scale=None, *, layout=False
+    wide, narrow, scale, track=(), restored=None, restore_scale=None, *, layout=False, offscreen=False
 ):
     """Return only row references, geometry and changes. No paths, IDs or text."""
     if (restored is None) != (restore_scale is None):
@@ -233,9 +241,12 @@ def review(
         or len(set(track)) != len(track)
     ):
         raise FitError("需要两次显示缩放，跟踪标识不得重复或留空。")
-    frames = [_read(wide, scale[0], _PHASES[0]), _read(narrow, scale[1], _PHASES[1])]
+    frames = [
+        _read(wide, scale[0], _PHASES[0], offscreen=offscreen),
+        _read(narrow, scale[1], _PHASES[1], offscreen=offscreen),
+    ]
     if restored is not None:
-        frames.append(_read(restored, restore_scale, _PHASES[2]))
+        frames.append(_read(restored, restore_scale, _PHASES[2], offscreen=offscreen))
     first = frames[0]
     keys = track or [
         k for k, rows in first.controls.items() if any(r.kind in _ACTIONS for r in rows)
@@ -257,7 +268,9 @@ def review(
         )
     if any(f.unnamed for f in frames):
         notes.append("无标识的操作控件未比较。按原图补查。")
-    if any(f.owner != first.owner or not f.owner[1] for f in frames):
+    if offscreen:
+        notes.append("WPF 离屏。百分数指位图渲染比例，无法证明实屏缩放、系统输入或同一进程实例。")
+    elif any(f.owner != first.owner or not f.owner[1] for f in frames):
         notes.append("无法确认同一进程实例。不可据此认定状态得到保留。")
     if all(b >= a - 1 for a, b in zip(views[0]["size_dip"], views[1]["size_dip"])):
         notes.append("第二幕逻辑尺寸未减小。可观察跨屏缩放，尚未覆盖紧凑窗口。")
@@ -292,6 +305,7 @@ def review(
         if conflicts:
             view["new_intersections"] = conflicts
     return {
+        **({"capture": "wpf_offscreen"} if offscreen else {}),
         "windows": views,
         "tracked": items,
         "notes": notes,
@@ -355,6 +369,10 @@ def _arguments(cli):
         default=[],
         help="按顺序指定 AutomationId，默认比较基准表中的操作控件",
     )
+    cli.add_argument(
+        "--offscreen", action="store_true",
+        help="只读 WPF 离屏表。--scale 填渲染比例，144 dpi 填 150，禁止混用桌面采集表。",
+    )
     cli.add_argument("--restored", type=Path, help="恢复后控件表 .txt")
     cli.add_argument("--restore-scale", type=int, help="恢复后显示缩放百分数")
     output = cli.add_mutually_exclusive_group()
@@ -382,6 +400,7 @@ def run(args):
             args.restored,
             args.restore_scale,
             layout=getattr(args, "map", False),
+            offscreen=getattr(args, "offscreen", False),
         )
     except (ValueError, OSError, OverflowError) as exc:
         message = (

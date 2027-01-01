@@ -18,6 +18,7 @@ _ORIGIN = re.compile(
     r"PID \d+ \| \d+x\d+ \| (?:origin -?\d+,-?\d+|"
     r"startTicks \d+ \| UTC \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z \| (?:background|foreground))"
 )
+_WPF = re.compile(r"WPF offscreen \| \d+x\d+ \| [1-9]\d* dpi")
 
 
 class GuideError(ValueError):
@@ -81,12 +82,22 @@ def _files(directory, ext, selected):
     return files
 
 
+def _canvas(header):
+    # Keep WPF metadata separate from _ORIGIN, which window_fit uses for PID checks.
+    if not (_ORIGIN.fullmatch(header) or _WPF.fullmatch(header)):
+        return None
+    size = tuple(map(int, header.split(" | ")[1].split("x")))
+    _require(min(size) > 0, "控件表画布尺寸无效。")
+    return size
+
+
 def _rows(path):
     """Never search IDs, captions in metadata, fragments, or joined columns."""
     with path.open(encoding="utf-8-sig") as source:
         lines = enumerate(source, 1)
         _, head = next(lines, (0, ""))
-        if _ORIGIN.fullmatch(head.rstrip("\n")):
+        size = _canvas(head.rstrip("\n"))
+        if size:
             _, head = next(lines, (0, ""))
         header = head.rstrip("\n")
         _require(
@@ -107,6 +118,13 @@ def _rows(path):
                     and enabled in ("True", "False"),
                     message,
                 )
+                if size:
+                    # Coordinates are already in image pixels, including at high DPI.
+                    x, y, w, h = map(int, box.split(","))
+                    width, height = size
+                    if x >= width or y >= height or x + w <= 0 or y + h <= 0:
+                        continue
+                    loc["partial"] = x < 0 or y < 0 or x + w > width or y + h > height
                 loc.update(bounds=box, enabled=enabled == "True")
                 cells = [text, value]
             # One row is one control, even if Name and Value coincide.
@@ -144,12 +162,9 @@ def inspect_frames(pairs):
                     continue
                 with table.open(encoding="utf-8-sig") as src:
                     header = src.readline().strip()
-                if _ORIGIN.fullmatch(header):
-                    size = header.split(" | ")[1]
-                    if size != f"{im.width}x{im.height}":
-                        concerns.append(
-                            {"image": name, "reason": "截图尺寸与控件表头不同"}
-                        )
+                size = _canvas(header)
+                if size and size != im.size:
+                    concerns.append({"image": name, "reason": "截图尺寸与控件表头不同"})
                 if ImageStat.Stat(im.convert("L")).stddev[0] <= 2.0:
                     concerns.append({"image": name, "reason": "疑似空白画面"})
                 key = sha256(im.convert("RGB").tobytes()).digest()
@@ -295,6 +310,10 @@ def _print(info):
         print(f"#{row['number']}　{status}")
         for loc in row["candidates"]:
             point = loc.get("bounds", "")
+            if loc.get("partial"):
+                point += "　部分越界，请核实原图中的完整读数"
+            elif "partial" not in loc:
+                point += "　无完整坐标或画布尺寸，需看原图"
             disabled = "禁用" if loc.get("enabled") is False else ""
             print(
                 " ",

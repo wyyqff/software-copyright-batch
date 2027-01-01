@@ -376,6 +376,12 @@ def _saving_window(paths, new, after):
     return first, last, incomplete
 
 
+def _net_goal(trial):
+    # No future repetition is established by distinct files. The first handoff,
+    # including preparation, must pay for the entire promised improvement.
+    return trial["gain"] if trial.get("first_file") is True else 1
+
+
 def step_target(trial, before=None, *, batch_limit=None):
     """Keep the per-item goal and require a strict saving over the evidenced batch."""
     base = trial["before"] if before is None else before
@@ -389,7 +395,7 @@ def step_target(trial, before=None, *, batch_limit=None):
         best = min(best, old + uses * base)
         if batch_limit is not None:
             best = min(best, batch_limit)
-        target = min(target, (best - new - 1) // uses)
+        target = min(target, (best - new - _net_goal(trial)) // uses)
     return target - journey.outside(trial)
 
 
@@ -410,8 +416,11 @@ def switching_estimate(trial, after, *, group_paths=()):
         _saving_window(paths, new, after) if len(sizes) == 1 else (None, None, False)
     )
     best, index = _best_batch(trial, uses)
+    if trial.get("first_file") is True:
+        # Do not advertise a future break-even date from only one unit.
+        first = last = 1 if best > after_total and not incomplete else None
     setup_limit = min(
-        setup + uses * (unit - after) - len(sizes) * start_new - 1
+        setup + uses * (unit - after) - len(sizes) * start_new - _net_goal(trial)
         for unit, setup in paths if setup is not None
     )
     estimate = dict(
@@ -446,13 +455,14 @@ def switching_estimate(trial, after, *, group_paths=()):
             # it can change which path wins, never impute a zero setup.
             if per_batch >= best:
                 continue
+            loss_limit = after_total + _net_goal(trial) - 1
             unresolved.append(
                 dict(
                     alternative=i,
                     max_setup_to_beat_best=best - per_batch - 1,
                     max_setup_to_erase_saving=(
-                        after_total - per_batch
-                        if per_batch <= after_total < best
+                        loss_limit - per_batch
+                        if per_batch <= loss_limit < best
                         else None
                     ),
                 )
@@ -670,6 +680,8 @@ def preview_notes(brief, ranked, routes, best_baseline, pending, best_batch):
                 strongest = best_baseline[group]
                 whole = best_batch.get(group)
                 limit = step_target(trial, strongest, batch_limit=whole)
+                if trial.get("first_file") is True:
+                    item["margin"] = limit - trial["after"]
                 if "demand_review" in brief:
                     item["journey"] = journey.analysis(
                         trial, trial["after"], baseline=strongest, batch_limit=whole,
@@ -851,7 +863,9 @@ def qualify(brief, ranked, peers, *, preview=False, explain=False, prior_problem
         elif not better:
             row["hold"] = "同题优势未达到预设目标"
             trial = trials[name]
-            if (
+            if trial.get("first_file") is True:
+                row["hold"] = "逐件处理须在首件计入准备与交接后仍达到预设改善量"
+            elif (
                 "reopen" in trial.get("switching", {})
                 and trial["before"] - trial["after"] - journey.outside(trial) >= trial["gain"]
             ):

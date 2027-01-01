@@ -14,6 +14,7 @@ sys.path.insert(
 )
 
 import demand
+import discovery
 import scout
 
 
@@ -94,6 +95,170 @@ def attach_trial(item, trial, suffix="01"):
             "basis": "一份记录，不需映射",
         },
     )
+
+
+def independent_files():
+    """Two fictional operators, each accountable for a separate result per original."""
+    record = eligible()
+    intake, review = record["signals"]
+    for signal, trigger, repeat, outcome in (
+        (
+            intake,
+            "分站单独送来待交接的留样清单",
+            "每一个不同文件都要查漏移的瓶号",
+            "退回该份清单的差异明细给送件分站",
+        ),
+        (
+            review,
+            "保管室收到新签收的验收报表",
+            "每次收到新报表都要按表内瓶号查复",
+            "给对应的接收人单独出具这份报表的核对结果",
+        ),
+    ):
+        signal.update(
+            cycle="per_file",
+            recurrence=repeat,
+            cost="本件异常会使其余核对工作停下等待追查",
+            per_file=dict(trigger=trigger, repeat=repeat, outcome=outcome),
+        )
+    return record
+
+
+class PerFileDemand(unittest.TestCase):
+    def test_each_original_has_a_new_trigger_a_repeated_task_and_an_outcome(self):
+        record = independent_files()
+        row = {"name": "留样核对", "demand": record}
+        brief = {
+            "market": demand.DEFAULT_MARKET,
+            "edition": 4,
+            "policy": scout.POLICY,
+            "demand_review": scout.REVIEW,
+            "topics": [row],
+        }
+        for source in (row, [row], brief):
+            self.assertEqual(scout.report(source)["counts"]["eligible"], 1)
+        signal = record["signals"][1]
+        evidence = signal["per_file"]
+        for field in ("trigger", "repeat", "outcome"):
+            with self.subTest(missing=field):
+                signal["per_file"] = {k: v for k, v in evidence.items() if k != field}
+                self.assertEqual(demand.assess(row)["state"], "research")
+        signal["per_file"] = dict(evidence, outcome=evidence["trigger"])
+        self.assertEqual(demand.assess(row)["state"], "research")
+        signal["per_file"] = evidence
+        signal["recurrence"] = "每月汇总各站清单"
+        self.assertEqual(demand.assess(row)["state"], "research")
+
+    def test_volume_and_retries_cannot_borrow_another_persons_evidence(self):
+        for repeat in (
+            "同一批里的每一个不同文件都打开，最终只合并一个结果",
+            "一次性收到的不同文件，各自打开后一起合并",
+            "每次打开同一文件重试，原件未变化",
+            "每一行重复核对三遍",
+        ):
+            with self.subTest(repeat=repeat):
+                record = independent_files()
+                signal = record["signals"][1]
+                signal["recurrence"] = repeat
+                signal["per_file"]["repeat"] = repeat
+                self.assertEqual(demand.assess({"demand": record})["state"], "research")
+
+    def test_distinct_triggers_do_not_cancel_source_and_competitor_checks(self):
+        record = independent_files()
+        first, second = record["signals"]
+        second["url"] = first["url"] + "#reply"
+        self.assertEqual(demand.assess({"demand": record})["state"], "research")
+        record["checks"][0]["result"] = "covered"
+        self.assertEqual(demand.assess({"demand": record})["state"], "covered")
+
+    def test_repeating_the_same_delivery_is_not_a_trigger(self):
+        record = independent_files()
+        for signal in record["signals"]:
+            signal["per_file"]["repeat"] = "逐份打开零散的交班清单"
+            signal["recurrence"] = "解压原始交班材料后逐份查看"
+        self.assertEqual(demand.assess({"demand": record})["state"], "research")
+        record["signals"][0] = eligible()["signals"][0]
+        self.assertEqual(demand.assess({"demand": record})["state"], "research")
+
+    def test_first_handoff_pays_full_goal_in_plan_and_measurement(self):
+        record = independent_files()
+        trial = scout.trial_fields(record)
+        trial.update(
+            metric="steps",
+            before=10,
+            after=4,
+            gain=3,
+            switching=dict(
+                uses=1, before_setup=0, after_setup=2, basis="指定签收目录和文件模板"
+            ),
+            journey=dict(start="新清单到账", finish="接收人核对", entry=[], exit=["打开清单"]),
+        )
+        scout.bind(record, trial, "留样核对")
+        self.assertTrue(trial["first_file"])
+        self.assertEqual(discovery.step_target(trial), 4)
+        self.assertTrue(discovery.measured(trial, 4))  # 4 + 2 + 1 = 7
+        self.assertFalse(discovery.measured(trial, 5))  # still positive but under goal
+        self.assertEqual(discovery.switching_estimate(trial, 4)["max_after_setup"], 2)
+        trial["switching"]["reopen"] = {"sizes": [1], "before": 0, "after": 1}
+        self.assertFalse(discovery.measured(trial, 4))
+        # The old, scheduled single-use comparison still asks for a positive
+        # batch saving in addition to the unchanged per-item goal.
+        legacy = {k: v for k, v in trial.items() if k != "first_file"}
+        self.assertTrue(discovery.measured(legacy, 4))
+        with self.assertRaisesRegex(ValueError, "first_file"):
+            scout.bind(record, legacy, "留样核对")
+
+    def test_other_paths_can_undercut_first_file_even_if_net_saving_is_positive(self):
+        record = independent_files()
+        trial = scout.trial_fields(record)
+        trial.update(
+            metric="steps",
+            before=10,
+            after=5,
+            gain=3,
+            switching=dict(uses=1, before_setup=2, after_setup=3, basis="首次归档需建目录"),
+        )
+        second = record["signals"][1]
+        path = {"peer": second["workaround"], "url": second["url"], "before": 10}
+        trial["alternatives"] = [path]
+        scout.bind(record, trial, "留样核对")
+        self.assertTrue(discovery.unknown_cost(trial, 5))
+        path["setup"] = 0
+        self.assertFalse(discovery.measured(trial, 5))
+        self.assertTrue(discovery.measured(trial, 4))
+
+    def test_no_reuse_discount_even_if_another_operator_has_a_schedule(self):
+        for kind in ("per_file", "daily"):
+            with self.subTest(other_cycle=kind):
+                record = independent_files()
+                if kind == "daily":
+                    record["signals"][0] = eligible()["signals"][0]
+                trial = scout.trial_fields(record)
+                trial.update(
+                    metric="steps",
+                    before=10,
+                    after=6,
+                    gain=3,
+                    switching=dict(
+                        uses=1, before_setup=0, after_setup=1, basis="首件指定本地签收目录"
+                    ),
+                    journey=dict(
+                        start="分站交回原始文件",
+                        finish="保管室收到对应差异清单",
+                        entry=[],
+                        exit=[],
+                    ),
+                )
+                scout.bind(record, trial, "留样核对")
+                for patch in (
+                    {"metric": "errors"},
+                    {"first_file": False},
+                    {"switching": None},
+                    {"switching": dict(trial["switching"], uses=True)},
+                    {"switching": dict(trial["switching"], uses=2)},
+                ):
+                    with self.assertRaisesRegex(ValueError, "逐件"):
+                        scout.bind(record, trial | patch, "留样核对")
 
 
 class Demand(unittest.TestCase):

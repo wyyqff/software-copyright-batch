@@ -479,8 +479,14 @@ def describe(intent, platform="auto", *, product_only=False):
         if platform == "windows":
             by_stage["product"]["options"].append(
                 option(
-                    "按 windows-utility.md 查窄窗主操作，缩放数字按实际填写",
+                    "按 windows-utility.md 查窄窗主操作。桌面填写实测缩放，离屏加 --offscreen 并用位图比例",
                     'flow.py window-fit $wide $narrow --scale 100 150 --map | Out-File "$W/窗口交叠定位.html" -Encoding utf8 -NoClobber',
+                )
+            )
+            by_stage["product"]["options"].append(
+                option(
+                    "已有同一对象四张 WPF 离屏表时对照变化，替换字段标识。桌面采集表去掉 --offscreen",
+                    "flow.py transition $before $after $denied $fixed --offscreen --change main result --keep neighbor",
                 )
             )
         if "platform-draft" in by_stage and platform == "windows":

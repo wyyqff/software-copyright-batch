@@ -38,6 +38,27 @@ class WindowFit(unittest.TestCase):
         )
         return path
 
+    def test_wpf_render_scale_is_not_system_zoom(self):
+        def rendered(name, size, dpi):
+            p = self.table(name, size, "20,20,100,36\t" + self.button)
+            content = p.read_text("utf-8-sig").split("\n", 1)[1]
+            p.write_text(f"WPF offscreen | {size} | {dpi} dpi\n" + content, "utf-8")
+            return p
+
+        large = rendered("原布局", "1800x1050", 144)
+        small = rendered("重排", "870x510", 96)
+        report = window_fit.review(large, small, [150, 100], offscreen=True)
+        self.assertEqual(report["windows"][0]["size_dip"], [1200, 700])
+        self.assertEqual(report["capture"], "wpf_offscreen")
+        self.assertIn("离屏", "".join(report["notes"]))
+        self.assertNotIn("applyPrivate", str(report))
+        with self.assertRaises(window_fit.FitError):
+            window_fit.review(large, small, [150, 100])
+        with self.assertRaisesRegex(window_fit.FitError, "DPI"):
+            window_fit.review(large, small, [100, 100], offscreen=True)
+        with self.assertRaisesRegex(window_fit.FitError, "混用"):
+            window_fit.review(large, self.wide, [150, 100], offscreen=True)
+
     def test_physical_scale_is_not_a_layout_change(self):
         other = self.table("缩放", "1200x600", "12,12,120,48\t" + self.button)
         data = window_fit.review(self.wide, other, [100, 150])

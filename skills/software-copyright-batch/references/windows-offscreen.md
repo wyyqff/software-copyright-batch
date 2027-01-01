@@ -35,3 +35,15 @@ using (var file = File.Open(outputPath, FileMode.CreateNew)) png.Save(file);
 按 [WPF 布局](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/layout)和[视图渲染接口](https://learn.microsoft.com/en-us/dotnet/api/system.windows.media.imaging.rendertargetbitmap.render)生成同一对象的正常、收窄两幅图。怀疑状态丢失时再恢复原宽。先等数据和绑定完成，再看原图中的关键文字、选择、可见依据与裁切。[复杂布局可能延后排版](https://github.com/dotnet/wpf/issues/3682)，遇到空白或旧值，限时等候调度队列并核对目标值，未稳定就标记未覆盖。
 
 在原记录写清版本、样本、操作层级、逻辑尺寸和实际结果。图注明“程序视图离屏渲染”。96 是位图输出参数。离屏图不能证明真实显示缩放、跨屏、键鼠、焦点、系统对话框或安装启动体验，禁止伪造原生控件表或将其标作实机截图。
+
+## 先看改变过的值
+
+保留同一笔对象的四张原图及控件表，依次为起点、有效输入生效、非法输入被拦截、另一组有效值纠正。选择确实应当改变的结果字段与需要保护的邻项。原流程没有有意义的联动时不用凑四张。指定实际稳定的 AutomationId，名称相同的两行不能混用。`Value` 优先，只有文本字段才看 `Text`。分辨率换算见[宽窄对照](windows-utility.md#用已有控件表找出最值得修的一处)。
+
+```powershell
+python -B scripts/flow.py transition $before $after $denied $fixed --offscreen --change inputTotal downstream --keep neighbor
+```
+
+四份都来自桌面采集时去掉 `--offscreen`。按命令行传入顺序看各字段的表行与字母。同字段相同字母表示读数相同。例如输入从 12 改为 14，拒绝后仍为 14，纠正为 10，对应 `ABBC`。纠正为最初值则为 `ABBA`。保护项应为 `AAAA`。若应变项一直没动，先排除误用了表头、按钮或无关标签。拒绝丢值时先修状态保存，再看错误文案。
+
+只对照文本变化，不泄露原值、控件标识或路径，不写入验收记录。缺值、标识重复、类型改变、越界等只提示回看。仍须检查原图、实际数字、单位、业务方向、关联对象和交接文件。滚动列表请先把目标带入可见范围，采表时裁剪到每一层视口。采到与坐标无关的匹配时，检查是否把路径转义序列、隐藏字段或长编号中的子串当成了搜索结果。

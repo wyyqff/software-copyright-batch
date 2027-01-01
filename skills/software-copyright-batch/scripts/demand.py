@@ -6,7 +6,7 @@ from datetime import date
 from research_review import concrete, norm, reference
 
 DEFAULT_MARKET = "中国大陆"
-CYCLES = {"daily", "weekly", "monthly", "term", "batch"}
+CYCLES = {"daily", "weekly", "monthly", "term", "batch", "per_file"}
 CHANNELS = {
     "builtin": "内置办法",
     "leader": "主流软件",
@@ -328,6 +328,13 @@ def _market(data, market, competition, reasons):
             continue
         channels.add(_channel(original[0]))
         scenes.add(norm(scene))
+    individual = [s for s in data["signals"] if _text(s, "cycle") == "per_file"]
+    if individual and not any(
+        re.search(r"每.{0,7}(?:不同|收到|收取|新来|发来|换一)", norm(_text(s["per_file"], "repeat")))
+        for s in individual
+        if isinstance(s.get("per_file"), dict)
+    ):
+        reasons.append("逐件复核至少一位当事人须明确说明每逢新的原件就独立触发，不能只按单批文件数量推测")
     if len(channels) < 2 and len(scenes) < 2:
         reasons.append("从另一独立渠道或另一真实工作场景查证同一任务")
     reach = data.get("reach")
@@ -373,6 +380,33 @@ _JOINT = re.compile(
 )
 
 
+def _file_evidence(signal):
+    """Separate jobs on distinct files, with no extrapolation to a calendar."""
+    unit = signal.get("per_file")
+    if not isinstance(unit, dict):
+        return False
+    fields = [_text(unit, key) for key in ("trigger", "repeat", "outcome")]
+    if not all(map(_specific, fields)) or len(set(map(norm, fields))) != 3:
+        return False
+    # A plural noun in the trigger cannot turn a row loop into separate jobs.
+    repeat = norm(fields[1])
+    text = norm(" ".join([_text(signal, "recurrence"), *fields]))
+    if _SINGLE.search(text) or any(re.search(p, text) for p in _PERIOD.values()):
+        return False
+    if re.search(
+        r"(?:同一?|这|本|单|一)批(?:次|内|里|中|的|清单|文件|附件|表格|报表)|"
+        r"一次性(?:收|转|搬|导|传|交|迁)|(?:一次|本次|仅为)搬家|"
+        r"(?:同一|同个|这一个|原来那)[个份件张]?(?:文件|文档|工作簿|报表|清单|附件).{0,12}(?:重试|再试|反复)|"
+        r"(?:合并|合订|汇总|只交|只出).{0,5}(?:一|1)[份个张件]",
+        text,
+    ):
+        return False
+    return bool(
+        re.search(r"不同|每[个份件次一]|逐[份个件]|各自|分别", repeat)
+        and re.search(r"文件|文档|报表|工作簿|表格|原件|附件|单据|图纸|清单", repeat)
+    )
+
+
 def _routine(data, reasons):
     reach = data["reach"]
     # The narrowest acquisition condition, not the final file extension,
@@ -401,6 +435,10 @@ def _routine(data, reasons):
                 f"第{i}条指向 GitHub 项目或列表，追到当事人的具体求助及维护者最新答复"
             )
         cycle = signal["cycle"].strip()
+        if cycle == "per_file":
+            if not _file_evidence(signal):
+                reasons.append(f"第{i}条逐件任务须核 per_file 触发、不同原件的重复动作和分别交出的结果")
+            continue
         if cycle == "batch":
             continue  # already backed by a separate, dated delivery
         text = norm(signal["recurrence"])

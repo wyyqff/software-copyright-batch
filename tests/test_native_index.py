@@ -103,6 +103,55 @@ class NativeIndex(unittest.TestCase):
             [{"file": "03.txt", "image": None, "fields": ["Text"], "line": 2}],
         )
 
+    def test_only_controls_intersecting_the_canvas_can_locate_a_result(self):
+        table = (
+            "x,y,w,h\tType\tId\tText\tValue\tEnabled\n"
+            "383,1536,154,27\tText\tprivate-id\t12\t0012\tTrue\n"
+            "0,1236,16,8\tText\t\t12\t\tTrue\n"
+            "1920,0,8,8\tText\t\t12\t\tTrue\n"
+            "-8,0,8,8\tText\t\t12\t\tTrue\n"
+            "0,-8,8,8\tText\t\t12\t\tTrue\n"
+            "1919,1235,1,1\tText\t\t待确认\t\tTrue\n"
+            "1919,1235,8,8\tEdit\t\t\t0012\tTrue\n"
+        )
+        for header in (
+            "WPF offscreen | 1920x1236 | 144 dpi",
+            "PID 34 | 1920x1236 | origin -1920,20",
+            "PID 34 | 1920x1236 | startTicks 35 | UTC 2026-09-01T17:12:25Z | foreground",
+        ):
+            with self.subTest(header=header):
+                self.table("04", header + "\n" + table)
+                code, out, err = self.run_cli("--only", "04", "--json")
+                self.assertEqual(code, 0, err)
+                one, two, _, four = json.loads(out)["entries"]
+                self.assertEqual(one["status"], "missing")
+                self.assertFalse(two["candidates"][0]["partial"])
+                self.assertEqual(four["status"], "single")
+                self.assertTrue(four["candidates"][0]["partial"])
+                self.assertIn("部分越界", self.run_cli("--only", "04")[1])
+
+        # Do not infer the canvas from neighboring rows or other frames.
+        self.table("04", table)
+        code, out, err = self.run_cli("--only", "04", "#1", "--json")
+        self.assertEqual(code, 0, err)
+        rows = json.loads(out)["entries"][0]["candidates"]
+        self.assertEqual(len(rows), 5)
+        self.assertNotIn("partial", rows[0])
+        self.assertIn("无完整坐标或画布尺寸", self.run_cli("--only", "04")[1])
+
+    def test_wpf_dimensions_checked_against_png_before_using_the_locator(self):
+        from PIL import Image
+
+        self.table("04", "WPF offscreen | 800x600 | 144 dpi\nText\n12\n")
+        Image.new("RGB", (900, 600)).save(self.folder / "04.png")
+        result = native_index.index(
+            self.spec, self.folder, only=["04"], images=self.folder, inspect_images=True
+        )
+        reasons = {row["reason"] for row in result["frames"]["concerns"]}
+        self.assertIn("截图尺寸与控件表头不同", reasons)
+        self.table("04", "WPF offscreen | 0x600 | 144 dpi\nText\n12\n")
+        self.assertEqual(self.run_cli("--only", "04")[0], 1)
+
     def test_pixels_and_assigned_frame_are_not_replaced_by_any_matching_value(self):
         from PIL import Image, ImageDraw, PngImagePlugin
 

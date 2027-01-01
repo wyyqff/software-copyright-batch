@@ -139,9 +139,14 @@ def witness(record):
     }
 
 
+def _first_file(record):
+    return any(str(r.get("cycle", "")).strip() == "per_file" for r in record["signals"])
+
+
 def trial_fields(record):
     first = record["signals"][0]
     return {
+        **({"first_file": True} if _first_file(record) else {}),
         "task": record["task"],
         "sample": record["input"],
         "output": record["output"],
@@ -162,6 +167,21 @@ def bind(record, trial, name, *, require_paths=False):
         f"{name} 对照样本须保留求助时可拿到的输入，勿另设条件",
     )
     reports = {s["url"]: s for s in record["signals"]}
+    # Carry the evidence boundary into both web and native release pricing.
+    first = _first_file(record)
+    need(
+        trial.get("first_file", False) is first,
+        f"{name} 逐件口径与原帖不符，按 shortlist 的 first_file 恢复",
+    )
+    if first:
+        switch = trial.get("switching")
+        need(
+            trial.get("metric") == "steps"
+            and isinstance(switch, dict)
+            and type(switch.get("uses")) is int
+            and switch["uses"] == 1,
+            f"{name} 逐件证据只能按一件含准备的全程计步，不能按假定次数摊薄成本",
+        )
     source = trial.get("need_url")
     need(
         isinstance(source, str) and source in reports,

@@ -1,12 +1,14 @@
-# 软著产品设计与交付 · V10.0
+# 软著产品设计与交付 · V10.1
 
 给 Codex 一个方向，先查国内哪些人反复遇到同一个麻烦，现成办法能不能直接帮他们办完。只为有证据、有实际缺口的工作做工具。默认每款软件单独交付一个中文 ZIP。也可单独做选题、改软件或整理材料初稿。
 
-[开始使用](#一句话开始)　·　[本地交互导览](#先看怎么做)　·　[Skill 入口](skills/software-copyright-batch/SKILL.md)　·　[本版改进与依据](docs/iteration-v10.md)　·　[安装](#安装)
+[开始使用](#一句话开始)　·　[本地交互导览](#先看怎么做)　·　[Skill 入口](skills/software-copyright-batch/SKILL.md)　·　[本版改进与依据](docs/iteration-v101.md)　·　[安装](#安装)
 
 ![界面试排，原创校样和可即时调整的项目样式](docs/studio-v10.png)
 
 **怎样看出设计改得值不值？** 拿同一笔材料，调整字号、行高、间距和配色，再试长标题、窄窗与大字号。导览可以标记三张校样并撤销。点击下方“用改稿明细试排”，直接在[费用表上调字号](docs/tune-v10.png)。做项目时，在选好的布局上试排自己的内容，导出基础参数，接到 [WPF、WinUI 3 或网页](skills/software-copyright-batch/references/art.md#在项目内容上试排)。
+
+**有没有真的改对一项？** [四次读数对照](skills/software-copyright-batch/references/windows-offscreen.md#先看改变过的值)依次看原值、成功修改、拒绝和纠正。表头不动、拒绝后数值丢失、邻项跟着改变，分别定位。WPF 离屏记录可按渲染比例查窄窗交叠。
 
 **同样三笔工作，为什么一次处理省四步，分两批却多一步？** 每批重新准备要花五步。V10 的[全程试算](skills/software-copyright-batch/references/journey.md)分开算首次配置、每批开工和逐笔处理。估算用来找最容易失效的假设。
 
@@ -126,8 +128,8 @@ Copy-Item -LiteralPath 'skills/software-copyright-batch' -Destination $dest -Rec
 
 ## 版本与回退
 
-V10.0 增加实时试排、分批试算、窗口交叠图和手册读数对照。V9.0 的首笔成本与复用规则保留。V8.0 与更早工作区按原记录复算。旧项目不追填用户求助。保留旧版工作区和手改件，续做先查 `next`，只核历史成品用 `verify-history`。个人交付位置、工作区、身份和历史资料保存在仓库外。
+V10.1 增加逐件计步、四次读数对照与 WPF 离屏重排核验。[V10.0](docs/iteration-v10.md) 增加实时试排、分批试算、窗口交叠图和手册读数对照。V9.0 的首笔成本与复用规则保留。V8.0 与更早工作区按原记录复算。旧项目不追填用户求助。保留旧版工作区和手改件，续做先查 `next`，只核历史成品用 `verify-history`。个人交付位置、工作区、身份和历史资料保存在仓库外。
 
-[升级前的 V9.0 分支](https://github.com/wyyqff/software-copyright-batch/tree/backup/v9.0-before-v10)可单独克隆用于恢复。回退前保存当前安装目录，按[回退步骤](docs/iteration-v5.md#回退)切换指令和脚本。旧版摘要复核见[版本边界](docs/iteration-v61.md#版本边界)。
+[升级前的 V10.0 分支](https://github.com/wyyqff/software-copyright-batch/tree/backup/v10.0-before-v10.1)可单独克隆用于恢复。回退前保存当前安装目录，按[回退步骤](docs/iteration-v5.md#回退)切换指令和脚本。旧版摘要复核见[版本边界](docs/iteration-v61.md#版本边界)。
 
 [维护方法](skills/software-copyright-batch/references/maintenance.md) · [V9 全程工作量](docs/iteration-v9.md) · [V8 设计资料与国内选题](docs/iteration-v8.md) · [V5.1 改进](docs/iteration-v51.md) · [V5 设计与借鉴](docs/iteration-v5.md) · [V4.1 复盘](docs/iteration-v41.md) · [V4 来源](docs/sources-v4.md) · [早期研读索引](docs/reading-index.md)
