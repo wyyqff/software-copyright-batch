@@ -136,6 +136,8 @@ class ReviewStudio(unittest.TestCase):
                 for link in re.findall(r'<a class="example" href="([^"]+)"', page)
             }
             self.assertEqual(len(links), 3)
+            self.assertIn("用改稿明细试排", page)
+            self.assertEqual(sum('class="pr-panel"' in p.read_text("utf-8") for p in links), 1)
             self.assertTrue(
                 any('class="path-range"' in p.read_text("utf-8") for p in links)
             )

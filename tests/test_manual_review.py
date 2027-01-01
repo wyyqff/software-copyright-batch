@@ -168,6 +168,78 @@ class ManualReview(unittest.TestCase):
         self.chapter["body"] = "显示 71.4 元。"
         self.assertNotIn("M17", self.codes())
 
+    def test_M17_an_input_or_another_quantity_cannot_mask_a_wrong_amount(self):
+        self.scene["checks"] = [{"text": "12"}, {"text": "24 件，−1,200.50 元"}]
+        self.chapter["body"] = "输入 12，显示 24 件，1,200.50 元。"
+        item = next(
+            f
+            for f in mr.review(self.cfg, [self.scene])["findings"]
+            if f["code"] == "M17"
+        )
+        self.assertEqual(item["location"], "操作章节 1 · 检查 2")
+        self.chapter["body"] = "输入 12，显示 24 件，-1200.5 元。"
+        self.assertNotIn("M17", self.codes())
+        self.chapter["body"] = "输入 12，显示 42 件，-1200.5 元。"
+        self.assertIn("M17", self.codes())
+
+    def test_native_checks_same_build_redacted_and_read_only(self):
+        import batch
+        from test_platform_review import PlatformReview
+
+        fixture = PlatformReview()
+        self.addCleanup(fixture.doCleanups)
+        fixture.setUp()
+        fixture.cfg["fields"] = self.fields
+        chapters = fixture.cfg["manual"]["chapters"]
+        chapters[0]["body"] = "提交后显示西区改派成功。"
+        chapters[1]["body"] = "纠正后显示东区派车成功。"
+        chapters[2]["body"] = "输入 12，显示 42 件。"
+        batch.save(fixture.case / "project.json", fixture.cfg)
+        data = fixture.template()
+        for n, value in enumerate(("东区派车成功", "西区改派成功", "24 件")):
+            data["results"][f"测试{n}"]["observed"] = value
+        batch.save(fixture.record, data)
+        # A leftover web replay cannot override the explicit native evidence.
+        (fixture.case / "scenes.json").write_text("not web", encoding="utf8")
+
+        def files():
+            return {p: p.read_bytes() for p in fixture.base.rglob("*") if p.is_file()}
+
+        before = files()
+        args = [str(fixture.case), "--platform", "--json"]
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(mr.main(args), 0)
+        result = json.loads(output.getvalue())
+        self.assertEqual(files(), before)
+        self.assertEqual(result["matched"], 0)
+        self.assertEqual(result["platform"]["matched"], 4)
+        self.assertEqual(result["platform"]["comparable"], 1)
+        findings = {f["code"]: f["location"] for f in result["findings"]}
+        self.assertEqual(findings["M21"], "操作章节 3 · 实测模板 3")
+        self.assertEqual(findings["M22"], "操作章节 1 与 2")
+        for value in ("东区", "西区", "24 件", str(fixture.case)):
+            self.assertNotIn(value, output.getvalue())
+        (fixture.root / "辅助.dll").write_bytes(b"stale")
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(mr.main(args), 2)
+        self.assertEqual(set(json.loads(output.getvalue())), {"error"})
+        self.assertNotIn(str(fixture.case), output.getvalue())
+
+    def test_native_one_way_reference_and_shared_reading_are_not_a_swap(self):
+        self.chapter["body"] = "调整前显示待确认清单。"
+        self.manual["chapters"].append(
+            {"title": "重开清单", "image": "b.png", "body": "打开后仍显示待确认清单。"}
+        )
+        rows = {
+            "one": {"image": "a.png", "observed": "待确认清单"},
+            "two": {"image": "b.png", "observed": "待确认清单"},
+        }
+        for value in ("待确认清单", "变更后清单"):
+            rows["one"]["observed"] = value
+            result = mr._platform_review(self.cfg, {"results": rows}, rows)
+            self.assertIn("M21", result["skipped"])
+            self.assertFalse({"M21", "M22"} & {r["code"] for r in result["findings"]})
+
     def test_M18_formats(self):
         self.scene["steps"].append({"action": "download", "suffix": ".csv"})
         self.assertIn("M18", self.codes())

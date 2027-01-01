@@ -38,7 +38,12 @@ _HINT = {
     "content": "名称或值变化。区分短标签、动态状态和数据丢失。",
     "narrower": "同内容控件变窄且未增高。核对最易混淆处、换行和完整值入口。",
 }
-_LIMIT = "仅定位可见控件。请看对应原图并实按，确认文字、焦点、遮挡和恢复。"
+_LIMIT = "仅定位可见控件。请结合原图和获准的程序化实测，核对文字、焦点、遮挡和恢复。"
+_REFLOW = {
+    "row": "原来左右分开。先给固定按钮留宽，再让输入区收缩或把低频操作收入更多。",
+    "column": "原来上下分开。检查折行后行高和下方按钮的起点，按内容推开下一行。",
+    "both": "原来错行分布。检查重排断点和固定坐标，按可用宽度重新分组。",
+}
 
 
 class FitError(ValueError):
@@ -152,7 +157,73 @@ def _compare(state, before, after, first):
             issues.append("narrower")
 
 
-def review(wide, narrow, scale, track=(), restored=None, restore_scale=None):
+def _bounds(frame, control):
+    """Half-open visible pixel edges, in the capture's coordinate system."""
+    x, y, w, h = control.rect
+    return max(x, 0), max(y, 0), min(x + w, frame.size[0]), min(y + h, frame.size[1])
+
+
+def _separation(a, b):
+    across = a[2] <= b[0] or b[2] <= a[0]
+    down = a[3] <= b[1] or b[3] <= a[1]
+    if across:
+        return "both" if down else "row"
+    return "column" if down else None
+
+
+def _conflicts(first, frame, selected):
+    """Locate new intersections of formerly separate controls, never infer z-order."""
+    candidates = []
+    for key, rows in frame.controls.items():
+        old = first.controls.get(key, ())
+        if len(rows) != 1 or len(old) != 1:
+            continue
+        before, now = old[0], rows[0]
+        if (
+            not (before.enabled and now.enabled)
+            or now.kind not in _ACTIONS
+            or now.kind != before.kind
+        ):
+            continue
+        a, b = _bounds(first, before), _bounds(frame, now)
+        if any(r[2] <= r[0] or r[3] <= r[1] for r in (a, b)):
+            continue
+        candidates.append((b, a, now.line, before.line, key in selected))
+
+    # Sweep the visible rows. On long forms, only compare overlapping y bands.
+    active = []
+    for item in sorted(candidates, key=lambda c: c[0][1]):
+        box, original, line, start, tracked = item
+        active = [other for other in active if other[0][3] > box[1]]
+        for peer, prior, n, source, wanted in active:
+            if not (tracked or wanted):
+                continue
+            arrangement = _separation(original, prior)
+            if not arrangement:
+                continue
+            left, top = max(box[0], peer[0]), box[1]
+            right, bottom = min(box[2], peer[2]), min(box[3], peer[3])
+            w, h = right - left, bottom - top
+            # Allow one DIP for pixel rounding. Nested buttons (e.g. combo box)
+            # may intentionally be enclosed; equal boxes remain worth checking.
+            if min(w, h) * 100 <= frame.scale:
+                continue
+            overlap = (left, top, right, bottom)
+            if box != peer and overlap in (box, peer):
+                continue
+            pairs = sorted(((line, start), (n, source)))
+            yield {
+                "lines": [p[0] for p in pairs],
+                "baseline_lines": [p[1] for p in pairs],
+                "intersection_px": [left, top, w, h],
+                "fix": _REFLOW[arrangement],
+            }
+        active.append(item)
+
+
+def review(
+    wide, narrow, scale, track=(), restored=None, restore_scale=None, *, layout=False
+):
     """Return only row references, geometry and changes. No paths, IDs or text."""
     if (restored is None) != (restore_scale is None):
         raise FitError("--restored 和 --restore-scale 需一起使用。")
@@ -206,6 +277,20 @@ def review(wide, narrow, scale, track=(), restored=None, restore_scale=None):
     actions = {
         issue for item in items for state in item["views"] for issue in state["issues"]
     }
+    selected = set(keys)
+    if layout:
+        # The standalone map never needs strings from the captured application.
+        for view, frame in zip(views, frames):
+            view["boxes"] = {
+                row.line: _bounds(frame, row)
+                for key, rows in frame.controls.items()
+                for row in rows
+                if row.kind in _ACTIONS or key in selected
+            }
+    for view, frame in zip(views[1:], frames[1:]):
+        conflicts = list(_conflicts(first, frame, selected))
+        if conflicts:
+            view["new_intersections"] = conflicts
     return {
         "windows": views,
         "tracked": items,
@@ -224,6 +309,16 @@ def _print(result, explicit):
         )
     for note in result["notes"]:
         print(note)
+    for view in result["windows"]:
+        for pair in view.get("new_intersections", []):
+            a, b = pair["lines"]
+            p, q = pair["baseline_lines"]
+            x, y, w, h = pair["intersection_px"]
+            print(
+                f"{view['phase']}表行{a}、{b}（基准行{p}、{q}）新增矩形交叠。"
+                f"在本幕原图距左 {x}px、距上 {y}px 处看 {w}×{h}px 区域。"
+                f"{pair['fix']}"
+            )
     print(
         f"跟踪 {len(result['tracked'])} 项。序号按{'指定顺序' if explicit else '基准表首次出现顺序'}，行号对应各幕控件表。"
     )
@@ -262,7 +357,11 @@ def _arguments(cli):
     )
     cli.add_argument("--restored", type=Path, help="恢复后控件表 .txt")
     cli.add_argument("--restore-scale", type=int, help="恢复后显示缩放百分数")
-    cli.add_argument("--json", action="store_true", help="只输出脱敏定位信息")
+    output = cli.add_mutually_exclusive_group()
+    output.add_argument("--json", action="store_true", help="只输出脱敏定位信息")
+    output.add_argument(
+        "--map", action="store_true", help="输出脱敏 HTML 窗口和交叠局部图到标准输出"
+    )
 
 
 def attach(commands):
@@ -282,6 +381,7 @@ def run(args):
             args.track,
             args.restored,
             args.restore_scale,
+            layout=getattr(args, "map", False),
         )
     except (ValueError, OSError, OverflowError) as exc:
         message = (
@@ -298,6 +398,10 @@ def run(args):
         return 1
     if args.json:
         print(json.dumps(report, ensure_ascii=False))
+    elif getattr(args, "map", False):
+        from window_map import render
+
+        print(render(report))
     else:
         _print(report, bool(args.track))
     return 0

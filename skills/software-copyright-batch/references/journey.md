@@ -15,6 +15,41 @@ python -B scripts/flow.py pilot --manual 11 --entry 0 --inside 5 --exit 3 --gain
 
 第二次改为直接读原件，单笔剩 8 步。首次配置另需 4 步。只用一次要做 12 步，仍比手工多 1 步。两笔合计 20 步，手工 22 步。若资料只支持一次任务，不能假定使用者还会回来。`--manual-setup` 指手工首次准备。双方都要按真实情况填。命令只比一条手工路径，正式判定走 `shortlist --explain`，同时看较强的替代路径。
 
+## 换一份原件再开工
+
+把第一次保存的设置保留下来，结束当前任务，再给同一人一份不同日期的同类原件。用临时目录和少量合成数据，分别检查目录、列映射和输出对象。验证新内容确实进入结果，旧批次没有被覆盖。沿用 [PowerToys 的 PowerRename 验证说明](https://github.com/microsoft/PowerToys/blob/main/.github/skills/powertoys-verification/references/modules/power-rename.md)区分上次运行状态、设置与历史记录。只看设置文件还在，不能证明换批后可以直接工作。
+
+[Power Query 说明](https://learn.microsoft.com/zh-cn/power-query/combine-files-overview)展示同结构文件怎样共用转换规则。[一位使用者的月度刷新失败记录](https://stackoverflow.com/questions/61136299/power-query-file-names-loaded-from-folder-become-column-names-causing-failure)中，首个文件名意外升成列名，次月换文件即报错。用户调整列名处理后能再次加载。先核实可复用做法，能解决原任务就结束调研。仍要手调的动作按实际发生次数计入。
+
+沿用手工每笔 11 步、工具每笔 8 步的例子。三笔都要处理，但第一天收两笔，次日收一笔。五步准备能否带到第二天会翻转决定。
+
+```powershell
+python -B scripts/flow.py pilot --manual 11 --entry 0 --inside 5 --exit 3 --gain 3 --uses 3 --setup 5
+python -B scripts/flow.py pilot --manual 11 --entry 0 --inside 5 --exit 3 --gain 3 --batches '2,1' --open 5 --manual-open 0 --json
+```
+
+| 实际动作 | 首笔含准备 | 第二批一笔 | 三笔合计 | 比手工 33 步 |
+| --- | ---: | ---: | ---: | ---: |
+| 一次配置，两个工作日共用 | 13 | 8 | 29 | 省 4 步 |
+| 每批重新开工 | 13 | 13 | 34 | 多 1 步 |
+
+保持每笔操作不变，每批开工最多 4 步才有整体净节省。第二批只有一笔，仍须留意它单独值不值得开工。手工若也要每批准备，按它自己的实际步数填 `--manual-open`。
+
+在 `switching` 中用 `reopen` 表示开工成本。下面是第二种情况的虚构记录。
+
+```json
+{
+  "uses": 3, "before_setup": 0, "after_setup": 0,
+  "basis": "同一交班员首日两份，次日一份，换批要重新选择目录和列映射",
+  "reopen": {"sizes": [2, 1], "before": 0, "after": 5}
+}
+```
+
+- `sizes` 按原始顺序列出各批真实任务数，合计等于 `uses`。从同一位操作者的原帖或授权记录查交付次数、每批任务数、哪些设置保留下来。月度报送不能证明每月有几份独立任务。一次收表的行数、两名用户各自的一次处理也不能凑成两批。
+- 首次只付一次的配置仍放 `before_setup / after_setup`。每批都要做的开工动作含首批，计入 `reopen.before / after`。若单笔操作已包含某项，就从开工成本扣除。总步数为首次配置加上开工次数乘每批准备，再加总笔数乘单笔全程。
+- 一旦分批，手工替代路径也用相同批次，各自填整数 `reopen` 表示每批开工步数。该路径首次配置未知仍省略 `setup`。开工次数或每批代价未核实，先查足以改变选择的那一项。真实开工代价因批次而异时，分开试算，不要把最低值套给全部。
+- 未填分批时，如果重做配置可能抵消净省，`break_even_openings` 提示从几批开始有风险。此项假设手工条件不变，只用来决定是否补查。已分多批时，`smallest_return` 只看首批之后最小的一批，按双方配置已就绪计算。跨批节省可能反复出现和消失，不再给出连续的节省区间。旧档不追填，沿用建档时的计价方式。
+
 ## 写回已有记录
 
 V9 建档后，`shortlist` 返回的 `trials[题名].journey` 自带空字段。由助手沿用现有证据填写，不让接收者填表。用以下结构记录每次都必须在新工具之外做的动作。

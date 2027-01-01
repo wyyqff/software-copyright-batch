@@ -87,12 +87,12 @@ class Responsive:
             cause = "、".join(plain(a) for a in grid.limiting)
             yield f"{grid.name}用 {grid.columns} 个等宽列，先受「{cause}」限制。优先调整这些区域的并排关系，再考虑压缩间距。"
 
-    def resources(self):
+    def resources(self, *, scalar="x"):
         pairs = [("RegionGap", self.gap), ("WideFrom", self.wide.width)]
         if self.compact.width < self.wide.width:
             pairs.append(("CompactFrom", self.compact.width))
         for name, n in pairs:
-            yield f'  <x:Double x:Key="Scb{name}">{n}</x:Double>'
+            yield f'  <{scalar}:Double x:Key="Scb{name}">{n}</{scalar}:Double>'
 
     def css(self):
         # Only computed integers and ordinal IDs cross into generated CSS.

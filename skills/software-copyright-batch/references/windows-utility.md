@@ -43,3 +43,17 @@ python -B scripts/flow.py window-fit $wide $narrow --scale 100 150 --track apply
 1. 先看 `outside` 的方向与像素，再查 `missing` 和 `disabled`。对照原图与布局代码，区分有意折叠、正常滚动和入口被挤走。[AutomationId 仅要求在同级中唯一](https://learn.microsoft.com/en-us/dotnet/framework/ui-automation/use-the-automationid-property)，表中重名标 `ambiguous`，不可按文字猜配。
 2. `narrower` 提醒同名同值的控件变窄且未增高，容许 1 个逻辑像素的取整误差。对照原图看最小差异是否还读得出。[控件矩形](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.automationelement.automationelementinformation.boundingrectangle)无法证明字形完整、没有遮挡或可以点击。自绘区看实际渲染，缺乏依据的系统行为列为未测。
 3. 恢复幕与基准比较。`content` 或 `type` 变化时，核对对象、未提交编辑、焦点和滚动位置。只调整造成问题的那一处，再复看受影响的状态。把发现写回原有界面记录，例如“并排时两条编号只差末两位却同时被截断，改为上下配对后同屏可辨”。命令成功只代表完成定位，不写验收结论。
+
+### 两个按钮都还在，怎么知道它们挤到了一起
+
+[PowerToys 的搜索框问题](https://github.com/microsoft/PowerToys/issues/41951)发生在某个中间宽度。继续缩窄，搜索框移到左侧，反而恢复正常。因此有多份已获准的记录时，优先挑刚要换行、改栏或折叠之前的一幕，另用最窄幕复核折叠后的布局。
+
+`window-fit` 自动对照基准，指出受限或恢复幕里先前分离、现在交叠的两项。`--track` 指定其中一项即可。报告给出各幕行号及原图左上角起算的交叠矩形，`--json` 对应 `windows[].new_intersections[].intersection_px`，依次为左、上、宽、高，单位为物理像素。看原图时先检查哪一条边移过了界。左右相撞先留出固定命令宽度，上下相撞先看折行后下一行是否跟着移动。
+
+需要看位置时，`--map` 只将 HTML 写到标准输出。示例中的 `$C` 是本项目内部工作目录，请使用空闲文件名。图里只有框线、数字和说明，不嵌入原图或控件内容。
+
+```powershell
+python -B scripts/flow.py window-fit $wide $narrow --scale 100 150 --map | Out-File "$C/窗口交叠定位.html" -Encoding utf8 -NoClobber
+```
+
+只比较两幕标识唯一、类型相同且均可用的操作控件。忽略交叠宽或高不超过 1 DIP 的舍入差、非同框的完全包含及基准已有的交叠。重叠区域不代表实际遮挡，仍需对照原图和授权范围内的命中测试。自绘、无标识控件和中间没采样的宽度均不能据此宣称通过。

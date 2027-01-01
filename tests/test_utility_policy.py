@@ -360,6 +360,78 @@ class MarketFirst(unittest.TestCase):
         self.assertFalse(measured(agreement, 6))
         self.assertEqual(switching_estimate(agreement, 5)["after_total"], 17)
 
+    def test_reopening_reverses_a_gain_and_keeps_first_setup_separate(self):
+        import discovery
+
+        self.trial.update(before=11, after=5, gain=3)
+        self.trial["journey"]["exit"] = ["开原表", "定位", "回填"]
+        cfg = self.trial["switching"]
+        cfg.update(uses=3, before_setup=0, after_setup=5, basis="第一天两份，次日一份")
+        self.save()
+        note = flow.rank(self.work, self.plan, preview=True, explain=True)
+        once = note["candidates"][1]["journey"]
+        self.assertEqual((once["net_saved"], once["break_even_openings"]), (4, 2))
+        cfg.update(after_setup=0, reopen={"sizes": [2, 1], "before": 0, "after": 5})
+        self.save()
+        note = flow.rank(self.work, self.plan, preview=True, explain=True)
+        item = note["candidates"][1]
+        self.assertIsNone(note["recommended"])
+        self.assertIn("开工", item["reason"])
+        self.assertIn("从 5 步减至最多 4 步", note["action"])
+        self.assertEqual(item["journey"]["first_use"]["tool"], 13)
+        self.assertEqual(item["journey"]["smallest_return"]["net_saved"], -2)
+        self.assertEqual(item["switching"]["after_total"], 34)
+        self.assertIsNone(item["switching"]["first_saving_use"])
+        self.assertIsNone(item["switching"]["max_after_setup"])
+        cfg["reopen"]["after"] = 3
+        cfg["after_setup"] = 1
+        self.save()
+        self.assertEqual(flow.rank(self.work, self.plan), "编校")
+        fixed = batch.load(self.plan / "decision.json")["agreement"]
+        self.assertEqual(fixed["switching"], cfg)
+        self.assertTrue(discovery.measured(fixed, 5))
+        self.assertFalse(discovery.measured(fixed, 6))
+        self.assertEqual(discovery.switching_estimate(fixed, 5)["max_after_setup"], 2)
+        cfg["reopen"]["sizes"] = [1, 2]
+        self.save()
+        with self.assertRaises(ValueError):
+            flow.current(self.plan)
+
+    def test_reopening_alternatives_use_their_own_costs(self):
+        import discovery
+
+        self.trial.update(before=11, after=5, gain=3)
+        self.trial["switching"].update(
+            uses=3, before_setup=0, after_setup=0,
+            reopen={"sizes": [2, 1], "before": 1, "after": 3},
+        )
+        peer = self.proof["signals"][1]
+        alt = {"peer": peer["workaround"], "url": peer["url"], "before": 6}
+        self.trial["alternatives"] = [alt]
+        self.save()
+        with self.assertRaisesRegex(ValueError, "reopen"):
+            flow.rank(self.work, self.plan, preview=True)
+        alt["reopen"] = 2
+        estimate = discovery.switching_estimate(self.trial, 5)
+        self.assertEqual(estimate["before_total"], 35)
+        self.assertEqual(estimate["unresolved"][0]["max_setup_to_beat_best"], 12)
+        self.assertIsNone(estimate["unresolved"][0]["max_setup_to_erase_saving"])
+        alt["setup"] = 1
+        self.save()
+        item = flow.rank(self.work, self.plan, preview=True, explain=True)["candidates"][1]
+        self.assertEqual(item["switching"]["best_total"], 23)
+        self.assertEqual(item["journey"]["first_use"]["manual"], 9)
+        self.assertEqual(item["journey"]["smallest_return"]["manual"], 8)
+        self.assertTrue(item["recompare"])
+
+    def test_pilot_prices_per_batch_costs_and_rejects_inconsistent_counts(self):
+        params = ["pilot", "--manual", "11", "--inside", "5", "--entry", "0",
+                  "--exit", "3", "--gain", "3", "--open", "5", "--batches", "2,1"]
+        code, out = call(*params, "--json")
+        self.assertFalse(code, out)
+        self.assertEqual(json.loads(out)["net_saved"], -1)
+        self.assertNotEqual(call(*params, "--uses", "2")[0], 0)
+
     def test_v8_plan_without_journey_works_but_v9_cannot_omit_it(self):
         missing = self.trial.pop("journey")
         self.save()

@@ -29,7 +29,7 @@
 
 ## 检查与交付
 
-先用 `python scripts/manual_review.py "$C"` 对照[手册复核表](manual-review.md)，再按[重复复核](reuse-review.md)查是否混用其他项目的说明。检查有无未实现功能、无关名称、图文错配、残留占位文字和虚构附件。参考[上游的手册修复](https://github.com/Fokkyp/SoftwareCopyright-Skill/pull/41)，只引用确实存在且随本次交付的文档。行业术语看上下文，例如设计软件中的“模型”可能正是用户操作对象，避免机械替换。
+先用 `python -B scripts/manual_review.py "$C"` 对照[手册复核表](manual-review.md)。已有同版桌面或服务实测记录且获准读取时，加 `--platform` 和实测时所用的 `--spec`，核对同图读数与疑似对调的章节。只审底稿沿用默认范围。再按[重复复核](reuse-review.md)查是否混用其他项目的说明。检查有无未实现功能、无关名称、图文错配、残留占位文字和虚构附件。参考[上游的手册修复](https://github.com/Fokkyp/SoftwareCopyright-Skill/pull/41)，只引用确实存在且随本次交付的文档。行业术语看上下文，例如设计软件中的“模型”可能正是用户操作对象，避免机械替换。
 
 按[操作规程](lifecycle.md)执行已授权的阶段。可信离线项目的 `run --mode native` 核页通过后，默认 `deliver` 每款单独一个中文 ZIP，核对可编辑稿、源程序和带实机图的手册 PDF。只有需要补充数据结构、接口或非可视流程且有依据时才加 `--design`。桌面和服务端按实际平台验证。无 Word 实测、缺页或图片缺失时标清范围，保留可审读部分。勿把内部交接包当作正式提交文件。
 

@@ -67,7 +67,7 @@ python -B scripts/flow.py art $W --id alpha --platform windows --require-actions
 - `commands` 描述**当前任务的一个操作区**。按 [Ant Design 按钮层级](https://ant.design/docs/spec/buttons-cn/)只强调一个下一步。两种方案同等合理时先让人选内容，再用主按钮应用选择，不提前暗示哪边正确。`label` 不超过 32 字。`effect` 用小写英文字母开头的短标识，可含数字和连字符。标识相同表示范围、结果和可撤销性都相同。导出优先保留主操作，其次是常规可见命令，再到菜单，同层保留首项。不能把“仅当前行”和“全部行”标成同一结果。
 - `primary` 与 `undo` 在窄窗保留，`secondary` 按常规顺序移入更多，`more` 默认折叠，`danger` 在菜单最后单独分隔。不支持撤销时不虚构入口，交代退出、备份或保护办法。窄窗实际宽度由文字、焦点边界和可用区域决定。参照 [Windows 命令栏](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/command-bar)核查低频命令能否被找回。
 - `messages` 是计划使用的四条短文案，每条最多 100 字。说明阻塞原因、正在作用的对象、失败后保留的内容和恢复办法、实际完成结果。请勿录入业务样本。`Commands.html` 是无需联网的命令样式对照，可切换四种状态和可操作状态、展开更多菜单。它不执行命令，也不作为手册或验收图。默认用代码检查静态试排，不打开用户窗口。
-- CSS 交接 `.scb-actions`、`.scb-command`、`.scb-command-primary` 和 `.scb-command-danger`。WinUI 交接 `ScbCommandPrimary`、`ScbCommandSecondary`、`ScbAction1` 起的命令文字与 `ScbCommandBlocked/Busy/Failed/Done`。WPF 按同名语义适配自身模板。事件、可用条件、溢出逻辑和读屏提示由产品接入，不能仅凭样式推断写入成功。
+- CSS 交接 `.scb-actions`、`.scb-command`、`.scb-command-primary` 和 `.scb-command-danger`。WinUI 交接 `ScbCommandPrimary`、`ScbCommandSecondary`、`ScbAction1` 起的命令文字与 `ScbCommandBlocked/Busy/Failed/Done`。WPF 使用 `art --platform wpf` 生成同名资源并保留原生按钮模板。事件、可用条件、溢出逻辑和读屏提示由产品接入，不能仅凭样式推断写入成功。
 
 ## 选定数值后再导出
 
@@ -150,7 +150,25 @@ python -B scripts/flow.py art $W --id alpha --platform windows --require-actions
 
 ## 用同一笔材料试排
 
-在有 `identity` 和已完成取舍的 `visual --layout` 评审页，切换右上角“项目样式”。先看主操作底色是否压过了待核内容，再看长句、金额、负号和编号的断行。下方“项目用色与排版”列出本项目的六色、实际指定的数值和四组对比度。盲评不带这组样式或结论。
+## 在项目内容上试排
+
+只在完成结构选择后，用项目自己的长文、临界数字和主操作来调色与排字。调样式时来回查看同一处，检查原件、变动和下一步是否仍然按正确顺序被读到。字号、间距一变就丢了单位或影响范围，先换行列关系。页面自有的角色和状态样式仍需在实际程序里核对。
+
+```powershell
+# 有可用的项目计划
+python -B scripts/flow.py visual $W --id $id --layout --tune
+# 只有一份脱敏布局，或者先体验虚构样片
+python -B scripts/flow.py preview $out --input $layout --tune
+python -B scripts/flow.py preview $out --sample changes --tune
+# 将导出的样式单独转成 WPF 基础资源，打印到标准输出
+python -B scripts/flow.py art --identity $style --platform wpf
+```
+
+打开右下角“调样式”。调整六色与字号、行高、间距、圆角。按 Escape 收起，或“恢复原值”。出现对比不足或行高小于字号时，修正后才可导出。下载的 `界面样式.json` 只含 `identity`。脚本不读浏览器下载目录，请使用本次隔离工作区内保存的文件。
+
+`art --identity` 可选 `web`、`service`、`windows` 或 `wpf`，只生成基础变量或资源。若采纳，只把 `identity` 中确认过的字段更新到获准编辑的 `visual.identity`。保留原有布局、文字角色、状态、命令和手改件。再运行项目级 `art … --require-actions` 生成完整设计说明、样式和命令试排。导出的 WinUI 3 与 WPF 文件不可混用。WPF 使用 CLR 数值与字符串，`ScbRadius` 供 [Border](https://learn.microsoft.com/en-us/dotnet/api/system.windows.controls.border.cornerradius) 使用。保留 [Button 原有模板](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/controls/button-styles-and-templates)和系统响应。
+
+在有 `identity` 和已完成取舍的 `visual --layout` 评审页，切换右上角“项目样式”。先看主操作底色是否压过了待核内容，再看长句、金额、负号和编号的断行。下方用色与排版区始终列出原始规格，包括本项目的六色、实际指定的数值和四组对比度。盲评不带这组样式或结论。
 
 按 [Spectrum 的语义用色](https://spectrum.adobe.com/page/design-tokens/)把色值分配给用途，按 [Ant Design 的局部主题](https://ant.design/docs/react/customize-theme/)把试排限制在样片内。浏览器若没有指定字体会回退。要验证真正的主题切换，尤其要打开弹窗、菜单与通知，有些组件另起渲染根节点。试排只说明这些值放进评审组件时的效果。
 

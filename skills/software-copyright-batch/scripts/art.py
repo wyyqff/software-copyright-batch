@@ -13,7 +13,8 @@ from tempfile import TemporaryDirectory
 import action_design
 from batch import checked, digest, link, need, slug
 
-PLATFORMS = {"web": "网页", "windows": "Windows", "service": "服务客户端"}
+PLATFORMS = {"web": "网页", "windows": "Windows · WinUI 3", "wpf": "Windows · WPF", "service": "服务客户端"}
+DESKTOP = {"windows", "wpf"}
 COLORS = ("surface", "on_surface", "primary", "on_primary", "error", "focus")
 METRICS = ("size", "line", "gap", "radius")
 # These are the actual foreground/background pairs specified below, not
@@ -510,10 +511,10 @@ def _guide(spec, visual, values, platform, fit, roles=(), actions=None):
         note("窄窗口", selected.get("compact"))
         note("方案得失", selected.get("tradeoff"))
         if fit:
-            lines.extend(fit.notes(_plain, platform == "windows"))
+            lines.extend(fit.notes(_plain, platform in DESKTOP))
     # Preserve task vocabulary at design handoff. Never include outcome
     # values, source links or raw material from the trial.
-    if platform == "windows" and spec.get("policy") == "utility-1":
+    if platform in DESKTOP and spec.get("policy") == "utility-1":
         from utility_depth import ROLES
 
         cover = spec.get("capabilities", {}).get("coverage", {})
@@ -564,9 +565,9 @@ def _guide(spec, visual, values, platform, fit, roles=(), actions=None):
             note(_plain(page), focus)
         if dialogs:
             note("弹窗", "、".join(_plain(label) for label in dialogs))
-        lines.extend(action_design.notes(actions, visual, platform == "windows", _plain))
+        lines.extend(action_design.notes(actions, visual, platform in DESKTOP, _plain, wpf=platform == "wpf"))
     if roles:
-        lines.extend(_role_notes(roles, platform == "windows"))
+        lines.extend(_role_notes(roles, platform in DESKTOP))
     return "\n\n".join(lines) + "\n"
 
 
@@ -622,13 +623,13 @@ def _role_css(roles):
     return "\n".join(["", *blocks, *rules, ""])
 
 
-def _role_xaml(role):
+def _role_xaml(role, *, scalar="x"):
     key, v = role.resource, role.values
     if not role.text:
         return [
             f'  <SolidColorBrush x:Key="{key}Ink" Color="{v["ink"]}"/>',
             f'  <SolidColorBrush x:Key="{key}Fill" Color="{v["fill"]}"/>',
-            f'  <x:String x:Key="{key}Label">{escape(role.label)}</x:String>',
+            f'  <{scalar}:String x:Key="{key}Label">{escape(role.label)}</{scalar}:String>',
         ]
     rows = [
         f'  <Style x:Key="{key}" TargetType="TextBlock">',
@@ -645,30 +646,32 @@ def _role_xaml(role):
     return [*rows, "  </Style>"]
 
 
-def _xaml(values, fit=None, roles=(), actions=None):
+def _xaml(values, fit=None, roles=(), actions=None, *, wpf=False):
+    scalar = "sys" if wpf else "x"
+    system = ' xmlns:sys="clr-namespace:System;assembly=mscorlib"' if wpf else ""
     rows = [
         '<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"',
-        '    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">',
+        f'    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"{system}>',
     ]
     for key in COLORS:
         token = key.title().replace("_", "")
         rows.append(f'  <SolidColorBrush x:Key="Scb{token}" Color="{values[key]}"/>')
     rows.append(f'  <FontFamily x:Key="ScbFont">{values["font"]}</FontFamily>')
     for key in METRICS:
-        kind = "CornerRadius" if key == "radius" else "x:Double"
+        kind = "CornerRadius" if key == "radius" else f"{scalar}:Double"
         rows.append(f'  <{kind} x:Key="Scb{key.title()}">{values[key]}</{kind}>')
     for role in roles:
-        rows.extend(_role_xaml(role))
+        rows.extend(_role_xaml(role, scalar=scalar))
     if actions:
-        rows.extend(action_design.xaml(actions))
+        rows.extend(action_design.xaml(actions, wpf=wpf))
     if fit:
-        rows.extend(fit.resources())
+        rows.extend(fit.resources(scalar=scalar))
     return "\n".join([*rows, "</ResourceDictionary>", ""])
 
 
 def render(spec, platform="web", *, require_actions=False):
     """Select only reusable directions. Never copy samples, peer URLs or benchmark inputs."""
-    need(platform in PLATFORMS, "请选择 web、windows 或 service")
+    need(platform in PLATFORMS, "请选择 web、windows、wpf 或 service")
     visual = spec.get("visual", {})
     need(isinstance(visual, dict), "visual 应为对象")
     values = visual.get("identity")
@@ -688,8 +691,8 @@ def render(spec, platform="web", *, require_actions=False):
     if values:
         if actions:
             files["Commands.html"] = action_design.board(actions, css(values))
-        if platform == "windows":
-            files["Tokens.xaml"] = _xaml(values, fit, roles, actions)
+        if platform in DESKTOP:
+            files["Tokens.xaml"] = _xaml(values, fit, roles, actions, wpf=platform == "wpf")
         else:
             files["tokens.css"] = css(values) + ("\n" + fit.css() if fit else "")
             if roles:
@@ -776,12 +779,32 @@ def study_brief(shape):
     }
 
 
+def resource(path, platform):
+    """Convert an isolated tuning export. Do not load an application or execute XAML."""
+    from batch import load
+    from delivery import local_folder
+
+    path = Path(path).absolute()
+    source = checked(local_folder(path.parent), path.name)
+    need(source.suffix.lower() == ".json" and source.stat().st_size <= 32768,
+         "仅接受样式试排导出的小型 JSON 文件")
+    patch = load(source)
+    need(isinstance(patch, dict) and set(patch) == {"identity"},
+         "输入需为仅含 identity 的样式试排文件")
+    values = patch["identity"]
+    validate(values)
+    if platform in DESKTOP:
+        return _xaml(values, wpf=platform == "wpf")
+    return css(values)
+
+
 def _options(parser):
     parser.add_argument("work", type=Path, nargs="?", help="导出时指定工作区")
     parser.add_argument("--id", help="导出时指定计划 ID")
     parser.add_argument("--platform", choices=PLATFORMS, default="web")
     parser.add_argument("--json", action="store_true", help="配合 --study 返回试排问题和待填字段")
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--identity", type=Path, help="把试排参数转成基础 XAML 或 CSS，输出到标准输出")
     group.add_argument(
         "--study", choices=action_design.STUDIES, help="不读写项目，比较两种操作方式"
     )
@@ -798,6 +821,10 @@ def attach(commands):
 
 def run(args):
     try:
+        if getattr(args, "identity", None):
+            need(not args.work and not args.id and not args.json, "--identity 只转换试排参数，不能与工作区或 --json 同用")
+            print(resource(args.identity, args.platform), end="")
+            return 0
         if getattr(args, "study", None):
             need(not args.work and not args.id, "--study 不读取工作区，请单独调用")
             if getattr(args, "json", False):
@@ -815,7 +842,7 @@ def run(args):
         print("未导出视觉规范", exc)
         return 1
     print(target / "DESIGN.md")
-    companion = target / ("Tokens.xaml" if args.platform == "windows" else "tokens.css")
+    companion = target / ("Tokens.xaml" if args.platform in DESKTOP else "tokens.css")
     if companion.is_file():
         print(companion)
         if (target / "Commands.html").is_file():

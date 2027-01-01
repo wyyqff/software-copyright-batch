@@ -66,10 +66,12 @@ def document(title, content, *, css="", body_class="", stills=False, script_file
     if script_file:
         need(
             (script_file, stills)
-            in {("inspect.js", True), ("tour.js", False), ("reel.js", False)},
+            in {("inspect.js", True), ("tour.js", False), ("reel.js", False), ("proofroom.js", False)},
             "评审页脚本不适用于此类页面",
         )
         script = asset(script_file).replace("\r\n", "\n")
+        if script_file == "tour.js":
+            script += "\n" + asset("proofroom.js").replace("\r\n", "\n")
         code = b64encode(sha256(script.encode()).digest()).decode("ascii")
         script_policy = f" script-src 'sha256-{code}';"
         content += f"<script>{script}</script>"

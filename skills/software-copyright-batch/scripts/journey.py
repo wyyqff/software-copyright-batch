@@ -60,6 +60,49 @@ def outside(trial):
     return len(record["entry"]) + len(record["exit"])
 
 
+def batches(item):
+    """Return observed batch sizes and per-opening costs, including the first."""
+    if "reopen" not in item:
+        return [item["uses"]], 0, 0
+    record = item["reopen"]
+    need(
+        isinstance(record, dict) and set(record) == {"sizes", "before", "after"},
+        "switching.reopen 需同时填写各批笔数 sizes 和每批开工步数 before、after",
+    )
+    sizes, old, new = record["sizes"], record["before"], record["after"]
+    need(
+        isinstance(sizes, list) and sizes
+        and all(type(n) is int and n > 0 for n in sizes)
+        and sum(sizes) == item["uses"],
+        "reopen.sizes 须按实际顺序列出每批正整数笔数，合计须与 uses 相同",
+    )
+    need(
+        all(type(n) is int and n >= 0 for n in (old, new)),
+        "reopen.before 和 after 为每批开工步数，须填非负整数",
+    )
+    return sizes, old, new
+
+
+def rates(trial, paths=()):
+    """Manual paths keep separate per-item, one-time and per-opening prices."""
+    if paths:
+        # Older callers supply (unit, setup) pairs.
+        for path in paths:
+            yield (*path, 0) if len(path) == 2 else path
+        return
+    switch = trial["switching"]
+    yield trial["before"], switch["before_setup"], batches(switch)[1]
+    for other in trial.get("alternatives", []):
+        yield other["before"], other.get("setup"), other.get("reopen", 0)
+
+
+def priced(paths, count):
+    return [
+        (unit, None if once is None else once + count * opening)
+        for unit, once, opening in paths
+    ]
+
+
 def analysis(trial, inside, *, baseline=None, batch_limit=None, paths=()):
     """Same algebra as ranking and release. Figures are estimates, not elapsed time."""
     from discovery import step_target, switching_estimate
@@ -89,18 +132,56 @@ def analysis(trial, inside, *, baseline=None, batch_limit=None, paths=()):
     # An unpriced alternative is not assumed free. Report whether its unknown
     # setup could actually change the first-use comparison.
     switch = trial["switching"]
-    first_manual = trial["before"] + switch["before_setup"]
-    known = [(p["before"], p.get("setup")) for p in trial.get("alternatives", [])]
-    options = paths or [(trial["before"], switch["before_setup"]), *known]
-    first_manual = min([first_manual] + [n + setup for n, setup in options if setup is not None])
-    first_tool = total + switch["after_setup"]
-    uncertain = any(setup is None and n < first_manual for n, setup in options)
-    if spare < 0:
+    sizes, _, open_tool = batches(switch)
+    manual_rates = list(rates(trial, paths))
+    first_manual = min(
+        unit + once + opening
+        for unit, once, opening in manual_rates
+        if once is not None
+    )
+    first_tool = total + switch["after_setup"] + open_tool
+    uncertain = any(
+        once is None and unit + opening < first_manual
+        for unit, once, opening in manual_rates
+    )
+    repeat = {}
+    net = manual - estimate["after_total"]
+    setup = switch["after_setup"]
+    if "reopen" in switch:
+        repeat["openings"] = len(sizes)
+        repeat["before_open_total"] = estimate["before_open_total"]
+        repeat["after_open_total"] = estimate["after_open_total"]
+    elif 0 < net <= (batch - 1) * setup:
+        # Sensitivity only: the user may actually have one shared session.
+        repeat["break_even_openings"] = 1 + (net + setup - 1) // setup
+    if len(sizes) > 1:
+        # Compare the smallest later delivery on its own, without charging
+        # either side first-time configuration again.
+        size = min(sizes[1:])
+        old = min(n * size + opening for n, _, opening in manual_rates)
+        new = total * size + open_tool
+        repeat["smallest_return"] = {
+            "uses": size, "manual": old, "tool": new, "net_saved": old - new
+        }
+    max_open = (manual - total * batch - setup - 1) // len(sizes)
+    if 0 <= max_open < open_tool and total + trial["gain"] <= trial["before"]:
+        hint = (
+            f"保持单笔操作不变，每批开工要从 {open_tool} 步减至最多 {max_open} 步。"
+            "换一份新原件，核对上批映射和目录能否安全复用。"
+        )
+    elif spare < 0:
         hint = f"每笔还需减少 {-spare} 步。先查能否直接读取原件或交还原工具，不能把重复动作移入首次准备。"
     elif estimate.get("unresolved"):
         hint = "先核最可能反超的手工路径准备量，不据此宣布净省。"
     elif uncertain:
         hint = "首笔最省的手工办法还不能确定，先核首次准备。"
+    elif "break_even_openings" in repeat:
+        hint = (
+            f"若首次配置每批都要重做，分到 {repeat['break_even_openings']} 批就不再净省。"
+            "换一份原件重新打开，按实际开工次数补算。"
+        )
+    elif "smallest_return" in repeat and repeat["smallest_return"]["net_saved"] <= 0:
+        hint = "最小后续批次单独不省步骤。先核哪些开工动作能保留，再按真实批量决定是否值得换用。"
     elif first and first > 1:
         hint = f"第 {first} 笔才开始有净节省。核实同一人会不会处理到这一笔。"
     else:
@@ -115,7 +196,8 @@ def analysis(trial, inside, *, baseline=None, batch_limit=None, paths=()):
         uses=batch,
         best_known_manual=manual,
         projected=estimate["after_total"],
-        net_saved=manual - estimate["after_total"],
+        net_saved=net,
+        **repeat,
         inside_limit=target,
         margin=spare,
         check=hint,
@@ -145,7 +227,10 @@ def attach(commands):
         ("exit", "工具外交还"),
     ):
         cmd.add_argument("--" + flag, type=int, required=True, help=label + "每笔步数")
-    cmd.add_argument("--uses", default=1, type=int, help="有依据的本批笔数，默认一笔")
+    cmd.add_argument("--uses", type=int, help="总笔数，默认按各批相加，未分批时默认一笔")
+    cmd.add_argument("--batches", help="依次写每批笔数，用英文逗号分隔，如 2,1")
+    cmd.add_argument("--open", type=int, default=0, help="工具每批开工步数，含首批")
+    cmd.add_argument("--manual-open", type=int, default=0, help="手工每批开工步数，含首批")
     cmd.add_argument("--setup", default=0, type=int, help="工具一次性准备步数")
     cmd.add_argument("--manual-setup", default=0, type=int, help="手工一次性准备步数")
     cmd.add_argument("--gain", default=1, type=int, help="每笔期望至少减少的步骤")
@@ -153,9 +238,21 @@ def attach(commands):
 
 
 def run(args):
+    try:
+        sizes = [int(n) for n in args.batches.split(",")] if args.batches is not None else []
+    except ValueError:
+        print("--batches 请用英文逗号分隔正整数，如 2,1。")
+        return 1
+    uses = args.uses if args.uses is not None else sum(sizes) if sizes else 1
+    if sizes and (min(sizes) < 1 or sum(sizes) != uses):
+        print("--batches 各批笔数须为正整数，合计须与 --uses 相同。")
+        return 1
     if (
-        min(args.manual, args.inside, args.gain, args.uses) < 1
-        or min(args.entry, args.exit, args.setup, args.manual_setup) < 0
+        min(args.manual, args.inside, args.gain, uses) < 1
+        or min(
+            args.entry, args.exit, args.setup, args.manual_setup,
+            args.open, args.manual_open,
+        ) < 0
     ):
         print("手工、工具内、目标和笔数需为正整数，其余步数不能为负。")
         return 1
@@ -171,12 +268,16 @@ def run(args):
         metric="steps",
         journey=dict(entry=range(args.entry), exit=range(args.exit)),
         switching=dict(
-            uses=args.uses,
+            uses=uses,
             before_setup=args.manual_setup,
             after_setup=args.setup,
             basis="只读试算，未核实实际批量",
         ),
     )
+    if sizes or args.open or args.manual_open:
+        trial["switching"]["reopen"] = dict(
+            sizes=sizes or [uses], before=args.manual_open, after=args.open
+        )
     report = analysis(trial, args.inside)
     report["estimated"] = True
     if args.json:
@@ -186,13 +287,21 @@ def run(args):
         print(
             f"每笔 {args.entry} 步取数 + {args.inside} 步工具操作 + {args.exit} 步交还 = {report['per_item']} 步。"
         )
+        if "openings" in report:
+            print(
+                f"共开工 {report['openings']} 次。开工合计手工 {report['before_open_total']} 步，"
+                f"工具 {report['after_open_total']} 步。"
+            )
         net = report["net_saved"]
         result = f"净省 {net} 步" if net > 0 else (f"多做 {-net} 步" if net else "步数相同")
         print(
-            f"本批含准备，手工 {report['best_known_manual']} 步，工具 {report['projected']} 步，{result}。"
+            f"合计含准备，手工 {report['best_known_manual']} 步，工具 {report['projected']} 步，{result}。"
         )
         first = report["first_use"]
         print(f"只做第一笔时，含准备手工 {first['manual']} 步，工具 {first['tool']} 步。")
+        if "smallest_return" in report:
+            later = report["smallest_return"]
+            print(f"后续最小一批 {later['uses']} 笔，手工 {later['manual']} 步，工具 {later['tool']} 步。")
         print(report["check"])
     return 0
 

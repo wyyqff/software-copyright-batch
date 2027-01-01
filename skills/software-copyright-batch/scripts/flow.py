@@ -1064,7 +1064,7 @@ def main():
 
     parser = argparse.ArgumentParser(
         prog="flow.py",
-        description="软件与软著交付 · V9.0",
+        description="软件与软著交付 · V10.0",
         usage="%(prog)s 命令 [参数]",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""从这一行开始
@@ -1122,6 +1122,7 @@ def main():
         metavar="图片",
         help="直接比较 2 至 3 张已脱敏本机 PNG 或 JPEG，画面会内嵌到本页",
     )
+    preview.add_argument("--tune", action="store_true", help="在已定稿的布局上试排样式，可另存参数，不写回计划")
     preview.add_argument("--task", help="实图对照的任务说明，不写文件名和标准答案")
     preview.add_argument("--blind", action="store_true", help="隐藏原有结论和关联标记")
     screen = commands.add_parser(
@@ -1201,6 +1202,7 @@ def main():
                 help="只读解释每项取舍、同题改善余量和可能改变选择的评分依据",
             )
         if cmd == "visual":
+            sub.add_argument("--tune", action="store_true", help="在非盲评的项目布局中调节已有样式")
             sub.add_argument(
                 "--layout", action="store_true", help="只比较 V4 规格中的三种布局"
             )
@@ -1339,7 +1341,7 @@ def main():
         if args.tour:
             import tour
 
-            need(args.task is None, "--task 只用于实图对照")
+            need(args.task is None and not args.tune, "导览自带试排，--task 和 --tune 不能与 --tour 同用")
             print(tour.render(args.out, args.blind))
             return 0
         import visual_report
@@ -1350,6 +1352,7 @@ def main():
                 args.sample,
                 args.blind,
                 source=args.input,
+                tune=args.tune,
                 images=args.images,
                 task=args.task,
             )
@@ -1438,7 +1441,7 @@ def main():
                 need(not args.blind or args.layout, "盲选需同时指定 --layout")
                 print(
                     visual_report.sheet(
-                        base, plan, case, args.layout, args.platform, blind=args.blind
+                        base, plan, case, args.layout, args.platform, blind=args.blind, tune=args.tune
                     )
                 )
                 return 0

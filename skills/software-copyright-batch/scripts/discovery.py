@@ -15,6 +15,7 @@ AXES = ("object", "rule", "output")
 SHORTLIST = 3
 COUNT = 15
 OUTSIDE_LOSS = "把每笔取数和交还算回去后优势消失，检查能否直接使用原件并交还可用结果"
+REOPEN_LOSS = "计入每批开工和首次准备后，合计没有净节省"
 
 
 def template(method=None):
@@ -324,7 +325,7 @@ def _switching_scope(trial):
     need(
         trial["metric"] == "steps"
         and isinstance(item, dict)
-        and set(item) == {"uses", "before_setup", "after_setup", "basis"}
+        and set(item) - {"reopen"} == {"uses", "before_setup", "after_setup", "basis"}
         and useful(item["basis"]),
         "switching 仅用于步骤对照，需本批笔数、双方一次性准备步数和可核实的复用依据",
     )
@@ -333,14 +334,14 @@ def _switching_scope(trial):
         all(type(n) is int and n >= 0 for n in (uses, old, new)) and uses > 0,
         "本批 uses 须为正整数，before_setup、after_setup 须为非负整数",
     )
-    return uses, old, new
+    sizes, start_old, start_new = journey.batches(item)
+    return uses, old + len(sizes) * start_old, new + len(sizes) * start_new
 
 
 def _batch_costs(trial):
     """Keep every path's own setup and unit cost. Index 0 is the incumbent."""
-    yield trial["before"], trial["switching"]["before_setup"]
-    for other in trial.get("alternatives", []):
-        yield other["before"], other.get("setup")
+    sizes, _, _ = journey.batches(trial["switching"])
+    return journey.priced(journey.rates(trial), len(sizes))
 
 
 def _best_batch(trial, uses):
@@ -393,7 +394,7 @@ def step_target(trial, before=None, *, batch_limit=None):
 
 
 def switching_estimate(trial, after, *, group_paths=()):
-    """Project a per-item count. One-time setup is outside that count on both paths."""
+    """Project per-item counts plus one-time and recurring setup on both paths."""
     scope = _switching_scope(trial)
     if not scope:
         return None
@@ -401,11 +402,17 @@ def switching_estimate(trial, after, *, group_paths=()):
     after += journey.outside(trial)
     before_total = old + uses * trial["before"]
     after_total = new + uses * after
-    paths = group_paths or tuple(_batch_costs(trial))
-    first, last, incomplete = _saving_window(paths, new, after)
+    sizes, start_old, start_new = journey.batches(trial["switching"])
+    paths = journey.priced(journey.rates(trial, group_paths), len(sizes))
+    # Restarting can erase earlier savings. A single monotone threshold
+    # would be misleading across independently observed batches.
+    first, last, incomplete = (
+        _saving_window(paths, new, after) if len(sizes) == 1 else (None, None, False)
+    )
     best, index = _best_batch(trial, uses)
     setup_limit = min(
-        setup + uses * (unit - after) - 1 for unit, setup in paths if setup is not None
+        setup + uses * (unit - after) - len(sizes) * start_new - 1
+        for unit, setup in paths if setup is not None
     )
     estimate = dict(
         estimated=True,
@@ -416,6 +423,12 @@ def switching_estimate(trial, after, *, group_paths=()):
         first_saving_use=None if incomplete else first,
         max_after_setup=setup_limit if setup_limit >= 0 else None,
     )
+    if "reopen" in trial["switching"]:
+        estimate.update(
+            openings=len(sizes),
+            before_open_total=len(sizes) * start_old,
+            after_open_total=len(sizes) * start_new,
+        )
     if len(paths) > 1:
         estimate.update(
             last_saving_use=None if incomplete else last,
@@ -428,7 +441,7 @@ def switching_estimate(trial, after, *, group_paths=()):
         for i, other in enumerate(trial["alternatives"], 1):
             if "setup" in other:
                 continue
-            per_batch = uses * other["before"]
+            per_batch = uses * other["before"] + len(sizes) * other.get("reopen", 0)
             # The unknown setup is non-negative. Only investigate it when
             # it can change which path wins, never impute a zero setup.
             if per_batch >= best:
@@ -537,7 +550,7 @@ def check_context(name, trial, sources, *, record=None, require_paths=False):
     for other in alternatives:
         need(
             isinstance(other, dict)
-            and set(other) - {"setup"} == {"peer", "url", "before"}
+            and set(other) - {"setup", "reopen"} == {"peer", "url", "before"}
             and useful(other["peer"])
             and isinstance(other["url"], str)
             and (
@@ -554,6 +567,14 @@ def check_context(name, trial, sources, *, record=None, require_paths=False):
             and (trial["metric"] != "blocked" or value <= 1),
             f"替代方案基线须符合同题指标的整数范围 {name}",
         )
+        shared = trial.get("switching")
+        if isinstance(shared, dict) and "reopen" in shared:
+            need(
+                type(other.get("reopen")) is int and other["reopen"] >= 0,
+                f"{name} 已按批计开工成本，替代路径也须填写每批 reopen 非负步数",
+            )
+        else:
+            need("reopen" not in other, f"{name} 先用 switching.reopen 列出同样的批次")
         if "setup" in other:
             need(
                 trial["metric"] == "steps"
@@ -615,7 +636,7 @@ def preview_notes(brief, ranked, routes, best_baseline, pending, best_batch):
     for name, (group, _, _) in routes.items():
         trial = brief["trials"][name]
         if "switching" in trial:
-            paths.setdefault(group, []).extend(_batch_costs(trial))
+            paths.setdefault(group, []).extend(journey.rates(trial))
     if brief.get("method") == "4.1":
         card["trial_mismatches"] = list(trial_mismatches(brief, ranked))
         card["similar_problems"] = list(
@@ -674,7 +695,7 @@ def preview_notes(brief, ranked, routes, best_baseline, pending, best_batch):
                     item["shared_with_history"] = list(overlap)
         if not pending and not best and "action" not in card and "journey" in item:
             # Only show a correction when this specific cost changed the decision.
-            if row["hold"] == OUTSIDE_LOSS:
+            if row["hold"] in (OUTSIDE_LOSS, REOPEN_LOSS):
                 card["action"] = item["journey"]["check"] + (
                     "保留指定题目，改进题内解法。" if brief.get("fixed") else "无法省掉这些步骤就换题。"
                 )
@@ -740,7 +761,11 @@ def qualify(brief, ranked, peers, *, preview=False, explain=False, prior_problem
             # A sibling must not bypass setup by dropping the original scope.
             scope = _switching_scope(trial) or ()
             original = _switching_scope(lead) or ()
-            if scope[:2] != original[:2]:
+            if scope[:2] != original[:2] or (
+                scope
+                and journey.batches(trial["switching"])[:2]
+                != journey.batches(lead["switching"])[:2]
+            ):
                 row["hold"] = f"本批笔数或基线准备与 {group} 不同，统一口径后复核"
                 continue
         elif name not in possible:
@@ -816,7 +841,7 @@ def qualify(brief, ranked, peers, *, preview=False, explain=False, prior_problem
         elif trials[name]["before"] > best_baseline[group]:
             row["hold"] = "同题已有损失更低的基线，需按更强的可行方法复核"
         elif group in best_batch and (
-            trials[name]["switching"]["before_setup"]
+            _switching_scope(trials[name])[1]
             + trials[name]["switching"]["uses"] * trials[name]["before"]
             > best_batch[group]
         ):
@@ -826,7 +851,12 @@ def qualify(brief, ranked, peers, *, preview=False, explain=False, prior_problem
         elif not better:
             row["hold"] = "同题优势未达到预设目标"
             trial = trials[name]
-            if journey.outside(trial) and trial["after"] <= step_target(trial) + journey.outside(trial):
+            if (
+                "reopen" in trial.get("switching", {})
+                and trial["before"] - trial["after"] - journey.outside(trial) >= trial["gain"]
+            ):
+                row["hold"] = REOPEN_LOSS
+            elif journey.outside(trial) and trial["after"] <= step_target(trial) + journey.outside(trial):
                 row["hold"] = OUTSIDE_LOSS
             elif (
                 "switching" in trial
@@ -967,7 +997,7 @@ def verify_result(brief, spec, review, scenes):
         if estimate:
             need(
                 reached,
-                f"软件内实测 {count} 步，外部每笔 {journey.outside(trial)} 步，按原定 {estimate['uses']} 笔和一次性准备预计"
+                f"软件内实测 {count} 步，外部每笔 {journey.outside(trial)} 步，按原定 {estimate['uses']} 笔和准备成本预计"
                 f"由已核实的最短路径 {estimate.get('best_total', estimate['before_total'])} 步变为 {estimate['after_total']} 步，"
                 "须同时达到单笔目标且本批有净节省",
             )

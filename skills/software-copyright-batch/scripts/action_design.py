@@ -259,7 +259,7 @@ def resolve(visual):
     return ActionDesign(study, study.options[winner], commands, messages, len(data["commands"]) - len(commands))
 
 
-def notes(design, visual, windows, literal):
+def notes(design, visual, windows, literal, *, wpf=False):
     """Transfer a decision, never the two observations or the input that led to it."""
     if design is None:
         sample = visual.get("specimen")
@@ -300,7 +300,7 @@ def notes(design, visual, windows, literal):
         yield (
             "参照 Commands.html 对照宽窄与失败状态。"
             + (
-                "WinUI 按钮引用 ScbCommandPrimary 或 ScbCommandSecondary。"
+                ("WPF" if wpf else "WinUI") + " 按钮引用 ScbCommandPrimary 或 ScbCommandSecondary。"
                 "ScbAction1 起依次为主操作、撤销、常规、菜单和危险命令的文字，缺项跳过。"
                 "保留系统控件模板，检查指针经过与按下状态的前景和底色。"
                 if windows else
@@ -310,11 +310,12 @@ def notes(design, visual, windows, literal):
         )
 
 
-def xaml(design):
+def xaml(design, *, wpf=False):
+    scalar = "sys" if wpf else "x"
     for n, command in enumerate(design.commands, 1):
-        yield f'  <x:String x:Key="ScbAction{n}">{escape(command.label)}</x:String>'
+        yield f'  <{scalar}:String x:Key="ScbAction{n}">{escape(command.label)}</{scalar}:String>'
     for key in MESSAGES:
-        yield f'  <x:String x:Key="ScbCommand{key.title()}">{escape(design.messages[key])}</x:String>'
+        yield f'  <{scalar}:String x:Key="ScbCommand{key.title()}">{escape(design.messages[key])}</{scalar}:String>'
     for style, fg, bg in (("Primary", "ScbOnPrimary", "ScbPrimary"), ("Secondary", "ScbOnSurface", "ScbSurface")):
         yield f'  <Style x:Key="ScbCommand{style}" TargetType="Button">'
         props = {
@@ -326,6 +327,9 @@ def xaml(design):
             "MinHeight": "32",
             "Padding": "13,5",
         }
+        if wpf:
+            # WPF exposes CornerRadius on Border, not Button. Keep the native template.
+            props.pop("CornerRadius")
         for name, val in props.items():
             yield f'    <Setter Property="{name}" Value="{val}"/>'
         yield "  </Style>"

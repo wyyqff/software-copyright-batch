@@ -5,6 +5,7 @@ import json
 import re
 import stat
 import unicodedata
+from collections import defaultdict
 from pathlib import Path
 
 ADVICE = {
@@ -24,10 +25,15 @@ ADVICE = {
     "M14": "章节引用超出实际操作章节数。按当前目录核对，必要时改用标题。",
     "M15": "同一套材料同时出现离线可用和必须联网的表述。区分首次激活、同步与本地功能。",
     "M16": "回放中的数值输入在本章未找到。核对示例参数、单位和小数点。",
-    "M17": "未在本章找到回放检查的数值结果。核对示例输出，必要时说明换算和舍入。",
+    "M17": "本章未找到对应数值或同单位读数不符。核对示例输出、正负号、换算和舍入。",
     "M18": "本章未提及实际下载格式。核对导出用途、扩展名和接收者的打开方式。",
     "M19": "回放涉及失败或禁用状态。补充如何修正、重试及确认恢复。",
     "M20": "回放依赖组合键或功能键。核实手册是否交代按键或可替代操作。",
+}
+
+PLATFORM_ADVICE = {
+    "M21": "正文与同图实测记录的单位相同，读数未对应。核对当前对象、正负号和是否已经应用。",
+    "M22": "两章的独有读数互相出现在对方正文。并排打开原图，核对图序、操作阶段和对应说明。",
 }
 
 LANGUAGES = {
@@ -65,6 +71,10 @@ PLATFORMS = {
     "苹果移动端": "(?<![a-z])ios|ipados|iphone",
 }
 NUMBER = re.compile(r"(?<![a-zA-Z0-9.])[-+]?\d+(?:\.\d+)?(?![0-9.])")
+QUANTITY = re.compile(
+    rf"({NUMBER.pattern})\s*(万元|元|件|箱|份|张|页|辆|套|条|人|次|小时|分钟|秒|"
+    r"千克|公斤|克|毫升|升|毫米|厘米|米|%|(?:mm|cm|kg|ml|mb|gb)(?![a-z]))"
+)
 
 
 def norm(value):
@@ -73,10 +83,35 @@ def norm(value):
     return unicodedata.normalize("NFKC", value).lower().strip()
 
 
-def numbers(value):
+def _numeric_text(value):
     # Keep the original sign. Ignore grouping commas only when they look like thousands.
-    raw = re.sub(r"(?<=\d),(?=\d{3}(?:\D|$))", "", norm(value))
-    return {n.rstrip("0").rstrip(".") if "." in n else n for n in NUMBER.findall(raw)}
+    return re.sub(r"(?<=\d),(?=\d{3}(?:\D|$))", "", norm(value).replace("−", "-"))
+
+
+def _decimal(n):
+    return n.rstrip("0").rstrip(".") if "." in n else n
+
+
+def numbers(value):
+    return {_decimal(n) for n in NUMBER.findall(_numeric_text(value))}
+
+
+def _quantity_conflicts(body, readings):
+    """A correct count or input elsewhere must not mask a different amount."""
+    actual = defaultdict(set)
+    for value, unit in QUANTITY.findall(_numeric_text(body)):
+        actual[unit].add(_decimal(value))
+    compared = False
+    conflicts = []
+    for index, reading in readings:
+        for value, unit in QUANTITY.findall(_numeric_text(reading)):
+            if unit not in actual:
+                continue
+            compared = True
+            if _decimal(value) not in actual[unit]:
+                conflicts.append(index)
+                break
+    return conflicts if compared else None
 
 
 def compact(value):
@@ -237,7 +272,7 @@ def check_scene(scene, body, location, add):
     for index, check in enumerate(checks, 1):
         expected = str(check.get("text", check.get("contains", "")))
         if hits := numbers(expected):
-            numeric_checks.append(index)
+            numeric_checks.append((index, expected))
             results.update(hits)
         if (
             re.search(
@@ -255,7 +290,9 @@ def check_scene(scene, body, location, add):
     if missing_inputs:
         add("M16", at("步骤", missing_inputs))
     if results and results.isdisjoint(actual):
-        add("M17", at("检查", numeric_checks))
+        add("M17", at("检查", [i for i, _ in numeric_checks]))
+    elif mismatch := _quantity_conflicts(body, numeric_checks):
+        add("M17", at("检查", mismatch))
     if formats:
         add(
             "M18",
@@ -335,7 +372,69 @@ def review(cfg, scenes=None):
     }
 
 
-def review_case(case):
+def _platform_review(cfg, data, inventory):
+    """Use checked observations, not expected values or a second replay."""
+    result = review(cfg)
+    chapters = cfg["manual"]["chapters"]
+    readings = defaultdict(list)
+    for i, task in enumerate(inventory, 1):
+        row = data["results"][task]
+        readings[row["image"]].append((i, row["observed"]))
+
+    def add(code, location):
+        result["findings"].append(
+            {"code": code, "location": location, "advice": PLATFORM_ADVICE[code]}
+        )
+
+    def wording(text):
+        return " ".join(unicodedata.normalize("NFKC", text).split())
+
+    missing, bodies, markers = [], {}, defaultdict(set)
+    comparable = 0
+    for pos, chapter in enumerate(chapters, 1):
+        rows = readings.get(chapter["image"])
+        if not rows:
+            missing.append(pos)
+            continue
+        bodies[pos] = wording(chapter["body"])
+        mismatch = _quantity_conflicts(chapter["body"], rows)
+        if mismatch is not None:
+            comparable += 1
+        if mismatch:
+            add("M21", f"操作章节 {pos} · 实测模板 " + "、".join(map(str, mismatch)))
+        for _, value in rows:
+            mark = wording(value)
+            if 4 <= len(mark) <= 100 and any(c.isalpha() for c in mark):
+                markers[mark].add(pos)
+
+    # A shared label, bare number or a one-way cross-reference is not a swap.
+    links = defaultdict(set)
+    for mark, owners in markers.items():
+        if len(owners) != 1:
+            continue
+        token = re.compile(
+            r"(?<![A-Za-z0-9.+-])" + re.escape(mark) + r"(?![A-Za-z0-9.+-])"
+        )
+        owner = next(iter(owners))
+        links[owner].update(pos for pos, body in bodies.items() if token.search(body))
+    for first, targets in sorted(links.items()):
+        if len(targets) == 1:
+            second = next(iter(targets))
+            if first < second and links.get(second) == {first}:
+                add("M22", f"操作章节 {first} 与 {second}")
+
+    result["platform"] = {
+        "matched": len(bodies),
+        "unmatched": missing,
+        "observations": len(inventory),
+        "comparable": comparable,
+    }
+    result["checked" if comparable else "skipped"].append("M21")
+    result["checked" if len(links) > 1 else "skipped"].append("M22")
+    return result
+
+
+def review_case(case, *, platform=False, spec=None):
     base = Path(case)
 
     def linked(p):
@@ -355,6 +454,18 @@ def review_case(case):
             raise ValueError("配置为空")
         return data
 
+    if platform or spec is not None:
+        # An explicit request authorizes the same reads as platform_review.
+        # Do not silently fall back to a web replay when a record is stale.
+        import platform_review
+        from reuse_review import local
+
+        base = local(base)
+        cfg = read("project.json")
+        data, scope = platform_review._review(base, spec, None)
+        if cfg != read("project.json"):
+            raise ValueError("复核期间项目记录发生变化")
+        return _platform_review(cfg, data, scope.inventory)
     if linked(base) or not base.is_dir():
         raise ValueError("请使用普通项目目录")
     return review(read("project.json"), read("scenes.json", optional=True))
@@ -365,13 +476,29 @@ def main(argv=None):
         description="按填表参考与场景复核中文手册，只读且仅提供提示"
     )
     parser.add_argument("case", type=Path)
+    parser.add_argument(
+        "--platform",
+        action="store_true",
+        help="按同版 platform.json 逐章核对原生实测记录",
+    )
+    parser.add_argument("--spec", type=Path, help="原生实测所用规格，隐含 --platform")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     try:
-        result = review_case(args.case)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        result = review_case(args.case, platform=args.platform, spec=args.spec)
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+        RecursionError,
+        ImportError,
+    ):
         message = (
-            "未完成复核，请检查项目目录、project.json、可选的 scenes.json 及其结构。"
+            "未完成原生手册复核。请先用相同规格运行 platform_review.py，核实当前版本、记录和填表字段。"
+            if args.platform or args.spec is not None
+            else "未完成复核，请检查项目目录、project.json、可选的 scenes.json 及其结构。"
         )
         print(
             json.dumps({"error": message}, ensure_ascii=False) if args.json else message
@@ -380,10 +507,20 @@ def main(argv=None):
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:
-        print(
-            f"手册共 {result['chapters']} 章，匹配回放 {result['matched']} 章，发现 {len(result['findings'])} 条编辑建议。"
-        )
-        if result["matched"] < result["chapters"]:
+        native = result.get("platform")
+        if native:
+            print(
+                f"手册共 {result['chapters']} 章，原生记录关联 {native['matched']} 章，"
+                f"其中 {native['comparable']} 章有同单位数值可比。"
+                f"发现 {len(result['findings'])} 条编辑建议。未核网页回放，仍须看图。"
+            )
+            if native["unmatched"]:
+                print("未关联实测读数的章节", "、".join(map(str, native["unmatched"])))
+        else:
+            print(
+                f"手册共 {result['chapters']} 章，匹配回放 {result['matched']} 章，发现 {len(result['findings'])} 条编辑建议。"
+            )
+        if not native and result["matched"] < result["chapters"]:
             print(
                 "以下章节跳过 M16 至 M20，请另核实际操作",
                 "、".join(map(str, result["unmatched"])),

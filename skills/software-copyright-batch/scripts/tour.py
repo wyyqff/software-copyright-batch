@@ -644,7 +644,53 @@ def controls():
 </div>"""
 
 
+def batch_pilot():
+    """Optional local calculator for the single-path pilot example."""
+    costs = []
+    for key, label, default in (("setup", "首次配置", 0), ("open", "每批开工", 5)):
+        costs.append(f"""
+          <span>{label}</span>
+          <input id="jp-manual-{key}" aria-label="手工{label}步数" value="0" inputmode="numeric"/>
+          <input id="jp-tool-{key}" aria-label="工具{label}步数" value="{default}" inputmode="numeric"/>""")
+    return f"""
+    <div id="jp-bench" hidden>
+      <label class="jp-toggle">
+        <input type="checkbox" id="jp-expand" aria-controls="jp-extra"/>
+        <b>按批试算</b><span>换一批原件，重新开工还省步骤吗？</span>
+      </label>
+      <div id="jp-extra" hidden>
+        <div class="jp-prices">
+          <label for="jp-sizes">每批处理几笔</label>
+          <input id="jp-sizes" value="2,1" aria-describedby="jp-sizes-note"/>
+          <small id="jp-sizes-note">用逗号分隔。2,1 表示第一批两笔，下一批一笔。</small>
+          <div class="jp-pricing">
+            <span>步数</span><b>手工</b><b>工具</b>
+            {"".join(costs)}
+            <span>每笔全程</span><b>11</b><b id="jp-unit"></b>
+          </div>
+          <small>每批开工含首批。每笔全程沿用上方两项选择，不重复计入配置和开工。</small>
+        </div>
+        <div class="jp-forecast">
+          <div id="jp-alert" role="alert"></div>
+          <div id="jp-output" aria-live="polite" aria-atomic="true">
+            <div class="jp-tally"><b id="jp-volume"></b><strong id="jp-balance"></strong></div>
+            <table aria-label="计入配置和开工的步数">
+              <thead><tr><th scope="col">比较范围</th><th scope="col">手工</th><th scope="col">工具</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">首笔含准备</th><td id="jp-first-before"></td><td id="jp-first-after"></td></tr>
+                <tr id="jp-later"><th scope="row" id="jp-small"></th><td id="jp-next-before"></td><td id="jp-next-after"></td></tr>
+                <tr><th scope="row">全批合计</th><td id="jp-sum-before"></td><td id="jp-sum-after"></td></tr>
+              </tbody>
+            </table>
+            <p id="jp-guidance"></p>
+          </div>
+        </div>
+      </div>
+    </div>"""
+
+
 def render(folder, blind):
+    import proofroom
     from design_library import bookshelf
     from interaction_atlas import render as atlas
     from journey import lesson
@@ -652,29 +698,32 @@ def render(folder, blind):
 
     target = local_folder(Path.cwd() / folder)
     cap, changes, path = (
-        preview(target, key, blind) for key in ("captions", "changes", "path")
+        preview(target, key, blind, tune=key == "changes" and not blind)
+        for key in ("captions", "changes", "path")
     )
     nav, content, rules = manual()
     tabs = (
+        ("proof", "界面试排"),
         ("atlas", "操作比选"),
         ("domestic", "国内选题"),
         ("pilot", "全程试算"),
         ("review", "界面评审"),
-        ("controls", "按钮与反馈"),
+        ("controls", "按钮反馈"),
         ("guide", "工作流程"),
         ("sources", "设计资料"),
     )
     tabs = "".join(f'<a href="#{k}" data-section="{k}">{text}</a>' for k, text in tabs)
     header = ui.topbar(
         "软著设计室",
-        badge="V9.0",
+        badge="V10.0",
         extra=f'<span class="id-tag">{icon("lock-keyhole", 14)}本地导览</span>',
     )
     main = f"""
 <nav class="sections" aria-label="评审视图">{tabs}</nav>
 <main class="tour">
+<section id="proof" class="sheet">{proofroom.demo(None if blind else changes)}</section>
 <section id="atlas" class="sheet">{atlas()}</section>
-<section id="pilot" class="sheet">{lesson()}</section>
+<section id="pilot" class="sheet">{lesson()}{batch_pilot()}</section>
 <section id="review" class="sheet">{review()}{examples(cap, changes, path)}</section>
 <section id="domestic" class="sheet">{field_cases()}</section>
 <section id="controls" class="sheet">{controls()}</section>
@@ -686,7 +735,7 @@ def render(folder, blind):
     html = ui.document(
         "软著设计室 · 使用导览",
         header + main,
-        css=ui.asset("tour.css") + ui.asset("interaction-atlas.css") + ui.asset("journey.css") + rules,
+        css=ui.asset("tour.css") + ui.asset("interaction-atlas.css") + ui.asset("journey.css") + ui.asset("proofroom.css") + rules,
         body_class="intro",
         script_file="tour.js",
     )

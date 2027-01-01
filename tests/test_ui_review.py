@@ -50,6 +50,9 @@ CASES = {
     "U25": '<input role="combobox" aria-activedescendant="missing-option">'
     '<input role="combobox" aria-activedescendant="old-option">'
     '<div inert><div id="old-option" role="option">旧项</div></div>',
+    "U26": '<div role="dialog" aria-modal="true" style="position:fixed;right:8px;top:18px;z-index:120">'
+    '<button style="width:80px;height:36px">提交</button>'
+    '<div style="position:absolute;inset:0;opacity:0"></div></div>',
 }
 SAFE = """<meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{background:white;color:black} button{min-height:30px;min-width:60px}</style>
@@ -75,7 +78,7 @@ SAFE = """<meta name="viewport" content="width=device-width,initial-scale=1">
 class Interface(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(set(CASES), set(ui_review.RULES))
-        self.assertEqual(len(CASES), 25)
+        self.assertEqual(len(CASES), 26)
 
     def test_entry_must_be_trusted_and_local(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -145,6 +148,29 @@ class Browser(unittest.TestCase):
         result = self.run_ui(SAFE)
         self.assertTrue(result["complete"], result["errors"])
         self.assertFalse(result["findings"], result["findings"])
+
+    def test_narrow_transparent_cover_is_localised_without_private_values(self):
+        result = self.run_ui("""
+            <style>
+              button,.veil {position:fixed;top:20px;left:10px;width:100px;height:40px}
+              .veil {top:70px;opacity:0}
+              @media(max-width:340px){.veil{top:20px}}
+            </style>
+            <button id="customer-name">客户信息</button>
+            <div class="veil">正在处理</div>
+            <button style="left:140px"><span>保存</span></button>
+            <div class="veil" style="left:140px;pointer-events:none"></div>
+            <button style="top:150px" id="ok">继续</button>
+            <label for="ok" style="position:fixed;top:150px;left:10px;width:100px;height:40px">继续</label>
+        """)
+        self.assertTrue(result["complete"], result["errors"])
+        (item,) = [r for r in result["findings"] if r["id"] == "U26"]
+        self.assertEqual(item["states"], ["窄屏"])
+        self.assertIn("(60, 40)", item["metric"])
+        self.assertIn("固定层 html", item["metric"])
+        self.assertNotIn(item["location"], item["metric"])
+        for secret in ("customer-name", "客户信息", "正在处理", "veil"):
+            self.assertNotIn(secret, str(result))
 
     def test_states_and_privacy(self):
         result = self.run_ui(

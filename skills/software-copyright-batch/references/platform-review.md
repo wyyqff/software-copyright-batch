@@ -36,7 +36,9 @@ $spec = Join-Path $W 'plans/alpha/spec.json'
 python -B scripts/flow.py visual $W --platform --id alpha
 python -B scripts/flow.py checklist $W --platform --id alpha --init
 # 由助手根据实际观察补完 platform.json 与重复复核
-python -B scripts/platform_review.py $C --spec $spec --json
+# 需要核手册时，同步核验平台实录和版本，按章节比对实测读数
+python -B scripts/manual_review.py $C --platform --spec $spec --json
+# 若只委托核验平台记录，上一步换成 python -B scripts/platform_review.py $C --spec $spec --json，核完即停
 python -B scripts/batch.py build "$W/batch" --mode native --only alpha
 python -B scripts/flow.py deliver $W --platform --only alpha
 # V4 解压本次 ZIP 到新目录，$copy 指向其中的 02_软件本体

@@ -458,6 +458,7 @@ def describe(intent, platform="auto", *, product_only=False):
                 "flow.py shortlist $W --id $id --explain",
             ),
             option("快速推演一笔全程，数字换成实际观察", "flow.py pilot --manual 11 --entry 4 --inside 5 --exit 3 --gain 3"),
+            option("每批都要开工时，改按实际批量试算", "flow.py pilot --manual 11 --entry 0 --inside 5 --exit 3 --gain 3 --batches '2,1' --open 5"),
             option("有同题优势且确认比对范围后定题", "flow.py rank $W --id $id"),
         ]
         by_stage["design"]["options"] = [
@@ -465,7 +466,9 @@ def describe(intent, platform="auto", *, product_only=False):
             option("按实际任务替换 compare，对照两条操作路径", "flow.py art --study compare"),
             option(
                 "填完样片和布局后先盲比", "flow.py visual $W --id $id --layout --blind"
-            )
+            ),
+            option("选定结构并填写项目样式后，拿同一笔内容试字号和用色",
+                   "flow.py visual $W --id $id --layout --tune"),
         ]
         by_stage["product"]["options"] = [
             option(
@@ -477,7 +480,7 @@ def describe(intent, platform="auto", *, product_only=False):
             by_stage["product"]["options"].append(
                 option(
                     "按 windows-utility.md 查窄窗主操作，缩放数字按实际填写",
-                    "flow.py window-fit $wide $narrow --scale 100 150",
+                    'flow.py window-fit $wide $narrow --scale 100 150 --map | Out-File "$W/窗口交叠定位.html" -Encoding utf8 -NoClobber',
                 )
             )
         if "platform-draft" in by_stage and platform == "windows":
@@ -509,7 +512,8 @@ def describe(intent, platform="auto", *, product_only=False):
         if platform != "auto":
             by_stage["product"]["options"].append(
                 option(
-                    "主工作区定稿后再复用样式",
+                    ("WinUI 3 按此命令，WPF 请将 art 的平台参数换成 wpf"
+                     if platform == "windows" else "主工作区定稿后再复用样式"),
                     f"flow.py art $W --id $id --platform {platform} --require-actions",
                 )
             )

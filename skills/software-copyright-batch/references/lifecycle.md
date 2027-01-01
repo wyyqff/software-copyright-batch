@@ -52,7 +52,7 @@ $C = Join-Path $W "batch/cases/$id"
 | 现成办法到底差在哪 | 联网读原文、失败与修复，填 `$P/brief.json` 的 `sources` 和 `topics`。`flow shortlist $W --id $id --explain` 查入围理由，按题名补齐 `trials` |
 | 值不值得继续 | 先按[取数与交还](journey.md)算首笔，再按[同题对照](research-review.md)核实实际改善，`flow rank $W --id $id` 保留选中任务和样本。同一批次依次定案，后续项目能看到已选问题 |
 | 用户该怎样操作 | 选择[两种操作方式](art.md)，用 `flow art --study compare --json` 获取待填字段与检查问题，按实际任务换掉 compare。在[设计索引](design-library.md)查一处相关细节，补齐新计划的 `visual.interaction` 与 `visual.identity`。保留其他视觉字段 |
-| 一眼能否找到操作对象 | 按[视觉规划](visual-plan.md)先用一条会让结论反转的样本决定看什么。将脱敏信息放入 `visual.specimen`，按内容选 `views`，给三案补 `grid` 和 `compact`。`flow visual $W --id $id --layout --blind` 试读宽窄窗口，再确定选择。定稿后用 `flow art $W --id $id --platform windows` 导出桌面视觉规范和命令试排 |
+| 一眼能否找到操作对象 | 按[视觉规划](visual-plan.md)先用一条会让结论反转的样本决定看什么。将脱敏信息放入 `visual.specimen`，按内容选 `views`，给三案补 `grid` 和 `compact`。`flow visual $W --id $id --layout --blind` 试读宽窄窗口，再确定选择。选好结构和初始用色，用 `--layout --tune` [试排项目](art.md#在项目内容上试排)。定稿后 `flow art $W --id $id --platform windows` 导出 WinUI 3 规范及命令试排。WPF 将 art 平台改成 `wpf` |
 | 哪项结果应先实现 | 在 `spec.json` 沿用 `topic`。填 `name/version`、`users/data`、`design/layout` 和 `architecture/difference/license_review`。按[业务能力](capabilities.md)与[同一任务八个环节](utility-depth.md)补 `benchmarks/capabilities` 与 `visual`。`flow design $W --id $id` 核对规格，汇入 `features` 并列出联动关系 |
 
 ## 实现和实测

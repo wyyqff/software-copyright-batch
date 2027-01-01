@@ -1,16 +1,20 @@
-# 软著产品设计与交付 · V9.0
+# 软著产品设计与交付 · V10.0
 
 给 Codex 一个方向，先查国内哪些人反复遇到同一个麻烦，现成办法能不能直接帮他们办完。只为有证据、有实际缺口的工作做工具。默认每款软件单独交付一个中文 ZIP。也可单独做选题、改软件或整理材料初稿。
 
-[开始使用](#一句话开始)　·　[本地交互导览](#先看怎么做)　·　[Skill 入口](skills/software-copyright-batch/SKILL.md)　·　[本版改进与依据](docs/iteration-v9.md)　·　[安装](#安装)
+[开始使用](#一句话开始)　·　[本地交互导览](#先看怎么做)　·　[Skill 入口](skills/software-copyright-batch/SKILL.md)　·　[本版改进与依据](docs/iteration-v10.md)　·　[安装](#安装)
 
-![操作比选，时间区间与事件目录同时显示一处调整](docs/atlas-v9.png)
+![界面试排，原创校样和可即时调整的项目样式](docs/studio-v10.png)
+
+**怎样看出设计改得值不值？** 拿同一笔材料，调整字号、行高、间距和配色，再试长标题、窄窗与大字号。导览可以标记三张校样并撤销。点击下方“用改稿明细试排”，直接在[费用表上调字号](docs/tune-v10.png)。做项目时，在选好的布局上试排自己的内容，导出基础参数，接到 [WPF、WinUI 3 或网页](skills/software-copyright-batch/references/art.md#在项目内容上试排)。
+
+**同样三笔工作，为什么一次处理省四步，分两批却多一步？** 每批重新准备要花五步。V10 的[全程试算](skills/software-copyright-batch/references/journey.md)分开算首次配置、每批开工和逐笔处理。估算用来找最容易失效的假设。
 
 **工具内省了六步，为什么反而更慢？** 只算核对需要 5 步。加上每笔取数 4 步、回填 3 步，全程就是 12 步，比原来的 11 步还多。V9 把这些动作接入选题、续做和成品复核。[试算画面](docs/journey-v9.png) · [算法与用法](skills/software-copyright-batch/references/journey.md)
 
 **为什么有人求助，仍然放弃立项？** 看[国内四个案例](docs/domestic-v8.png)。几万张照片可能只整理一次。合并打印缺少的功能，在制作 PDF 时就能解决。新委托先核工作触发频率、日常输入、独立用户和现成路径。[筛选方法](skills/software-copyright-batch/references/demand.md)
 
-**怎么让每款软件用起来不一样？** 先拿同一份内容试两种操作，再比较布局。单件转换、批量处理、原文对照、画布、时间轴和连续录入各有自己的试法。可以[看按钮与错误反馈](docs/controls-v8.png)，或检索[340 篇文章与 477 份组件指南](skills/software-copyright-batch/references/design-library.md)。示例只演示判断过程，软件外观依据各自的使用场景设计。
+**怎么让每款软件用起来不一样？** 先拿同一份内容[试两种操作](docs/atlas-v9.png)，再比较布局。单件转换、批量处理、原文对照、画布、时间轴和连续录入各有自己的试法。可以[看按钮与错误反馈](docs/controls-v8.png)，或检索[340 篇文章与 477 份组件指南](skills/software-copyright-batch/references/design-library.md)。示例只演示判断过程，软件外观依据各自的使用场景设计。
 
 **默认用代码导入和验证。** 按[隔离实测说明](skills/software-copyright-batch/references/windows-offscreen.md)核对宽窄布局，不操作用户键盘和鼠标，不向真实业务库写入。正式验收与演示证据分开。
 
@@ -32,7 +36,7 @@
 
 ```powershell
 $flow = 'skills/software-copyright-batch/scripts/flow.py'
-$out = Join-Path $env:TEMP 'software-copyright-batch-v9'
+$out = Join-Path $env:TEMP 'software-copyright-batch-v10'
 python -B $flow preview $out --tour
 ```
 
@@ -40,11 +44,12 @@ python -B $flow preview $out --tour
 
 | 页面 | 可以亲手试的判断 |
 | --- | --- |
+| 界面试排 | 切换校样、标记与撤销。用长标题和窄窗看信息能否读全，检查四组对比度，导出不含校样的参数 |
 | 操作比选 | 同一条件改变两种做法。把“路口”提前一秒收尾，检查下一段是否被意外移动。可切换另外五类任务和模拟窄窗 |
-| 全程试算 | 改变能否直接读取原件、交还原格式，观察同一工具怎样从每笔多做一步变为少做六步 |
+| 全程试算 | 勾选直接读取原表，保留手工回填。展开“按批试算”，把批次从 `2,1` 改为 `3`，看节省的步数如何变化 |
 | 界面评审 | 在同一组数字上切换卡片和图纸。扣除门洞后，增费最多的项目从展墙换成运输，六项合计从 +1,110 元变为 +210 元。下方可继续试字幕、改稿和笔迹三个布局样例 |
 | 国内选题 | 读表格合并、相片整理、表内图片和双面打印四个公开案例。找出哪条原文足以淘汰候选，哪条只是征集意见 |
-| 按钮与反馈 | 输入 10 米，核对提示与保留的旧结果。改为 2 米，应用，再撤销。检查未受影响的费用 |
+| 按钮反馈 | 输入 10 米，核对提示与保留的旧结果。改为 2 米，应用，再撤销。检查未受影响的费用 |
 | 工作流程 | 选择委托范围和目标平台，查每步要做出的决定、命令和完成条件 |
 | 设计资料 | 按标题、八个主题或来源筛选。选择主题后查看建议改法和相应验收动作。打开原文才联网 |
 
@@ -121,8 +126,8 @@ Copy-Item -LiteralPath 'skills/software-copyright-batch' -Destination $dest -Rec
 
 ## 版本与回退
 
-V9.0 新计划增加日常复用复核并绑定取数和交接操作。V8.0 与更早工作区按原记录复算。旧项目不追填用户求助。保留旧版工作区和手改件，续做先查 `next`，只核历史成品用 `verify-history`。个人交付位置、工作区、身份和历史资料保存在仓库外。
+V10.0 增加实时试排、分批试算、窗口交叠图和手册读数对照。V9.0 的首笔成本与复用规则保留。V8.0 与更早工作区按原记录复算。旧项目不追填用户求助。保留旧版工作区和手改件，续做先查 `next`，只核历史成品用 `verify-history`。个人交付位置、工作区、身份和历史资料保存在仓库外。
 
-[升级前的 V8.0 分支](https://github.com/wyyqff/software-copyright-batch/tree/backup/v8.0-before-v9)可单独克隆用于恢复。回退前保存当前安装目录，按[回退步骤](docs/iteration-v5.md#回退)切换指令和脚本。旧版摘要复核见[版本边界](docs/iteration-v61.md#版本边界)。
+[升级前的 V9.0 分支](https://github.com/wyyqff/software-copyright-batch/tree/backup/v9.0-before-v10)可单独克隆用于恢复。回退前保存当前安装目录，按[回退步骤](docs/iteration-v5.md#回退)切换指令和脚本。旧版摘要复核见[版本边界](docs/iteration-v61.md#版本边界)。
 
-[维护方法](skills/software-copyright-batch/references/maintenance.md) · [V8 设计资料与国内选题](docs/iteration-v8.md) · [V5.1 改进](docs/iteration-v51.md) · [V5 设计与借鉴](docs/iteration-v5.md) · [V4.1 复盘](docs/iteration-v41.md) · [V4 来源](docs/sources-v4.md) · [早期研读索引](docs/reading-index.md)
+[维护方法](skills/software-copyright-batch/references/maintenance.md) · [V9 全程工作量](docs/iteration-v9.md) · [V8 设计资料与国内选题](docs/iteration-v8.md) · [V5.1 改进](docs/iteration-v51.md) · [V5 设计与借鉴](docs/iteration-v5.md) · [V4.1 复盘](docs/iteration-v41.md) · [V4 来源](docs/sources-v4.md) · [早期研读索引](docs/reading-index.md)

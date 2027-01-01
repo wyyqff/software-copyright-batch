@@ -2,7 +2,7 @@
 name: software-copyright-batch
 description: 用于从行业方向筛选中国大陆多类用户仍需反复手工解决的常见需求、严格排除同题软件、开发功能完整的 Windows 小工具或改进既有产品和界面、准备中国软件著作权登记材料初稿、核稿补正和逐项交付。也用于只评估可行性、比较已有布局、续做软著批次、设置今后交付位置或维护本 Skill。一般编程、纯法规问答和明确只用原版 software-copyright-materials 的委托不触发。
 metadata:
-  version: "9.0"
+  version: "10.0"
 ---
 
 # 先找常见且还没解决的事
@@ -13,7 +13,7 @@ metadata:
 
 ## 只走本次委托需要的路
 
-在技能目录运行 `python -B scripts/flow.py` 列出入口，下文简称 `flow`。`$W` 是当前工作区，`$id` 是获准处理的项目代号。`flow guide <委托>` 给出步骤和结束条件。只读当前一步需要的参考页。用户只想体验 Skill 时，用 `flow preview $out --tour` 在本地评审目录生成含操作比选、国内选题、全程试算、界面评审、按钮反馈、工作流程与设计资料的导览和三份虚构样片，给出导览链接即止。
+在技能目录运行 `python -B scripts/flow.py` 列出入口，下文简称 `flow`。`$W` 是当前工作区，`$id` 是获准处理的项目代号。`flow guide <委托>` 给出步骤和结束条件。只读当前一步需要的参考页。用户只想体验 Skill 时，用 `flow preview $out --tour` 在本地评审目录生成含界面试排、操作比选、国内选题、全程试算、界面评审、按钮反馈、工作流程与设计资料的导览和三份虚构样片，给出导览链接即止。
 
 - **有方向，要求做到成品**，用 `guide new`，走下方主流程。指定唯一题目加 `start --fixed`，只交软件用 `guide new --product-only`。款数按委托。只要选题建议或明确先别做，用 `guide assess` 和[选题方法](references/product-playbook.md)，给出依据、取舍和放弃条件就结束，不建档。
 - **有软件**，用 `guide upgrade`，按[现有项目](references/workflow.md)先盘点单个授权目录的入口、架构、数据与页面。沿用好用的操作，保留用户数据。只改界面或功能就做到实测。
@@ -37,7 +37,7 @@ metadata:
 
 按[同题对照](references/research-review.md)只试走最有希望的合格候选，最多三项。用最快可行手工办法挑战首选。先让另一视角优先找更强解法和被省略的成本。
 
-**第一次使用是否就会放弃？** 按[全程试算](references/journey.md)从原件到接收。新档在已有试走记录填写 `journey`，每次要做的导出、整理、手工回填和一次性配置分开。可用 `flow pilot --manual 11 --entry 4 --inside 5 --exit 3 --gain 3` 试算，换成实际数字。首笔亏、整批赚时先核实复用次数。把正常批、最棘手一笔分开看。不要把合成数据、纸面推演写成用户实测。
+**第一次使用是否就会放弃？** 按[全程试算](references/journey.md)从原件到接收。新档在已有试走记录填写 `journey`，分别算首次配置、每批开工和逐笔取数、操作、回填。可用 `flow pilot --manual 11 --entry 4 --inside 5 --exit 3 --gain 3` 试算，换成实际数字。首笔亏、整批赚时先核实复用次数。分批发生的工作用 `--batches '2,1' --open 5` 模拟再开工，按实际批量和双方成本替换。把正常批、最棘手一笔分开看。不要把合成数据、纸面推演写成用户实测。
 
 `rank` 后读 `next $W --only $id --json` 的首笔提示。先用最小样本检查主要收益。原件拿不到、损失不成立、结果送不回去或整程优势消失，先改路径，仍无优势就退回选题。不向用户索要例行确认。
 
@@ -47,17 +47,17 @@ metadata:
 
 **界面。** 对照两款相邻成熟产品的实际操作。按[工作台设计](references/ui-playbook.md)选 direct、queue、compare、canvas、timeline、form 之一，用 `flow art --study compare --json` 获取两种做法与空白字段。按[设计索引](references/design-library.md)查一个影响决定的细节，读相关原文。先拿同一笔原件试两种操作，再用 `visual --layout --blind` [盲比三种结构](references/visual-plan.md)。按真实对象、差别和误操作选择布局，保留关键数字、来源、范围、单位和纠正入口。不要把示意图、侧栏、卡片或配色当成通用模板。
 
-**实现。** 按[桌面方法](references/windows-utility.md)和[交互规范](references/art.md)写实测或推演所得的取舍。补齐 `visual.identity`、`visual.interaction`，用 `design` 核对规格。新档可用 `art $W --id $id --platform windows --require-actions` 导出样式及命令试排，按平台调整。检查主次、阻塞原因、处理中、失败与恢复。
+**实现。** 按[桌面方法](references/windows-utility.md)和[交互规范](references/art.md)写实测或推演所得的取舍。确定结构后补齐 `visual.identity`、`visual.interaction`，用 `visual $W --id $id --layout --tune` 在项目内容上试排。保留能改善阅读顺序与操作的选择，回写相应字段，用 `design` 核对。`art $W --id $id --platform windows --require-actions` 导出 WinUI 3 样式及命令，WPF 用 `--platform wpf`。检查主次、阻塞原因、处理中、失败与恢复。
 
 按[工程方法](references/engineering-playbook.md)在目标平台完成一次正常操作、拒绝、纠错和读回。**看过运行画面和交接结果，再展开其他页面。** 行业规则自行实现，按[复用审查](references/reuse-review.md)消除重复实现与串稿，保留许可和出处。按业务选型，优先 Windows 解压即用。少量演示数据可重置，与正式区隔离。
 
-**验收。** 同一组小样本覆盖各项能力。按[实图复核](references/design-review.md)检查长中文、窄窗、单项与全局、焦点、弹窗、返回位置。用代码重开并[读回交接物](references/export-review.md)。区分布局与系统交互、格式核验与目标程序实测、软件内操作与全程估算。未覆盖的行为明示。只复测受修复影响的部分。只做软件到此交接。
+**验收。** 同一组小样本覆盖各项能力。按[实图复核](references/design-review.md)检查长中文、窄窗、单项与全局、焦点、弹窗、返回位置。有控件表用 `window-fit --map` 查贴靠后的交叠。网页检查按钮是否被别的层截住。用代码重开并[读回交接物](references/export-review.md)。区分布局与系统交互、格式核验与目标程序实测、软件内操作与全程估算。未覆盖的行为明示。只复测受修复影响的部分。只做软件到此交接。
 
 ### 4　需要材料时，从同一版本写稿
 
 处理既有软件或指定材料时尊重原委托，不重新设立选题门槛。
 
-网页场景已写好但对照关系不清时，先用 `probe $W --id $id --plan-only` 查计划。已有充分依据时直接回放。按[网页实测流程](references/lifecycle.md)或[原生与服务实测](references/platform-review.md)采集同版证据，整理可编辑初稿和 PDF。桌面版在隔离工作区执行代码，通过[原生证据定位](references/native-index.md)复看当前对象、改动前后和重开结果。已有控件表用 `window-fit` 比对贴靠与恢复。没有表就看离屏原图，不能接管用户桌面。源码、手册、截图和版本相符。未实机核页的稿件标明待核。
+网页场景已写好但对照关系不清时，先用 `probe $W --id $id --plan-only` 查计划。已有充分依据时直接回放。按[网页实测流程](references/lifecycle.md)或[原生与服务实测](references/platform-review.md)采集同版证据，整理可编辑初稿和 PDF。桌面版在隔离工作区执行代码，通过[原生证据定位](references/native-index.md)复看当前对象、改动前后和重开结果。按[手册核对](references/manual-review.md)比对同一对象、单位和前后读数，疑似配图互换时回到两张原图。源码、手册、截图和版本相符。未实机核页的稿件标明待核。
 
 默认完成[内置初稿](references/materials-draft.md)。明确同时走 [Fokkyp 原版](https://github.com/Fokkyp/SoftwareCopyright-Skill)时按[原版接口](references/materials-bridge.md)单独保存。遇到 `STOP_FOR_USER` 保留 `NEXT_ACTION`，只暂停需本人确认的分支。
 

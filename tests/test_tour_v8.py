@@ -54,16 +54,61 @@ class ReviewDesk(unittest.TestCase):
                         value,
                     )
 
+                self.assertTrue(page.locator("#proof").is_visible())
+                show("atlas")
                 self.assertTrue(page.locator("#atlas").is_visible())
                 page.locator('.at-case:visible .at-change').evaluate("el => el.click()")
                 self.assertIn("间隔 1 秒", page.locator(".at-case:visible").inner_text())
                 show("pilot")
                 diff = page.locator(".jp-case:visible strong")
                 self.assertEqual(diff.inner_text(), "多 1 步")
+                self.assertFalse(page.locator("#jp-extra").is_visible())
                 press("jp-read")
                 self.assertEqual(diff.inner_text(), "省 3 步")
+                press("jp-expand")
+
+                def compare_batches(sizes, exit_steps, tool_open=5, old_open=0, setup=0):
+                    code, raw = call(
+                        "pilot", "--manual", "11", "--inside", "5", "--entry", "0",
+                        "--exit", str(exit_steps), "--gain", "3", "--batches", sizes,
+                        "--open", str(tool_open), "--manual-open", str(old_open),
+                        "--setup", str(setup), "--json",
+                    )
+                    self.assertEqual(code, 0, raw)
+                    expected = json.loads(raw)
+                    for key, value in (
+                        ("first-before", expected["first_use"]["manual"]),
+                        ("first-after", expected["first_use"]["tool"]),
+                        ("sum-before", expected["best_known_manual"]),
+                        ("sum-after", expected["projected"]),
+                    ):
+                        self.assertEqual(page.locator("#jp-" + key).inner_text(), str(value))
+                    later = expected.get("smallest_return")
+                    self.assertEqual(page.locator("#jp-later").is_visible(), bool(later))
+                    if later:
+                        self.assertEqual(page.locator("#jp-next-before").inner_text(), str(later["manual"]))
+                        self.assertEqual(page.locator("#jp-next-after").inner_text(), str(later["tool"]))
+
+                compare_batches("2,1", 3)
+                self.assertEqual(page.locator("#jp-balance").inner_text(), "多 1 步")
+                self.assertIn("最多 4 步", page.locator("#jp-guidance").inner_text())
+                fill("jp-sizes", "2,0")
+                self.assertFalse(page.locator("#jp-output").is_visible())
+                self.assertIn("正整数", page.locator("#jp-alert").inner_text())
+                fill("jp-sizes", "3")
+                compare_batches("3", 3)
+                self.assertIn("第 2 笔", page.locator("#jp-guidance").inner_text())
                 press("jp-write")
                 self.assertEqual(diff.inner_text(), "省 6 步")
+                fill("jp-sizes", "2，3，1")
+                fill("jp-tool-setup", "4")
+                fill("jp-tool-open", "3")
+                fill("jp-manual-open", "1")
+                compare_batches("2,3,1", 0, 3, 1, 4)
+                press("jp-expand")
+                self.assertFalse(page.locator("#jp-extra").is_visible())
+                self.assertEqual(diff.inner_text(), "省 6 步")
+                press("jp-expand")
                 show("review")
                 total = page.locator(".total:visible b")
                 self.assertEqual(total.inner_text(), "+1,110 元")
@@ -99,7 +144,7 @@ class ReviewDesk(unittest.TestCase):
                     links and all(x.startswith("https://www.uisdc.com/") for x in links)
                 )
                 page.set_viewport_size({"width": 390, "height": 820})
-                for tab in ["sources", "domestic", "controls", "guide", "pilot", "atlas", "review"]:
+                for tab in ["sources", "domestic", "controls", "guide", "pilot", "atlas", "review", "proof"]:
                     show(tab)
                     self.assertTrue(
                         page.evaluate("document.documentElement.scrollWidth <= innerWidth"),

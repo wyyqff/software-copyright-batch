@@ -653,7 +653,7 @@ def identity_proof(plan):
     return control, card, art.css(values) + ui.asset("identity.css")
 
 
-def layout_page(visual, *, modern, blind, example=False, existing=False):
+def layout_page(visual, *, modern, blind, example=False, existing=False, tune=False):
     visual_plan.validate_layout(visual, modern=modern, distinct=not existing)
     specimen = visual["specimen"] if modern else None
     choice = visual.get("choice")
@@ -676,21 +676,32 @@ def layout_page(visual, *, modern, blind, example=False, existing=False):
         if modern and not blind and "identity" in visual
         else ("", "", "")
     )
+    editor = ""
+    if tune:
+        need(modern and not blind and "identity" in visual,
+             "试排需先确定布局、写清取舍和 visual.identity。匿名比选不加载项目样式。")
+        from proofroom import panel
+
+        editor = panel(visual["identity"])
+        proof = proof.replace("项目用色与排版", "原始项目用色与排版", 1)
+        custom += ui.asset("proofroom.css")
     top = ui.topbar("设计评审", badge=label, extra=control + extra)
     page = ui.document(
         "布局比选 · " + head,
-        top + compare(visual, specimen, blind, proof),
+        top + compare(visual, specimen, blind, proof) + editor,
+        script_file="proofroom.js" if tune else None,
         css=ui.asset("workbench.css") + custom,
         body_class="layouts",
     )
     return page, blind
 
 
-def preview(folder, sample, blind, *, source=None, images=None, task=None):
+def preview(folder, sample, blind, *, source=None, images=None, task=None, tune=False):
     """Review a bundled example or one explicit local design. No other files are inspected."""
     from delivery import local_folder
 
     dest = local_folder(Path.cwd() / folder)
+    need(not tune or (images is None and not blind), "试排只用于已定案布局，不能修改实图或匿名比选")
     if images is not None:
         import screenshot_compare
 
@@ -719,12 +730,14 @@ def preview(folder, sample, blind, *, source=None, images=None, task=None):
         blind=blind,
         example=source is None,
         existing=source is not None,
+        tune=tune,
     )
     dest.mkdir(parents=True, exist_ok=True)
     return publish(dest, "布局比选示例" if source is None else "布局比选", raw)
 
 
-def sheet(base, plan, case, layout, platform, *, blind=False):
+def sheet(base, plan, case, layout, platform, *, blind=False, tune=False):
+    need(not tune or layout and not blind, "试排只用于已定案的 --layout，不与 --blind 同用")
     import flow
 
     need(not (layout and platform), "比较规划线框用 --layout，不同时指定平台实图")
@@ -732,7 +745,7 @@ def sheet(base, plan, case, layout, platform, *, blind=False):
     if layout:
         spec, modern = flow.plan_spec(plan)
         need(spec.get("edition") == 4, "只有 V4 及以后的计划有三种线框")
-        page, anonymous = layout_page(spec.get("visual"), modern=modern, blind=blind)
+        page, anonymous = layout_page(spec.get("visual"), modern=modern, blind=blind, tune=tune)
         return publish(base, "布局比选" if anonymous else f"布局比选-{plan.name}", page)
     if platform:
         import platform_review

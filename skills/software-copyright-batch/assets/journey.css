@@ -57,3 +57,37 @@
 @media(forced-colors:active){
  .jp-row span{border:1px solid CanvasText}
 }
+
+/* Keep the single-case exercise readable until the reader compares batches. */
+#jp-bench {margin:18px 0 20px;border:1px solid var(--line);border-radius:7px;background:var(--paper);font-size:15px}
+.jp-toggle {display:grid;grid-template-columns:auto auto 1fr;align-items:center;gap:7px 12px;padding:17px 22px;cursor:pointer}
+.jp-toggle input {width:19px;height:19px;accent-color:var(--brand);margin:0}
+.jp-toggle b {font-size:17px;color:var(--brand)}
+.jp-toggle span,.jp-prices small {color:var(--sub);font-size:14px;line-height:1.65}
+#jp-extra {display:grid;grid-template-columns:minmax(0,44fr) minmax(0,56fr);border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+#jp-bench:has(:checked) + .jp-bottom {display:none}
+.jp-prices,.jp-forecast {padding:clamp(18px,2.6vw,38px);min-width:0}
+.jp-prices input {border:1px solid var(--line);border-radius:4px;background:var(--paper);color:var(--ink);padding:8px 10px;min-width:0;width:100%;font:inherit}
+#jp-bench input:focus-visible {outline:2px solid var(--outline);outline-offset:2px}
+.jp-prices input[aria-invalid=true] {border-color:var(--error)}
+#jp-sizes {margin:9px 0 5px}
+.jp-pricing {display:grid;grid-template-columns:auto repeat(2,minmax(0,1fr));gap:11px;align-items:center;margin:20px 0 14px}
+.jp-pricing input,.jp-pricing b {text-align:center}
+.jp-pricing b {font-weight:590}
+.jp-forecast {background:var(--soft);overflow-wrap:anywhere}
+.jp-tally {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px 16px}
+.jp-tally strong {color:var(--success);font-size:clamp(23px,2.35vw,36px);letter-spacing:-.035em}
+.jp-tally strong.jp-loss,#jp-alert {color:var(--error)}
+.jp-forecast table {margin:16px 0;border-collapse:collapse;width:100%;table-layout:fixed}
+.jp-forecast :is(th,td) {padding:11px 0;text-align:right;font-weight:490;border-bottom:1px solid var(--line)}
+.jp-forecast th:first-child {text-align:left;width:52%}
+.jp-forecast tbody tr:last-child > * {font-weight:670}
+#jp-guidance,#jp-alert {font-size:15px;line-height:1.8}
+@media(max-width:842px){
+ #jp-extra {grid-template-columns:minmax(0,1fr)}
+ .jp-toggle {grid-template-columns:auto 1fr;padding:15px 18px}
+ .jp-toggle span {grid-column:2}
+}
+@media(forced-colors:active){
+ .jp-prices input[aria-invalid=true] {outline:2px solid Mark}
+}

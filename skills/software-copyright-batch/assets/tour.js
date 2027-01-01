@@ -8,7 +8,7 @@
   const panels = [...document.querySelectorAll(".sheet")];
   const select = (id) => document.getElementById(id);
   function recall() {
-    const [key, platform] = (location.hash.slice(1) || "atlas").split("/");
+    const [key, platform] = (location.hash.slice(1) || "proof").split("/");
     const goal = goals.find((el) => slug(el) === key);
     const dest = goal ? "guide" : panels.find((item) => item.id === key)?.id || "review";
     if (goal) {
@@ -32,6 +32,79 @@
   for (const input of [...goals, ...modes]) input.addEventListener("change", bookmark);
   window.addEventListener("hashchange", recall);
   recall();
+
+  // The optional pilot uses the same fixed 11/5 example as journey.lesson.
+  // Keep first-time setup, each opening and each record separately priced.
+  const bench = select("jp-bench"), expand = select("jp-expand");
+  document.querySelector("#pilot .jp-bottom").before(bench);
+  bench.hidden = false;
+  function showBatches() {
+    select("jp-extra").hidden = !expand.checked;
+    if (!expand.checked) return;
+    const write = (id, value) => { select("jp-" + id).textContent = value; };
+    const inside = 5n + (select("jp-read").checked ? 0n : 4n)
+                     + (select("jp-write").checked ? 0n : 3n);
+    write("unit", inside);
+    const sizes = select("jp-sizes").value.split(/[,，]/).map(s => s.trim());
+    const positive = sizes.every(n => /^\d+$/.test(n) && BigInt(n) > 0n);
+    const fields = [...bench.querySelectorAll(".jp-pricing input")];
+    const flags = [positive, ...fields.map(el => /^\d+$/.test(el.value.trim()))];
+    [select("jp-sizes"), ...fields].forEach((el, i) => {
+      if (flags[i]) el.removeAttribute("aria-invalid");
+      else el.setAttribute("aria-invalid", "true");
+    });
+    select("jp-output").hidden = flags.includes(false);
+    if (flags.includes(false)) {
+      write("alert", positive ? "配置和开工步数请填零或正整数。" :
+        "每批笔数须为正整数，用逗号分隔，例如 2,1。");
+      return;
+    }
+    write("alert", "");
+    // Use integer arithmetic even when the product of valid counts exceeds 2^53.
+    const [oldSetup, newSetup, oldOpen, newOpen] = fields.map(el => BigInt(el.value));
+    const count = BigInt(sizes.length);
+    const batches = sizes.map(n => BigInt(n));
+    const uses = batches.reduce((a, b) => a + b);
+    const oldTotal = oldSetup + count * oldOpen + uses * 11n;
+    const newTotal = newSetup + count * newOpen + uses * inside;
+    const delta = oldTotal - newTotal;
+    const later = batches.slice(1).reduce((a, b) => a < b ? a : b, uses);
+    write("volume", count + " 批，共 " + uses + " 笔");
+    write("balance", delta > 0n ? "净省 " + delta + " 步" :
+      delta < 0n ? "多 " + (-delta) + " 步" : "步数相同");
+    select("jp-balance").classList.toggle("jp-loss", delta <= 0n);
+    write("first-before", oldSetup + oldOpen + 11n);
+    write("first-after", newSetup + newOpen + inside);
+    select("jp-later").hidden = count === 1n;
+    write("small", "后续最小批 " + later + " 笔");
+    write("next-before", oldOpen + later * 11n);
+    write("next-after", newOpen + later * inside);
+    write("sum-before", oldTotal);
+    write("sum-after", newTotal);
+    const available = oldTotal - newSetup - 1n;
+    // BigInt division truncates toward zero. The Python threshold rounds down.
+    const allowed = available < 0n ? (available - uses + 1n) / uses : available / uses;
+    const limit = allowed < 8n ? allowed : 8n;
+    const budget = oldTotal - newSetup - uses * inside - 1n;
+    let tip;
+    if (delta <= 0n && inside <= 8n && budget >= 0n) {
+      tip = "保持单笔操作不变，每批开工要从 " + newOpen + " 步减至最多 " + (budget / count) + " 步。";
+    } else if (limit < inside) {
+      tip = "每笔还需减少 " + (inside - limit) + " 步。先复核取数、交还和配置成本。";
+    } else if (count > 1n && oldOpen + later * 11n <= newOpen + later * inside) {
+      tip = "最小后续批次单独不省步骤。试试保留上批设置，减少重新开工的动作。";
+    } else if (count === 1n && newSetup + newOpen - oldSetup - oldOpen >= 11n - inside) {
+      const first = (newSetup + newOpen - oldSetup - oldOpen) / (11n - inside) + 1n;
+      tip = "第 " + first + " 笔才开始有净节省。核实同一人会不会处理到这一笔。";
+    } else {
+      tip = "单笔和合计都达标。每笔再多 " + (limit - inside + 1n) + " 步就会失去预定优势。";
+    }
+    write("guidance", tip);
+  }
+  for (const field of [select("jp-read"), select("jp-write"), ...bench.querySelectorAll("input")]) {
+    field.addEventListener("input", showBatches);
+  }
+  showBatches();
 
   // This local exercise never touches project state. Work in centimetres and fen.
   const metres = select("meters"), undo = select("undo-width"), status = select("field-status");

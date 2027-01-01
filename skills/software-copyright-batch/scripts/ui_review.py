@@ -45,6 +45,10 @@ RULES = {
         "活动项引用不可用",
         "筛选、翻页或虚拟列表回收后，同步当前项与实际存在的可见选项",
     ),
+    "U26": (
+        "操作区的五处采样均先命中其他元素",
+        "核对上层是否应拦截操作。为固定栏预留空间，装饰层让开命中区，退出浮层时同步撤掉遮罩",
+    ),
 }
 
 # Return structural locations and metrics only. No user text, values, URLs or IDs.
@@ -55,16 +59,60 @@ SCAN = r"""mode => {
     e.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
     e.getBoundingClientRect().width>0 && e.getBoundingClientRect().height>0;
   const visible = selector => all(selector).filter(shown);
-  const report = (id,e,metric='') => {
+  const locationOf = e => {
     const parts=[];
     for (let node=e; node && node!==document.documentElement; node=node.parentElement) {
       let n=1;
       for(let s=node.previousElementSibling;s;s=s.previousElementSibling)n++;
       parts.unshift(':nth-child('+n+')');
     }
-    rows.push({id, location:'html'+parts.map(p=>' > '+p).join(''), metric});
+    return 'html'+parts.map(p=>' > '+p).join('');
+  };
+  const focusWarnings=new Set();
+  const report = (id,e,metric='') => {
+    if(id==='U23')focusWarnings.add(e);
+    rows.push({id, location:locationOf(e), metric});
+  };
+  const dialogs=visible('dialog:modal,[role=dialog][aria-modal=true],[role=alertdialog][aria-modal=true]');
+  // Sample the live hit-test stack, not visual contrast. No focus, click or scroll.
+  // Require the target itself to be in the stack: clipped, offscreen, inert and
+  // intentionally pointer-transparent elements are not evidence of an overlay.
+  const checkHits = () => {
+    const commands='button,a[href],summary,input:is([type=button],[type=submit],[type=reset],[type=image]),[role=button],[role=tab],[role=menuitem]';
+    for(const e of visible(commands)){
+      if(focusWarnings.has(e)||e.closest('[inert],[aria-hidden=true],[aria-disabled=true]')||
+         e.matches(':disabled')||getComputedStyle(e).pointerEvents==='none'||
+         (dialogs.length && !dialogs.some(d=>d.contains(e))))continue;
+      const r=e.getBoundingClientRect();
+      if(r.left<0||r.top<0||r.right>document.documentElement.clientWidth||
+         r.bottom>innerHeight||e.getClientRects().length!==1||r.width<8||r.height<8)continue;
+      const x=r.left+r.width/2,y=r.top+r.height/2;
+      let center=null;
+      const blocked=([u,v])=>{
+        const stack=document.elementsFromPoint(x+u*r.width,y+v*r.height);
+        const hit=stack[0];
+        if(!hit||!stack.includes(e)||e.contains(hit)||hit.contains(e)||
+           hit.closest('label')?.control===e)return false;
+        const popup=hit.closest('dialog[open],:popover-open,[role=menu],[role=listbox],[role=dialog],[role=alertdialog]');
+        if(popup&&!popup.contains(e))return false;
+        if(!u&&!v)center=hit;
+        return true;
+      };
+      if([[0,0],[-.25,0],[.25,0],[0,-.25],[0,.25]].every(blocked)){
+        let layer='普通层';
+        for(let p=center;p&&!p.contains(e);p=p.parentElement){
+          const position=getComputedStyle(p).position;
+          if(position==='fixed'||position==='sticky'){
+            layer=position==='fixed'?'固定层':'吸附层';
+            break;
+          }
+        }
+        report('U26',e,'中心 ('+Math.round(x)+', '+Math.round(y)+') CSS px 先命中'+layer+' '+locationOf(center));
+      }
+    }
   };
   if (mode==='narrow') {
+    checkHits();
     const width=document.documentElement.scrollWidth;
     if(width>innerWidth+1)report('U03',document.documentElement,width+'px');
     return rows;
@@ -226,7 +274,6 @@ SCAN = r"""mode => {
     if(clipped(e))report('U21',e,e.scrollWidth>e.clientWidth+1?'横向':'纵向');
   }
   const focus=document.activeElement;
-  const dialogs=visible('dialog:modal,[role=dialog][aria-modal=true],[role=alertdialog][aria-modal=true]');
   const top=dialogs.filter(d=>!dialogs.some(other=>d!==other&&d.contains(other)));
   if(top.length&&!top.some(d=>d.contains(focus)))report('U22',top.at(-1));
   const checkFocus=(target,label)=>{
@@ -273,6 +320,7 @@ SCAN = r"""mode => {
     if(ids.get(id)!==1||!shown(active)||active.closest('[aria-hidden="true" i],[inert]'))report('U25',e);
     else if(e===focus&&active!==focus)checkFocus(active,'活动项');
   }
+  checkHits();
   return rows;
 }"""
 
