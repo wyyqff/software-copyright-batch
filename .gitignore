@@ -12,6 +12,8 @@ __pycache__/
 *.docx
 *.pdf
 *.png
+# One public screenshot made solely from the documentation's synthetic sample.
+!/docs/layout-review-v41.png
 *.jpg
 *.jpeg
 **/cases/
@@ -20,6 +22,7 @@ __pycache__/
 **/last-run.json
 **/shots.json
 **/交付/
+**/交付设置.json
 **/草稿包/
 **/待核页/
 **/plans/

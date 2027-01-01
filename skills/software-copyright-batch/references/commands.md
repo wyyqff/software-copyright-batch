@@ -79,4 +79,4 @@ verify 仅用于本工具生成的本地可信包，检查归档结构、文件�
 
 ## 独立桌面或服务包
 
-上述 `build` 是核对包。需完整交接时按[平台实录](platform-review.md)填 `handoff` 和 `platform.json`，完成 Word 核页，再用 `flow.py deliver $B --standalone --only quiz` 及 `verify-delivery` 生成并复核独立 PDF 包。已有 `flow` 计划使用其真实 `$W` 和 `--platform`。已有离线网页不得当成桌面程序。没有启动授权时只做所获准的文档工作。
+上述 `build` 是核对包。需完整交接时按[平台实录](platform-review.md)填项目的 `handoff` 阅读提示与 `platform.json`，完成 Word 核页，运行 `flow.py deliver $B --standalone --only quiz`。按实际平台完成解压核对后，运行 `flow.py handoff $B --standalone --only quiz` 放到[交付位置](lifecycle.md#本机交付位置)。已有 `flow` 计划用实际 `$W` 和 `--platform`。已有离线网页不能当作桌面程序。没有启动授权时只做获准的文档工作。

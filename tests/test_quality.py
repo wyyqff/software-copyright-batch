@@ -47,11 +47,36 @@ class ProductQuality(unittest.TestCase):
         self.case = mini_case(self.base, "alpha")
 
     def test_step_claim_is_counted_in_same_task(self):
-        row = {"scene": "01.png", "record": "现场操作", "result": "早班", "observed": 2}
+        row = {"scene": "04.png", "record": "现场操作", "result": "早班", "observed": 2}
         with self.assertRaisesRegex(ValueError, "步骤"):
             discovery.verify_result(
                 self.brief, self.spec, {"advantage": row}, self.scenes
             )
+
+    def test_finishing_on_a_contradicted_downstream_result_does_not_count(self):
+        self.scenes.insert(
+            4,
+            dict(
+                file="stale.png",
+                flow="调整发车",
+                features=["安排班次", "更新检票口"],
+                steps=[dict(action="wait", selector="#gate")],
+                checks=[
+                    dict(feature="安排班次", selector="#route", text="早班"),
+                    dict(feature="更新检票口", selector="#gate", text="西侧"),
+                ],
+            ),
+        )
+        claim = dict(scene="stale.png", result="早班", observed=4, record="仅保留主值")
+        with self.assertRaisesRegex(ValueError, "计步终点"):
+            discovery.verify_result(
+                self.brief, self.spec, dict(advantage=claim), self.scenes
+            )
+        # Earlier valid evidence remains true of that exact capture.
+        claim["scene"] = "04.png"
+        discovery.verify_result(
+            self.brief, self.spec, dict(advantage=claim), self.scenes
+        )
 
     def test_benchmark_cannot_be_replaced_by_simpler_task(self):
         self.spec["benchmarks"][0]["initial"] = "不再使用原始样本"
@@ -138,7 +163,7 @@ class ProductQuality(unittest.TestCase):
 
         kit, _ = product_review.make(self.case, self.spec, self.scenes, [])
         kit["advantage"] = dict(
-            observed=1, scene="01.png", result="早班", record="按实测走完一次"
+            observed=4, scene="04.png", result="早班", record="按实测走完一次"
         )
         with self.assertRaises(ValueError):
             product_review.check(self.plan, self.case, kit, self.scenes)

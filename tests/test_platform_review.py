@@ -194,6 +194,90 @@ class PlatformReview(unittest.TestCase):
             ):
                 self.check(data, path)
 
+    def test_v41_native_recovery_uses_the_same_declared_factor_as_the_browser(self):
+        import platform_review
+
+        path, data = self.modern()
+        spec = batch.load(path)
+        spec["method"] = "4.1"
+        spec["features"].append("分配站台")
+        spec["capabilities"]["outcomes"]["调整发车"]["分配站台"] = "二号"
+        batch.save(path, spec)
+        data["stamp"] = platform_review.template(self.case, path)["stamp"]
+        data["results"]["分配站台"] = dict(
+            image="3.png", control="站台", observed="二号"
+        )
+        trial = data["transition"]
+        trial["before"]["main"] = "早班"
+        with self.assertRaisesRegex(ValueError, "下游结果未还原"):
+            self.check(data, path)
+
+        spec["benchmarks"][0].update(
+            factor="分配站台", rule="早班一号站台走北侧，二号走东侧，晚班走西侧"
+        )
+        batch.save(path, spec)
+        fresh = platform_review.template(self.case, path)
+        self.assertEqual(fresh["transition"]["recovered"]["factor"], "")
+        data["stamp"] = fresh["stamp"]
+        for stage in ("before", "after", "error", "recovered"):
+            trial[stage]["factor"] = "二号" if stage == "recovered" else "一号"
+        self.assertTrue(self.check(data, path)["transition_checked"])
+        data["results"]["确定交接人"]["image"] = "2.png"
+        with self.assertRaisesRegex(ValueError, "下游结果"):
+            self.check(data, path)
+
+    def test_v41_success_may_precede_the_separate_failure_recovery(self):
+        import platform_review
+
+        path, data = self.modern("steps")
+        spec = batch.load(path)
+        spec["method"] = "4.1"
+        spec["capabilities"]["outcomes"]["调整发车"].update(
+            安排班次="晚班", 更新检票口="西侧"
+        )
+        batch.save(path, spec)
+        data["stamp"] = platform_review.template(self.case, path)["stamp"]
+        data["results"]["安排班次"].update(observed="晚班", image="1.png")
+        data["results"]["更新检票口"].update(observed="西侧", image="1.png")
+        data["advantage"].update(
+            image="1.png",
+            observed=2,
+            actions=["选班", "保存"],
+            record="改为晚班并复核检票口",
+        )
+        self.assertTrue(self.check(data, path)["comparison_checked"])
+        data["failure"]["corrected"] = "晚班"
+        with self.assertRaisesRegex(ValueError, "纠正"):
+            self.check(data, path)
+        data["failure"]["corrected"] = "早班"
+        data["results"]["更新检票口"]["image"] = "3.png"
+        with self.assertRaisesRegex(ValueError, "同一成功画面"):
+            self.check(data, path)
+
+    def test_v41_protected_object_is_not_a_new_result(self):
+        import platform_review
+
+        path, data = self.modern()
+        spec = batch.load(path)
+        spec["method"] = "4.1"
+        spec["benchmarks"][0].update(
+            preserve="B32 北侧", factor=dict(before="一号", recovered="二号")
+        )
+        batch.save(path, spec)
+        fresh = platform_review.template(self.case, path)
+        self.assertEqual(fresh["transition"]["before"]["preserve"], "")
+        data["transition"]["before"]["main"] = "早班"
+        self.assertEqual(len(fresh["results"]), 40)
+        data["stamp"] = fresh["stamp"]
+        for stage in ("before", "after", "error", "recovered"):
+            data["transition"][stage].update(
+                preserve="B32 北侧", factor="二号" if stage == "recovered" else "一号"
+            )
+        self.assertTrue(self.check(data, path)["transition_checked"])
+        data["transition"]["error"]["preserve"] = "B33 北侧"
+        with self.assertRaisesRegex(ValueError, "preserve"):
+            self.check(data, path)
+
     def test_failed_trial_cannot_reuse_an_earlier_picture(self):
         path, data = self.modern()
         data["visual"]["states"]["error"] = "0.png"

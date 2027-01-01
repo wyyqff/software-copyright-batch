@@ -33,7 +33,7 @@ python -B scripts/flow.py deliver $W --platform --only alpha
 # V4 解压本次 ZIP 到新目录，$copy 指向其中的 02_软件本体
 python -B scripts/platform_review.py $C --spec $spec --copy $copy --receipt "$C/delivery.json"
 # 由助手从副本实际启动、复测、退出，另存 $C/unpacked.json 后再核验原包
-python -B scripts/flow.py verify-delivery $W --platform --only alpha
+python -B scripts/flow.py handoff $W --platform --only alpha
 ```
 
 `checklist` 可重复指定已授权的 `--peer`。有旧记录时去掉 `--init` 对照当前模板。独立命令 `platform_review.py --template` 只在终端输出范围、摘要及空白记录。已有记录保留原件。V4 新项目带 `--spec`，核对规格名、版本、逐项预期、演示隔离和所有页面证据。旧规格按 `features` 核对。已有软件缺规格时省略 `--spec`，仅按手册章节核对，不能宣称已验证全部功能。
@@ -63,7 +63,11 @@ python -B scripts/flow.py verify-delivery $W --platform --only alpha
 }
 ```
 
-把这组字段放在 `transition`。先让核心和下游结果都发生变化。拒绝无效输入后，逐项核对两者仍等于上次有效值。可参照 [SQLite 的原子提交原则](https://www.sqlite.org/atomiccommit.html)另核实际持久化。纠正后换一笔有效输入，使主结果可辨，两个字段分别核对预定结果和恢复图。两项 `results.image` 均指向 `visual.states.recovered`，`observed` 对应恢复时的实际值。同时核对独立影响因素，不假定同一班次总有同一检票口。真实界面无法观察某一项时另选可核实的联动路径，仍缺证据就标明缺口。
+把这组字段放在 `transition`。先让核心和下游结果都发生变化。拒绝无效输入后，逐项核对两者仍等于上次有效值。可参照 [SQLite 的原子提交原则](https://www.sqlite.org/atomiccommit.html)另核实际持久化。纠正后换一笔有效输入，使主结果可辨，两个字段分别核对预定结果和恢复图。V4.0 的两项 `results.image` 均指向 `visual.states.recovered`。V4.1 未指定 `factor` 时，两项可共同指向 `after` 或共同指向 `recovered`。以实际达到约定结果的同一幕为准，不拼图。即使在“晚班／西侧”已完成日常任务，仍须保留后面的拒绝与纠正观测。`failure.corrected` 始终对应纠正幕的主值（此例为“早班”）。同时核对独立影响因素，不假定同一班次总有同一检票口。真实界面无法观察某一项时另选可核实的联动路径，仍缺证据就标明缺口。
+
+**V4.1 的条件与受保护对象。** `linked_feature` 必须对应本流程 `effect`。`preserve` 和 `factor` 选用方式见[业务能力](capabilities.md)。有声明时四幕模板会多出对应空栏，按实际画面逐字记录，不能抄预期。`preserve` 四次都应保持原值，`factor` 到纠正时才改变。若指定了第二条件，选主值恢复到初值、下游结果因该条件不同而改变的样本。例如上表改用“早班，一号站台，北侧”作起点，纠正时“早班，二号站台，东侧”。纯输入条件不进入 `results`。若 `factor` 引用独立能力，核对该能力的实际结果。指定 `factor` 时主值与联动值必须在纠正图中共同达到预期。`advantage` 的核心结果图不得早于该流程下游结果图，不能把起点或拒绝现场当成功。
+
+有当前版本的 `platform.json` 且四幕实图完整有序时，`visual --platform` 可标出变更与纠正过程。缺少状态时仍可先看手册图，不能据此认定已验收。
 
 ## V4 从本次交付包解压复测
 
@@ -71,7 +75,7 @@ python -B scripts/flow.py verify-delivery $W --platform --only alpha
 
 1. 启动前用上方 `--copy` 加 `--receipt` 核对独立副本、当前交付回执、输入摘要和软件清单。只打印空白实测模板。保留 `kind`、首条流程核心能力 `feature`、包摘要 `zip_sha256` 和绑定本次回执、规格与原实录的 `stamp`。
 2. 助手从解压目录实际启动，在 `launch` 记入口与启动现场。按首条流程的同一样本操作，在 `observed` 填实际读回的业务值，再与原实录对照。在 `stop` 记退出结果，服务另核端口。最后填 `verdict`。缺少观察的字段留空，不从规格或旧记录抄答案。
-3. 助手将记录另存为 `$C/unpacked.json`，原失败记录留在内部。换包或依据变动后重新解压复测。运行 `verify-delivery` 核对原包和本次实录。只有实测结论为 `pass` 且业务值与原实录一致才通过。`platform.json` 和 `unpacked.json` 均留在内部，不进 ZIP。
+3. 助手将记录另存为 `$C/unpacked.json`，原失败记录留在内部。换包或依据变动后重新解压复测。运行 `handoff` 核对原包与本次实录，并放到[本机交付目录](lifecycle.md#本机交付位置)。只检查时用 `verify-delivery`。只有实测结论为 `pass` 且业务值与原实录一致才通过。`platform.json` 和 `unpacked.json` 均留在内部，不进 ZIP。
 
 已有 `batch.py init $B` 创建的独立桌面或服务目录，其记录在 `$B/cases/<id>`，上述 `flow.py` 命令使用 `$B --standalone` 代替 `$W --platform`，`batch.py build` 直接使用 `$B`。V3 或无规格项目只用 `--copy` 比对，不传 `--receipt`，无规格再省略 `--spec`。解压记录核对和实机运行必须分别完成。原生路线不自动生成软件设计说明。
 

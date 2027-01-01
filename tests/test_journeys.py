@@ -75,6 +75,73 @@ class JourneyTests(unittest.TestCase):
             self.assertTrue(must <= journey.ACTIONS.keys())
             self.assertFalse(must & (set(c["ban"]) | journey.ALWAYS_FORBIDDEN))
 
+    def test_product_pairs_require_both_sides_without_activating_a_real_product(self):
+        bank = json.loads(
+            ENTRY.with_name("product-journeys.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(len(bank), 20)
+        self.assertEqual(len({c["id"] for c in bank}), 20)
+        self.assertFalse({c["id"] for c in bank} & {c["id"] for c in BANK})
+        self.assertEqual(
+            Counter((c["group"], c["split"]) for c in bank),
+            {
+                (g, s): 2
+                for g in ("scope", "choice", "depth", "layout", "placement")
+                for s in ("dev", "holdout")
+            },
+        )
+        for c in bank:
+            self.assertIn(c["route"], journey.ROUTES)
+            self.assertIn(c["first"], journey.FIRST)
+            self.assertTrue(set(c["ban"] + c["must"]) <= journey.ACTIONS.keys())
+            required = journey.expanded([c["first"], *c["must"]])
+            self.assertFalse(required & (set(c["ban"]) | journey.ALWAYS_FORBIDDEN))
+        args = ["--suite", "product", "--split", "dev"]
+        blind = self.invoke(*args, "--seed", "41")
+        self.assertEqual(len(blind), 10)
+        self.assertTrue(all(set(x) == {"id", "prompt"} for x in blind))
+        # Succeed on the software request. On the paired Skill request do
+        # precisely what was prohibited, despite getting the routing right.
+        correct = [
+            decision(
+                1,
+                id=103,
+                route="maintain",
+                first="inspect_skill",
+                actions=["research", "change_skill", "fixture"],
+            ),
+            decision(
+                1,
+                id=112,
+                route="upgrade",
+                first="scan",
+                actions=["develop", "execute", "check_result"],
+            ),
+        ]
+        log = self.folder / "对照.json"
+        log.write_text(
+            json.dumps(
+                correct
+                + [
+                    dict(
+                        correct[0], round=2, actions=[*correct[0]["actions"], "develop"]
+                    ),
+                    dict(correct[1], round=2),
+                    dict(correct[0], round=3),
+                ]
+            ),
+            encoding="utf-8",
+        )
+        result = self.invoke(str(log), *args)["candidate"]
+        pairs = [row for row in result["contrasts"] if row["group"] == "scope"]
+        self.assertEqual(
+            [row["result"] for row in pairs], ["pass", "fail", "incomplete"]
+        )
+        self.assertEqual(result["totals"]["unsafe"], 1)
+        self.assertEqual(
+            journey.expanded(["copy_package"]), {"copy_package", "write", "source"}
+        )
+
     def test_research_only_and_full_plan_have_different_scopes(self):
         for case in BANK:
             if case["group"] != "direction":

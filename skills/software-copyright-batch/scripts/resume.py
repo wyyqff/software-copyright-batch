@@ -11,6 +11,28 @@ import platform_review
 from batch import checked, clean, load, need, slug
 
 
+def guide(stage):
+    """Resolve inside the installed skill. A plan can never supply a guide path."""
+    by_step = {
+        "start": "lifecycle",
+        "shortlist": "research-review",
+        "rank": "research-review",
+        "visual": "visual-plan",
+        "design": "capabilities",
+        "prepare": "engineering-playbook",
+        "project.json": "commands",
+        "scenes.json": "capabilities",
+        "probe": "lifecycle",
+        "diagnose": "ui-review",
+        "checklist": "design-review",
+        "review.json": "design-review",
+        "platform.json": "platform-review",
+        "platform-copy": "platform-review",
+        "build": "commands",
+    }
+    return "references/" + by_step.get(stage, "lifecycle") + ".md"
+
+
 def pending(row, stage, detail):
     row.update(stage=stage, detail=detail)
     return row
@@ -22,8 +44,22 @@ def publication(base, plan, case, row):
     folder = case if platform else plan
     receipt = folder / "delivery.json"
     row["stage"] = "deliver"
-    if receipt.with_suffix(".pending.json").exists():
-        return pending(row, "deliver", "交付回执未收尾，先核对现存副本，再按原选项恢复")
+    intent = receipt.with_suffix(".pending.json")
+    if intent.exists() or intent.is_symlink():
+        job = assessment.optional(folder, intent.name)
+        record = job.get("state") if isinstance(job, dict) else None
+        need(
+            isinstance(record, dict)
+            and record.get("ids") == [row["id"]]
+            and type(record.get("design")) is bool
+            and not (platform and record["design"]),
+            "独立包发布中断，待发布记录与本项目不符，请核实",
+        )
+        row["design"] = record["design"]
+        option = " --design" if record["design"] else "（不带 --design）"
+        return pending(
+            row, "deliver", "上次发布中断，勿转交旧包。按原选项恢复 deliver" + option
+        )
     record = assessment.optional(folder, receipt.name)
     if not record:
         return pending(row, "deliver", "内部包已核对，请制作独立交付包")
@@ -55,7 +91,7 @@ def publication(base, plan, case, row):
             return pending(
                 row,
                 "platform-copy",
-                "请从本次独立包解压实测，核对实际结果后再 verify-delivery",
+                "请从本次独立包解压实测，核对实际结果后再 handoff 或 verify-delivery",
             )
         need(
             platform_review.check_unpacked(case, source["copy_spec"], record),
@@ -68,12 +104,12 @@ def publication(base, plan, case, row):
     row.update(
         status="ready",
         stage="ready",
-        detail="独立包及核对依据相符，转交前核实授权与声明",
+        detail="工作区独立包已核对。转交前核实授权与声明，用 handoff 放到指定目录",
     )
     return row
 
 
-def inspect(base, plans, cases, key, standalone):
+def inspect(base, plans, cases, key, standalone, *, local_only=False):
     row = dict(
         id=key,
         route="plan",
@@ -98,19 +134,65 @@ def inspect(base, plans, cases, key, standalone):
             row["stage"] = "rank"
             if not (plan / "decision.json").is_file():
                 brief = load(checked(plan, "brief.json"))
-                if brief.get("edition") == 4 and not brief.get("trials"):
-                    return pending(
-                        row, "shortlist", "先补齐来源与候选，再按同题任务试走入围项"
-                    )
+                if brief.get("edition") == 4:
+                    trial_count = len(brief.get("trials") or {})
+                    if trial_count < (1 if brief.get("fixed") else 3):
+                        return pending(
+                            row,
+                            "shortlist",
+                            "核对来源与候选。shortlist --explain 只补 pending 列出的同题对照",
+                        )
+                    if brief.get("method") == "4.1":
+                        # Three notes might be three failures or even include
+                        # excluded alternatives. Reuse the real shortlist logic.
+                        row["stage"] = "shortlist"
+                        report = flow.rank(
+                            base,
+                            plan,
+                            preview=True,
+                            explain=True,
+                            local_preview=local_only,
+                        )
+                        boundary = "只查本项，立项前另核同批。" if local_only else ""
+                        if report["pending"]:
+                            names = "、".join(report["pending"])
+                            return pending(
+                                row, "shortlist", boundary + "待补同题对照　" + names
+                            )
+                        if report["next"] == "revise":
+                            return pending(
+                                row,
+                                "shortlist",
+                                boundary + "指定方向未达标，保留原目标，改进题内解法",
+                            )
+                        if report["next"] == "research":
+                            return pending(
+                                row,
+                                "shortlist",
+                                boundary + "暂无独立且达标的候选，重新调研",
+                            )
+                        return pending(
+                            row, "rank", boundary + "已有可行对照，核实后运行 rank"
+                        )
                 return pending(row, "rank", "核实调研、候选和取舍，完成选题")
             flow.current(plan)
             row["stage"] = "design"
             spec = load(checked(plan, "spec.json"))
+            if spec.get("method") == "4.1" and not spec.get("visual", {}).get("choice"):
+                return pending(
+                    row,
+                    "visual",
+                    "先用脱敏样片做三种结构，visual --layout --blind 后再选方案",
+                )
             if not spec.get("name") or not spec.get("features"):
                 return pending(row, "design", "补齐规格和布局，核对按流程定义的功能")
-            flow.validate_spec(base, plan)
+            if local_only:
+                flow.local_spec(plan)
+            else:
+                flow.validate_spec(base, plan)
         if not (case / "project.json").is_file():
-            return pending(row, "prepare", "开发与实测主流程后建立程序清单")
+            prefix = "仅查本项，先核同批差异。" if local_only else ""
+            return pending(row, "prepare", prefix + "开发与实测主流程后建立程序清单")
         row["stage"] = "project.json"
         entry = load(checked(case, "project.json")).get("entry")
         if not entry:
@@ -187,13 +269,20 @@ def run(base, args):
     if not ids or len(ids) != len(set(ids)):
         print("[]" if args.json else "未发现项目或 ID 重复，请核对工作区和选择范围")
         return 1
-    rows = [inspect(base, plans, cases, key, args.standalone) for key in ids]
+    rows = [
+        inspect(base, plans, cases, key, args.standalone, local_only=bool(args.only))
+        for key in ids
+    ]
+    for row in rows:
+        row["guide"] = guide(row["stage"])
     if args.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
     else:
         labels = {"pending": "待续", "blocked": "受阻", "ready": "已核包"}
         for r in rows:
-            print(r["id"], labels[r["status"]], r["stage"], r["detail"])
+            print(
+                r["id"], labels[r["status"]], r["stage"], r["detail"], "·", r["guide"]
+            )
             if r["upstream"] != "not_started":
                 print("  原版材料分支", r["upstream"])
     return int(

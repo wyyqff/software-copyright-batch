@@ -22,10 +22,11 @@ def valid_case(count=40):
     """Return fresh input dictionaries. Test data only, no software or real records."""
     first, second, third = "调整发车", "核对交班", "检查报表"
     route, gate, roster, report = "安排班次", "更新检票口", "核对值班表", "汇总缺班"
+    recipient, shortage = "确定交接人", "估算补班工时"
     outcomes = {
         first: {route: "早班", gate: "东侧"},
-        second: {roster: "小组甲"},
-        third: {report: "2"},
+        second: {roster: "小组甲", recipient: "甲组组长"},
+        third: {report: "2", shortage: "8 小时"},
     }
     spec = {
         "benchmarks": [
@@ -35,6 +36,8 @@ def valid_case(count=40):
                 "action": "调整为晚班",
                 "expected": "检票口改为西侧",
                 "failure": "时段冲突时不能覆盖现有安排",
+                "rule": "早班使用东侧检票口，晚班使用西侧检票口",
+                "effect": gate,
             },
             {
                 "flow": second,
@@ -42,6 +45,8 @@ def valid_case(count=40):
                 "action": "切换演示并重置",
                 "expected": "重开正式区仍显示小组甲",
                 "failure": "重置不应改写正式排班",
+                "rule": "交接人只取正式值班表中当班小组的组长",
+                "effect": recipient,
             },
             {
                 "flow": third,
@@ -49,6 +54,8 @@ def valid_case(count=40):
                 "action": "汇总未排班次",
                 "expected": "还缺两班",
                 "failure": "取消的班次不算在内",
+                "rule": "有效计划减已排班次得到缺班数，每缺一班补四小时",
+                "effect": shortage,
             },
         ],
         "capabilities": {
@@ -101,10 +108,22 @@ def valid_case(count=40):
             "feature": roster,
             "workspace": stage,
         }
-        add(second, stage, [q], reload=stage == "restored")
-    add(third, "summary", [{"selector": "#report", "text": "2", "feature": report}])
+        checks = [q]
+        if stage == "restored":
+            checks.append(
+                dict(selector="#recipient", text="甲组组长", feature=recipient)
+            )
+        add(second, stage, checks, reload=stage == "restored")
+    add(
+        third,
+        "summary",
+        [
+            {"selector": "#report", "text": "2", "feature": report},
+            {"selector": "#shortage", "text": "8 小时", "feature": shortage},
+        ],
+    )
     # Distinct metrics may legitimately show the same number.
-    for i in range(count - 4):
+    for i in range(count - 6):
         scene = scenes[i % len(scenes)]
         name = f"合成指标{i + 1}"
         outcomes[scene["flow"]][name] = "2"
@@ -140,7 +159,7 @@ output { margin-right: 12px; }
 <p>班次 <output id="route"></output>检票口 <output id="gate"></output></p>
 <p><output id="conflict"></output><output id="status">首次加载</output></p>
 <label>值班表 <input id="roster" readonly></label>
-<p>缺班 <output id="report"></output></p>
+<p>交接人 <output id="recipient"></output>缺班 <output id="report"></output>补班 <output id="shortage"></output></p>
 <nav aria-label="测试操作"></nav>
 <div id="metrics"></div>
 <script>
@@ -152,7 +171,10 @@ const change = night => {
     field('conflict').textContent = '';
 };
 state(localStorage.group || '空');
-if (localStorage.group) field('status').textContent = '重开，已读取正式记录';
+if (localStorage.group) {
+    field('status').textContent = '重开，已读取正式记录';
+    field('recipient').textContent = localStorage.group === '小组甲' ? '甲组组长' : '待排班';
+}
 const actions = {
     baseline: ['首次提交', () => change(false)],
     changed: ['调整为晚班', () => change(true)],
@@ -162,7 +184,11 @@ const actions = {
     demo: ['更新演示样本', () => state(localStorage.demo='演示修改')],
     reset: ['恢复演示样本', () => state(localStorage.demo='演示初始')],
     restored: ['读取正式样本', () => state(localStorage.group)],
-    summary: ['检查缺班', () => field('report').textContent = String(4-2)]
+    summary: ['检查缺班', () => {
+        const missing = 4 - 2;
+        field('report').textContent = String(missing);
+        field('shortage').textContent = String(4 * missing) + ' 小时';
+    }]
 };
 for (const [id, [label, fn]] of Object.entries(actions)) {
     const button = document.createElement('button');
@@ -344,6 +370,148 @@ class Capabilities(unittest.TestCase):
     def test_return_to_original_shift_cannot_keep_the_later_gate(self):
         self.scenes[3]["checks"][1]["text"] = "西侧"
         self.rejected("下游|联动|恢复")
+
+    def test_v41_rejects_copied_rules_and_unrelated_effects(self):
+        self.spec["method"] = "4.1"
+        first, second = self.spec["benchmarks"][:2]
+        capabilities.check(self.spec, self.scenes)
+        for field, value in (
+            ("rule", first["action"] + "。"),
+            ("rule", second["rule"]),
+            ("effect", "安排班次"),
+            ("effect", second["effect"]),
+            ("effect", ""),
+        ):
+            original = first[field]
+            first[field] = value
+            with self.subTest(field=field, value=value):
+                self.rejected("规则|操作|下游")
+            first[field] = original
+
+    def test_v41_requires_the_planned_dependency_and_one_consistent_result(self):
+        self.spec["method"] = "4.1"
+        first = self.spec["benchmarks"][0]
+        first["effect"] = "合成指标1"
+        self.rejected("下游联动")
+        first["effect"] = "更新检票口"
+        self.plan["outcomes"]["调整发车"]["更新检票口"] = "西侧"
+        self.rejected("共同达到预期")
+        self.plan["outcomes"]["调整发车"]["安排班次"] = "晚班"
+        proof = capabilities.witnesses(self.spec, self.scenes)
+        self.assertEqual(set(proof), set(self.spec["features"]))
+        self.assertEqual((proof["安排班次"], proof["更新检票口"]), (1, 1))
+        self.assertEqual(proof["确定交接人"], 7)
+        self.assertEqual(proof["估算补班工时"], 8)
+
+    def test_v41_an_initial_effect_cannot_substitute_for_the_actual_handoff(self):
+        self.spec["method"] = "4.1"
+        last = self.scenes[-1]
+        initial = last["checks"].pop(1)
+        last["features"].remove(initial["feature"])
+        self.scenes.insert(
+            -1,
+            dict(
+                file="initial.png",
+                flow=last["flow"],
+                features=[initial["feature"]],
+                steps=[dict(action="wait", selector=initial["selector"])],
+                checks=[initial],
+            ),
+        )
+        self.rejected("估算补班工时")
+
+    def test_v41_a_revised_main_value_invalidates_a_partial_handoff(self):
+        self.spec["method"] = "4.1"
+        last = self.scenes[-1]
+        self.scenes.insert(
+            -1,
+            dict(
+                file="start.png",
+                flow=last["flow"],
+                features=["汇总缺班"],
+                steps=deepcopy(last["steps"]),
+                checks=[deepcopy(last["checks"][0])],
+            ),
+        )
+        last["checks"][0]["text"] = "3"
+        self.rejected("汇总缺班")
+        # A later unchanged value is a valid continuation across two views.
+        last["checks"].pop(0)
+        last["features"].remove("汇总缺班")
+        self.assertEqual(capabilities.witnesses(self.spec, self.scenes)["汇总缺班"], 8)
+
+    def test_v41_wrong_core_does_not_carry_its_side_value_into_a_later_correction(self):
+        self.spec["method"] = "4.1"
+        last = self.scenes[-1]
+        earlier = deepcopy(last["checks"][:2])
+        earlier[0]["text"] = "3"
+        self.scenes.insert(
+            -1,
+            dict(
+                file="inconsistent.png",
+                flow=last["flow"],
+                features=[q["feature"] for q in earlier],
+                steps=deepcopy(last["steps"]),
+                checks=earlier,
+            ),
+        )
+        last["checks"].pop(1)
+        last["features"].remove("估算补班工时")
+        self.rejected("估算补班工时")
+
+    def test_v41_independent_factor_requires_a_measured_change_and_planned_values(self):
+        self.spec["method"] = "4.1"
+        first = self.spec["benchmarks"][0]
+        first.update(
+            factor="分配站台", rule="早班一号站台走东侧，二号走南侧，晚班走西侧"
+        )
+        self.plan["outcomes"]["调整发车"].update(分配站台="二号", 更新检票口="南侧")
+        self.spec["features"].append("分配站台")
+        for scene, value in zip(self.scenes, ("一号", "一号", "一号", "二号")):
+            scene["features"].append("分配站台")
+            scene["checks"].append(
+                dict(selector="#platform", feature="分配站台", text=value)
+            )
+        self.scenes[3]["checks"][1]["text"] = "南侧"
+        proof = capabilities.witnesses(self.spec, self.scenes)
+        self.assertEqual(
+            [proof[n] for n in ("安排班次", "更新检票口", "分配站台")], [3, 3, 3]
+        )
+        self.scenes[3]["checks"][-1]["text"] = "一号"
+        self.rejected("第二影响因素")
+        self.scenes[3]["checks"][-1]["text"] = "二号"
+        self.scenes[3]["checks"][1]["text"] = "西侧"
+        self.rejected("预期")
+        self.scenes[3]["checks"][1]["text"] = "东侧"
+        self.rejected("第二影响因素")
+
+    def test_v41_non_counted_input_and_protected_item_share_four_existing_scenes(self):
+        self.spec["method"] = "4.1"
+        self.spec["benchmarks"][0].update(
+            rule="二号站台早班走南侧，一号早班走东侧，晚班走西侧。保留相邻班次。",
+            factor=dict(before="一号", recovered="二号"),
+            preserve="B32 北侧",
+        )
+        for scene, value in zip(self.scenes, ("一号", "一号", "一号", "二号")):
+            scene["checks"].extend(
+                [
+                    dict(selector="#platform-label", text=value),
+                    dict(selector="#other-trip", text="B32 北侧"),
+                    dict(selector="#optional", value=""),
+                ]
+            )
+        self.plan["outcomes"]["调整发车"]["更新检票口"] = "南侧"
+        self.scenes[3]["checks"][1]["text"] = "南侧"
+        self.assertEqual(len(capabilities.witnesses(self.spec, self.scenes)), 40)
+        args = capabilities.replay_args(dict(self.spec, edition=4), self.scenes)
+        self.assertEqual(
+            args["support"], {"#other-trip": "preserve", "#platform-label": "factor"}
+        )
+        self.scenes[1]["checks"][-2]["text"] = "B33 北侧"
+        self.rejected("preserve")
+        self.scenes[1]["checks"][-2]["text"] = "B32 北侧"
+        self.scenes[2]["checks"][-3]["selector"] = "#unrelated"
+        self.rejected("factor")
 
     def test_changed_value_requires_a_check_on_the_related_output_after_recovery(self):
         self.scenes[3]["checks"][1]["selector"] = "#other"

@@ -44,19 +44,65 @@ class Resume(unittest.TestCase):
         self.assertEqual(first["upstream"], "waiting")
         self.assertEqual(first["stage"], "shortlist")
         self.assertEqual(first["status"], "pending")
+        self.assertEqual(first["guide"], "references/research-review.md")
         self.assertIn("原版", call("next", self.base)[1])
+
+    def test_three_notes_do_not_necessarily_make_a_shortlist_ready(self):
+        from test_discovery import case_brief
+        import flow
+
+        plan, brief = case_brief(self.base)
+        for item in brief["trials"].values():
+            item["after"] = item["before"]
+        batch.save(plan / "brief.json", brief)
+        first = self.query()[0]
+        self.assertEqual(first["stage"], "shortlist")
+        self.assertIn("排期", first["detail"])
+        with patch.object(flow, "history", side_effect=AssertionError("只查本项")):
+            brief["trials"]["编校"]["after"] = 2
+            batch.save(plan / "brief.json", brief)
+            ready = self.query("--only", "alpha")[0]
+            self.assertEqual(ready["stage"], "rank")
+            self.assertIn("另核同批", ready["detail"])
+            brief["topics"][0]["exclude"] = "不再有需求"
+            batch.save(plan / "brief.json", brief)
+            pending = self.query("--only", "alpha")[0]
+            self.assertEqual(pending["stage"], "shortlist")
+            self.assertIn("排期", pending["detail"])
+            with self.assertRaisesRegex(ValueError, "仅查本项"):
+                flow.rank(self.base, plan, local_preview=True)
+        self.assertFalse((plan / "decision.json").exists())
 
     def test_only_selected_records_are_read_and_stale_ranking_is_detected(self):
         plan, brief, spec, scenes = ready_spec(self.base)
         bogus = self.base / "plans/other"
         bogus.mkdir()
         (bogus / "brief.json").write_text("{bad file", encoding="utf8")
-        single = self.query("--only", "alpha")
+        with patch("flow.history", side_effect=AssertionError("不得读取旁边的作品")):
+            single = self.query("--only", "alpha")
+        self.assertIn("先核同批差异", single[0]["detail"])
         self.assertEqual(len(single), 1)
         self.assertEqual(single[0]["stage"], "prepare")
+        # The read-only shortcut cannot weaken the real approval path.
+        import flow
+
+        batch.save(self.base / "plans/other/spec.json", {"features": spec["features"]})
+        batch.save(
+            self.base / "batch/cases/other/project.json", {"entry": "existing.exe"}
+        )
+        with patch("flow.history", return_value=[("other", "另一题")]):
+            with self.assertRaisesRegex(ValueError, "功能清单高度重合"):
+                flow.validate_spec(self.base, plan)
+        original_features = spec["features"]
         spec["features"] = []
         batch.save(plan / "spec.json", spec)
         self.assertEqual(self.query("--only", "alpha")[0]["stage"], "design")
+        spec["features"] = original_features
+        spec["visual"]["choice"] = None
+        batch.save(plan / "spec.json", spec)
+        resume = self.query("--only", "alpha")[0]
+        self.assertIn("--blind", resume["detail"])
+        self.assertEqual(resume["guide"], "references/visual-plan.md")
         brief["direction"] += " 有变化"
         batch.save(plan / "brief.json", brief)
         rows = self.query(expected=1)

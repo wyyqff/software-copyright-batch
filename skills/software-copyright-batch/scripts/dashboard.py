@@ -64,29 +64,21 @@ def evidence(plan, case, scenes, chapters):
     trial = load(checked(plan, "brief.json"))["trials"][spec["topic"]]
     measured = load(checked(case, "review.json"))["advantage"]
     folder = f"batch/cases/{plan.name}/"
+    from capabilities import witnesses
+
+    proof = witnesses(spec, scenes)
+    need(len(chapters) == len(scenes), "功能与章节索引不一致")
     matched = {}
-    for index, (scene, ch) in enumerate(zip(scenes, chapters), 1):
-        if scene.get("visual_only"):
-            continue
-        expected = spec["capabilities"]["outcomes"][scene["flow"]]
-        for q in scene["checks"]:
-            name = q.get("feature")
-            if not name or name in matched:
-                continue
-            if "text" in q:
-                same = q["text"].split() == expected[name].split()
-            else:
-                same = q["value"] == expected[name]
-            if same:
-                matched[name] = dict(
-                    name=name,
-                    flow=scene["flow"],
-                    chapter=index,
-                    source=ch["evidence"],
-                    image=folder + "images/" + ch["image"],
-                    compact=folder + "screens/1024-" + ch["image"],
-                )
-    need(set(matched) == set(spec["features"]), "功能与章节索引不一致")
+    for name, i in proof.items():
+        ch = chapters[i]
+        matched[name] = dict(
+            name=name,
+            flow=scenes[i]["flow"],
+            chapter=i + 1,
+            source=ch["evidence"],
+            image=folder + "images/" + ch["image"],
+            compact=folder + "screens/1024-" + ch["image"],
+        )
     return dict(
         coverage=[matched[key] for key in spec["features"]],
         comparison=dict(

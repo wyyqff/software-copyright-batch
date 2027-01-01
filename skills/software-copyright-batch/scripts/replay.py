@@ -317,6 +317,14 @@ class _FeatureControls:
         )
         self.seen.add(node)
 
+    def independent(self, selector, role):
+        node = self.key(self.page.locator(selector))
+        need(
+            node not in self.seen and all(node != item for item, _ in self.inputs),
+            f"{role} 与业务结果或刚编辑的输入是同一控件，请核对未改对象或独立条件",
+        )
+        self.seen.add(node)
+
     def correction(self, checks):
         """A recovered value must not leave the earlier conflict active on screen."""
         for q in checks:
@@ -343,31 +351,86 @@ class _FeatureControls:
                 self.last_alert = None
 
 
-def visible_evidence(page, scene):
-    """Check the capture, not the weaker browser definition of 'visible'."""
-    ui_only = scene.get("visual_only", False)
+# Resolve Playwright selectors first, then observe one state in a single browser
+# turn. Separately awaited expectations can pass at mutually exclusive times.
+_SNAPSHOT = (
+    r"""nodes => {
+    const geometry = """
+    + _GEOMETRY
+    + r""";
+    const normalized = value => value.replace(/[\u200b\u00ad]/gu,'').trim().replace(/\s+/gu,' ');
+    const claimed = new Set();
+    for (const [i, item] of nodes.entries()) {
+        const {el, expected, field, distinct} = item;
+        if (!el.isConnected) return [i, '结果节点已替换'];
+        if (distinct && claimed.has(el)) return [i, '重复引用同一控件'];
+        if (distinct) claimed.add(el);
+        const issue=geometry(el,'proof');
+        if (issue) return [i,issue];
+        const same = field==='value'
+          ? (el.control||el).value===expected
+          : normalized(el.innerText ?? el.textContent ?? '')===normalized(expected);
+        if (!same) return [i,'截图前的联动结果已经改变'];
+    }
+    return null;
+}"""
+)
+
+
+def visible_evidence(page, scene, support=()):
+    """Check the capture, including late changes after individual assertions."""
+    if scene.get("visual_only", False):
+        for q in scene["checks"]:
+            if "count" not in q and not page.locator(q["selector"]).evaluate(
+                _GEOMETRY, "proof"
+            ):
+                return
+        raise ValueError("纯界面场景至少应有一处实际可见的断言")
     alerts = {
         q["reason"]
         for q in scene["checks"]
         if q.get("trial") == "rejected" and q.get("reason")
     }
-    for query in scene["checks"]:
-        if "count" in query:
-            continue
-        selector = query["selector"]
-        if not ui_only and "feature" not in query and selector not in alerts:
-            continue
-        reason = page.locator(selector).evaluate(_GEOMETRY, "proof")
-        if ui_only:
-            if not reason:
-                return
-        else:
-            need(not reason, f"{reason} {selector}，请在目标窗口内展示完整结果再截图")
-    need(not ui_only, "纯界面场景至少应有一处实际可见的断言")
+    selectors = []
+    nodes = page.evaluate_handle("() => []")
+    try:
+        for q in scene["checks"]:
+            selector = q["selector"]
+            if not ({"text", "value"} & q.keys()):
+                continue
+            distinct = "feature" in q or selector.strip() in support
+            if not distinct and selector not in alerts:
+                continue
+            field = "value" if "value" in q else "text"
+            page.locator(selector).evaluate(
+                "(el, a) => { a.nodes.push({el, ...a.item}); }",
+                dict(
+                    nodes=nodes,
+                    item=dict(expected=q[field], field=field, distinct=distinct),
+                ),
+            )
+            selectors.append(selector)
+        if selectors:
+            failure = nodes.evaluate(_SNAPSHOT)
+            if failure:
+                index, reason = failure
+                raise ValueError(
+                    f"{reason} {selectors[index]}，请在同一画面展示稳定结果再截图"
+                )
+    finally:
+        nodes.dispose()
 
 
 def act(
-    page, scene, expect, memory=None, supplied=None, monitor=None, *, controls=None
+    page,
+    scene,
+    expect,
+    memory=None,
+    supplied=None,
+    monitor=None,
+    *,
+    controls=None,
+    support=None,
 ):
     if memory is None:
         memory = {}
@@ -477,7 +540,11 @@ def act(
         "页面整体横向溢出",
     )
     if controls:
-        visible_evidence(page, scene)
+        active = (
+            support if support and any(q.get("trial") for q in scene["checks"]) else {}
+        )
+        for selector, role in active.items():
+            controls.independent(selector, role)
         controls.correction(scene["checks"])
     for query in scene["checks"]:
         for mode in ("unclipped", "unobstructed"):
@@ -493,6 +560,8 @@ def act(
         e.scrollHeight<=e.clientHeight+1}"""),
             f"关键控件内容被截断 {selector}",
         )
+    if controls:
+        visible_evidence(page, scene, active)
 
 
 def local_request(url, root):
@@ -515,7 +584,17 @@ def windows(edition=3):
     return SIZES
 
 
-def replay(root, entry, scenes, case=None, *, supplied=None, transitions=(), edition=3):
+def replay(
+    root,
+    entry,
+    scenes,
+    case=None,
+    *,
+    supplied=None,
+    transitions=(),
+    edition=3,
+    support=None,
+):
     need(scenes, "无回放场景")
     for scene in scenes:
         _scene_checks(scene, edition=edition)
@@ -589,6 +668,7 @@ def replay(root, entry, scenes, case=None, *, supplied=None, transitions=(), edi
                             supplied,
                             monitor,
                             controls=controls,
+                            support=support,
                         )
                         monitor.observe(page, scene)
                         need(

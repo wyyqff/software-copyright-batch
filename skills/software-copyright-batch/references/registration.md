@@ -35,11 +35,11 @@ evaluate(
 
 ## R11 软件著作权登记
 
-`action` 默认 `register`。本次核对公开资料至 2027-01-01，未登录申请系统。每批先查中国版权保护中心[公告](https://www.ccopyright.com.cn/index.php?optionid=999&method=view&optionid=999&auto_id=1524)、[填表说明](https://www.ccopyright.com.cn/index.php?optionid=1081)和[所需文件](https://www.ccopyright.com.cn/index.php?optionid=1080)，逐件核当期表单和签章整页。记录来源、日期、适用业务和未能核实的项。未见当事人本次页面时留空，不推定其他业务声明相同。
+`action` 默认 `register`。2027-01-01 复核了[国家版权局登记办法](https://www.ncac.gov.cn/xxfb/flfg/bmgz/202410/t20241015_869486.html)、下方协会转发的申请表对照和湖南省公开答复。此次未能直接读取中心公告与填表说明，也未登录申请系统。每批先查中国版权保护中心[公告](https://www.ccopyright.com.cn/index.php?optionid=999&method=view&optionid=999&auto_id=1524)、[填表说明](https://www.ccopyright.com.cn/index.php?optionid=1081)和[所需文件](https://www.ccopyright.com.cn/index.php?optionid=1080)，逐件核当期表单和签章整页。记录来源、日期、适用业务和未能核实的项。未见当事人本次页面时留空，不推定其他业务声明相同。
 
 ### 先核承诺和制作事实
 
-中心 2026-03-15 公告确认启用新表。[深圳市软件行业协会转发对照](https://www.ssia.org.cn/page65?article_id=2588)显示，申请人需声明人的独立开发，未使用 AI 编写代码、撰写文档或生成登记申请材料。**即便代码全部手写，仅生成手册或申请材料也要单独提示冲突风险。** 改名、人工复读或删除文字不会改变制作经过。事实与本件承诺冲突时保留内部成果、列明原因，停止正式签署和申报建议。
+中国版权保护中心 2026-03-15 公告及新旧表差异见[深圳市软件行业协会转发对照](https://www.ssia.org.cn/page52?article_id=2588)。该版本的签章页涉及人的独立开发，以及未使用 AI 编写代码、撰写文档或生成登记申请材料的声明。实际以本件当期签章页为准。**即便代码全部手写，仅生成手册或申请材料也要单独提示冲突风险。** 改名、人工复读或删除文字不会改变制作经过。事实与本件承诺冲突时保留内部成果、列明原因，停止正式签署和申报建议。
 
 仅辅助且范围不明时保留待核并向登记机构核实，参见[湖南省有关部门答复](https://hunan.gov.cn/hnszf/hdjl/wxszsjh/xjgs/202612/t20261216_1110143998.html)。遇学校或单位申请，另查其内部制度。例如[江苏大学 2026-03-24 通知](https://zscq.ujs.edu.cn/info/1201/16131.htm)涉及校内承诺和防止相似作品重复申报，其适用范围限校内。
 
@@ -48,7 +48,7 @@ evaluate(
 | 核对项 | 操作 |
 |---|---|
 | 名称与版本 | 按[填表说明](https://www.ccopyright.com.cn/index.php?optionid=1081)选简明、指向明确、合法合规的全称。未列统一强制后缀。无简称留空，勿填“无”或重复全称。工具另按忽略空格、大小写和全半角拦截重复。逐份比较表、程序、手册、截图和页眉，版本如 `V1.0` 或 `1.0`，有无 V 以表中为准。[中心问答](https://www.ccopyright.com.cn/index.php?optionid=1087&page=2)说明独立开发且享有著作权时通常允许同名或近名。仍按本 Skill 要求避开雷同选题。 |
-| 字数与内容 | [协会对照表](https://www.ssia.org.cn/page65?article_id=2588)列主要功能由旧版 200 字以内调整为 500–1300 字。内部按非空白字符计算。环境、目的、行业各 ≤50，编程语言 ≤120，技术特点 1–100 为[工具模板](commands.md)的检查值。中心公开说明要求精简完整，未逐项列出这些数字，登录页的实时限制和计数方式待核。不要为凑字数或约 40 项产品目标堆砌功能。 |
+| 字数与内容 | [协会对照表](https://www.ssia.org.cn/page52?article_id=2588)列主要功能由旧版 200 字以内调整为 500–1300 字。内部按非空白字符计算。环境、目的、行业各 ≤50，编程语言 ≤120，技术特点 1–100 为[工具模板](commands.md)的检查值。中心公开说明要求精简完整，未逐项列出这些数字，登录页的实时限制和计数方式待核。不要为凑字数或约 40 项产品目标堆砌功能。 |
 | 源程序与文档 | 依[登记办法第 9–12 条](https://www.ncac.gov.cn/xxfb/flfg/bmgz/202410/t20241015_869486.html)和[中心要求](https://www.ccopyright.com.cn/index.php?optionid=1080)，申请表、鉴别材料及相应证明分开核。一般交存取源程序和一种文档，分别按前后各连续 30 页，不足 60 页的那一项交全部。除特定情况外，程序每页至少 50 行、文档至少 30 行。例外交存另查第 12 条。源程序量填软件总行数或总条数，交存页数另算。 |
 | 实物和签章 | 对照[常见补正实例](https://help.aliyun.com/zh/copyright-and-patent-service/software-copyright-registration/support/amendments-of-software-copyright-registration)检查代码是否只见框架、操作是否止于登录、图文是否同一版本、首尾是否缺页。实例用于复核，具体按本件通知。按[中心申请须知](https://www.ccopyright.com.cn/index.php?optionid=1057)由当事人在线打印确认签章页，保持原内容、格式和打印比例，签章后上传 PDF 扫描件。内部填表参考和交接 ZIP 均不能替代这一步。 |
 

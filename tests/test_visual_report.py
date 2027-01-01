@@ -19,6 +19,8 @@ class Sheets(unittest.TestCase):
         self.plan, _, self.spec, self.scenes = ready_spec(self.base)
         self.spec["name"] = "核对样本"
         self.spec["visual"]["options"][1]["grid"] = "主区 / 提示<img>"
+        if "specimen" in self.spec["visual"]:
+            self.spec["visual"]["specimen"]["panels"]["提示<img>"] = [["核对时间"]]
         self.spec["visual"]["options"][0]["tradeoff"] = (
             "</details><script>bad()</script>"
         )
@@ -50,6 +52,147 @@ class Sheets(unittest.TestCase):
         self.assertNotEqual(call(*self.args)[0], 0)
         self.assertFalse(list(self.base.glob("*.html")))
 
+    def test_draft_needs_only_locked_task_and_layout(self):
+        draft = {
+            k: self.spec[k]
+            for k in ("topic", "edition", "method", "visual", "benchmarks")
+            if k in self.spec
+        }
+        layout = draft["visual"]
+        for key in list(layout):
+            if key not in {"options", "specimen"}:
+                del layout[key]
+        for option in layout["options"]:
+            del option["tradeoff"]
+        draft["benchmarks"] = [draft["benchmarks"][0]]
+        batch.save(self.plan / "spec.json", draft)
+        code, message = call(*self.args, "--layout")
+        self.assertEqual(code, 0, message)
+        text = next(self.base.glob("布局比选-*.html")).read_text(encoding="utf8")
+        self.assertNotIn("<details", text)
+        self.assertNotIn(draft["benchmarks"][0]["initial"], text)
+        self.assertFalse((self.base / "batch").exists())
+        draft["benchmarks"][0]["initial"] += "已替换"
+        batch.save(self.plan / "spec.json", draft)
+        self.assertNotEqual(call(*self.args, "--layout")[0], 0)
+
+    def test_blind_output_is_independent_of_the_preference(self):
+        args = (*self.args, "--layout", "--blind")
+        code, message = call(*args)
+        self.assertEqual(code, 0, message)
+        path = next(self.base.glob("布局比选-*.html"))
+        text = path.read_text(encoding="utf8")
+        self.assertRegex(path.name, r"^布局比选-[0-9a-f]{12}\.html$")
+        layout = self.spec["visual"]
+        for hidden in (
+            'id="locate"',
+            "<tr data-match",
+            "<p data-match",
+            'class="linked ',
+            "<details",
+            "初选",
+            self.spec["name"],
+            layout["reason"],
+            layout["options"][1]["tradeoff"],
+            self.spec["benchmarks"][0]["initial"],
+        ):
+            self.assertNotIn(hidden, text)
+        layout["specimen"]["locator"] = ""
+        layout.update(choice=1, reason="改变原来的判断")
+        layout["options"][0]["tradeoff"] = "优先阅读文字"
+        batch.save(self.plan / "spec.json", self.spec)
+        self.assertEqual(call(*args)[0], 0)
+        self.assertEqual(list(self.base.glob("布局比选-*.html")), [path])
+        self.assertEqual(path.read_text(encoding="utf8"), text)
+
+    def test_shared_content_requires_redaction_and_both_window_layouts(self):
+        import visual_plan
+        import visual_report
+
+        layout = visual_plan.template(modern=True)
+        specimen = layout["specimen"]
+        specimen.update(
+            task="找出起点不同的两句",
+            panels={
+                "主区": [["时间", "原文"], ["00:05", "甲<script>"], ["00:06", "乙"]],
+                "批注": [["补录"]],
+                "轨道": [["旁白"]],
+            },
+        )
+        options = layout["options"]
+        for option, grid in zip(
+            options, ("主区 批注", "主区 / 轨道", "批注 主区 轨道")
+        ):
+            option.update(grid=grid, compact="主区 / 批注")
+        with self.assertRaisesRegex(ValueError, "脱敏"):
+            visual_plan.validate_layout(layout, modern=True)
+        specimen["redacted"] = True
+        visual_plan.validate_layout(layout, modern=True)
+        html = visual_report.compare(layout, specimen, True)
+        self.assertEqual(html.count("甲&lt;script&gt;"), 6)
+        self.assertNotIn("<script", html)
+        self.assertIn("原尺寸", html)
+        self.assertIn("三案总览", html)
+        self.assertIn("窄窗", html)
+        self.assertIn("<td data-keep>00:05</td>", html)
+        self.assertIn(
+            "<td data-number data-keep>−1.50 mA</td>",
+            visual_report.panel_content(
+                [["回路", "实测"], ["A1", "−1.50 mA"], ["A2", "0 mA"]]
+            ),
+        )
+        options[2]["compact"] = "主区 / 未知区域"
+        with self.assertRaisesRegex(ValueError, "未知区域"):
+            visual_plan.validate_layout(layout, modern=True)
+
+    def test_cross_panel_locator_matches_data_not_headings_or_id_prefixes(self):
+        import visual_plan
+        import visual_report
+
+        layout = self.spec["visual"]
+        specimen = layout["specimen"]
+        visual_plan.validate_layout(layout, modern=True)
+        result = visual_report.compare(layout, specimen, False)
+        self.assertIn('id="locate"', result)
+        self.assertIn("主区、批注", result)
+        self.assertIn("窄窗未展示", result)
+        self.assertNotIn("窄窗未展示", visual_report.compare(layout, specimen, True))
+        with self.assertRaisesRegex(ValueError, "表头不计"):
+            last = specimen["panels"]["主区"].pop()
+            visual_plan.validate_layout(layout, modern=True)
+        specimen["panels"]["主区"].append(last)
+        specimen["panels"]["主区"][2][0] = "00:12"
+        visual_plan.validate_layout(layout, modern=True)
+        self.assertIn(
+            "主区有 2 行包含同一标识", visual_report.compare(layout, specimen, False)
+        )
+        self.assertNotIn("复核定位", visual_report.compare(layout, specimen, True))
+        for item in ["00:1", "时间码"]:
+            specimen["locator"] = item
+            with self.assertRaisesRegex(ValueError, "locator"):
+                visual_plan.validate_layout(layout, modern=True)
+
+    def test_native_gallery_only_labels_current_complete_states_in_order(self):
+        from types import SimpleNamespace
+        import visual_report
+
+        states = dict(zip(visual_report.PHASES, ["1.png", "2.png", "3.png", "4.png"]))
+        scope = SimpleNamespace(
+            stamp="current", visual=True, images=dict.fromkeys(states.values())
+        )
+        record = dict(stamp="old", visual=dict(states=states))
+        for current in (False, True):
+            if current:
+                record["stamp"] = scope.stamp
+            batch.save(self.base / "platform.json", record)
+            self.assertEqual(
+                len(visual_report.platform_labels(self.base, scope)),
+                4 if current else 0,
+            )
+        states.update(error="2.png")
+        batch.save(self.base / "platform.json", record)
+        self.assertFalse(visual_report.platform_labels(self.base, scope))
+
     def test_real_review_rejects_recoded_identical_pages_or_dialogs_in_either_window(
         self,
     ):
@@ -71,7 +214,7 @@ class Sheets(unittest.TestCase):
         visual["states"] = kit["visual"]["states"] | {"empty": "01.png"}
         kit["visual"] = visual
         kit["advantage"] = dict(
-            observed=1, scene="01.png", result="早班", record="验证第一项"
+            observed=4, scene="04.png", result="早班", record="验证第一项"
         )
         kit["probe"] = "isolated fixture"
 
@@ -137,7 +280,7 @@ class Sheets(unittest.TestCase):
         case = self.base / "batch/cases/alpha"
         (case / "images").mkdir(parents=True)
         (case / "screens").mkdir()
-        rows = self.scenes[:4]
+        rows = self.scenes[:5]
         proof = {}
         for i, row in enumerate(rows):
             for prefix, size in (
@@ -153,13 +296,19 @@ class Sheets(unittest.TestCase):
             patch("flow.check_probe", return_value={"proof": proof}),
         ):
             gallery = visual_report.sheet(self.base, self.plan, case, False, False)
-        self.assertEqual(len(list(case.rglob("*.png"))), 8)
+        self.assertEqual(len(list(case.rglob("*.png"))), 10)
         with sync_playwright() as api:
             browser = api.chromium.launch(channel="chrome", headless=True)
             try:
                 page = browser.new_page(offline=True)
                 page.goto(gallery.as_uri())
+                self.assertEqual(page.locator("img:visible").count(), 10)
+                page.get_by_role("checkbox", name="只看联动四幕").check(timeout=2000)
                 self.assertEqual(page.locator("img:visible").count(), 8)
+                self.assertEqual(
+                    page.locator(".phase:visible").all_text_contents(),
+                    list(visual_report.PHASES.values()),
+                )
                 self.assertEqual(page.get_by_role("radio").count(), 3)
                 for label, width in (
                     ("标准总览", 1440),
@@ -214,5 +363,32 @@ class Sheets(unittest.TestCase):
                         )
                     )
                 self.assertEqual(page.locator(".wire").count(), 3)
+                # Narrow columns in the overview must keep the timestamp intact.
+                self.assertTrue(
+                    page.locator(".primary td:visible").evaluate_all("""cells=>{
+                    const times=cells.filter(el=>el.textContent==='00:12');
+                    return times.length===3 && times.every(el=>{
+                      const range=document.createRange();
+                      range.selectNodeContents(el); return range.getClientRects().length===1;
+                    });
+                }""")
+                )
+                page.get_by_role("checkbox", name="标记关联位置").check(timeout=2000)
+                self.assertEqual(page.locator(".linked:visible").count(), 3)
+                page.locator("#one").check(timeout=2000)
+                frame = page.locator(".wire:visible")
+                self.assertEqual(frame.evaluate("e=>e.clientWidth"), 1440)
+                page.set_viewport_size(dict(width=1024, height=576))
+                page.locator("#narrow").check(timeout=2000)
+                self.assertEqual(frame.evaluate("e=>e.clientWidth"), 1024)
+                self.assertTrue(frame.evaluate("e=>e.clientWidth===e.scrollWidth"))
+                self.assertEqual(page.locator(".linked:visible").count(), 1)
+                self.assertEqual(
+                    page.locator(".compact:visible").bounding_box()["width"], 1024
+                )
+                self.assertTrue(
+                    page.locator(".linked:visible").inner_text().startswith("窄窗")
+                )
+                self.assertEqual(page.locator("[data-match]:visible").count(), 2)
             finally:
                 browser.close()

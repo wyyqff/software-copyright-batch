@@ -265,6 +265,46 @@ class RealReplay(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "1280×720"):
                 replay.replay(root, "app.html", [scene])
 
+    def test_v41_reads_the_same_frame_for_late_changes_and_supporting_controls(self):
+        from playwright.sync_api import sync_playwright, expect
+
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(channel="chrome", headless=True)
+            try:
+                page = browser.new_page(offline=True)
+                page.set_content("""<!doctype html><meta charset="utf-8">
+                  <div id="trip">B32 北侧</div><div id="gate">西侧</div>
+                  <input id="actual" value="110 mA" readonly>""")
+                scene = dict(
+                    steps=[],
+                    checks=[
+                        dict(selector="#trip", text="B32   北侧"),
+                        dict(
+                            selector="#gate",
+                            text="西侧",
+                            feature="更新检票口",
+                            trial="changed",
+                        ),
+                        dict(selector="#actual", value="110 mA", feature="实际读数"),
+                    ],
+                )
+                support = {"#trip": "preserve"}
+                controls = replay._FeatureControls(page)
+                replay.act(page, scene, expect, controls=controls, support=support)
+                # A previously correct neighbour changed after its assertion.
+                page.locator("#trip").evaluate("el=>el.innerText='B32 南侧'")
+                with self.assertRaisesRegex(ValueError, "截图前"):
+                    replay.visible_evidence(page, scene, support)
+                page.locator("#trip").evaluate(
+                    "el=>{el.innerText='B32 北侧';el.style.opacity='0'}"
+                )
+                with self.assertRaisesRegex(ValueError, "透明"):
+                    replay.visible_evidence(page, scene, support)
+                with self.assertRaisesRegex(ValueError, "同一控件"):
+                    controls.independent("div#gate", "preserve")
+            finally:
+                browser.close()
+
     def test_keyboard_label_and_layout_guards(self):
         from playwright.sync_api import expect, sync_playwright
 

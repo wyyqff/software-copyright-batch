@@ -41,6 +41,15 @@ CASES = {
     "U18": '<div role="button">模拟按钮</div>',
     "U19": '<div role="tablist"><button role="tab">未选中</button></div>',
     "U20": "<dialog open>没有退出按钮</dialog>",
+    "U21": '<button style="overflow:hidden;width:48px;white-space:nowrap">重新计算全部已选明细</button>',
+    "U22": '<div role="dialog" aria-modal="true"><button>回到原位</button></div>',
+    "U23": '<button style="position:fixed;left:4px;top:-16px;height:32px">重新检查</button>'
+    "<script>document.currentScript.previousElementSibling.focus()</script>"
+    '<div style="position:fixed;inset:0 auto auto 0;width:210px;height:80px;background:white;z-index:100"></div>',
+    "U24": '<button><svg width="24" height="24" aria-hidden="true"></svg></button>',
+    "U25": '<input role="combobox" aria-activedescendant="missing-option">'
+    '<input role="combobox" aria-activedescendant="old-option">'
+    '<div inert><div id="old-option" role="option">旧项</div></div>',
 }
 SAFE = """<meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{background:white;color:black} button{min-height:30px;min-width:60px}</style>
@@ -57,13 +66,16 @@ SAFE = """<meta name="viewport" content="width=device-width,initial-scale=1">
 <div hidden><div role="button">隐藏</div></div>
 <div style="color:#888;background:linear-gradient(white,black)">背景待人工复核</div>
 <span style="font-size:24px;color:#888;background:white">大字</span>
+<button aria-label="打印预览"><svg width="16" height="16" aria-hidden="true"></svg></button>
+<button><img alt="查看详情" width="24" height="24" src="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22/%3E"></button>
+<div role="listbox" aria-activedescendant="current"><div id="current" role="option">当前记录</div></div>
 <dialog open><button>退出</button></dialog>"""
 
 
 class Interface(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(set(CASES), set(ui_review.RULES))
-        self.assertEqual(len(CASES), 20)
+        self.assertEqual(len(CASES), 25)
 
     def test_entry_must_be_trusted_and_local(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -115,10 +127,14 @@ class Browser(unittest.TestCase):
         self.assertEqual(status, int(not result["complete"]))
         return result
 
-    def test_all_twenty(self):
+    def test_all_rules_in_one_visit(self):
         result = self.run_ui("".join(CASES.values()))
         self.assertTrue(result["complete"], result["errors"])
         detected = {r["id"] for r in result["findings"]}
+        self.assertGreaterEqual(sum(r["id"] == "U25" for r in result["findings"]), 2)
+        self.assertTrue(
+            any("固定层" in r["metric"] for r in result["findings"] if r["id"] == "U23")
+        )
         for key in CASES:
             with self.subTest(rule=key):
                 self.assertIn(key, detected)

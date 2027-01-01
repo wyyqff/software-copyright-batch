@@ -3,7 +3,9 @@
 from contextlib import nullcontext
 from copy import copy
 from datetime import date
+import os
 from pathlib import Path
+import shutil
 from tempfile import TemporaryDirectory
 import zipfile
 
@@ -276,6 +278,103 @@ def input_token(plan, case, *, platform, design):
     return portfolio.token(core)
 
 
+def local_folder(explicit):
+    need(
+        explicit.is_absolute()
+        and not str(explicit).startswith(("//", "\\\\"))
+        and ".." not in explicit.parts,
+        "交付位置请用本机绝对目录",
+    )
+    need(
+        all(
+            not p.is_symlink() and (not p.exists() or (p.is_dir() and not link(p)))
+            for p in (explicit, *explicit.parents)
+        ),
+        "请使用真实交付目录，不能指向文件、链接或目录联接",
+    )
+    return explicit
+
+
+def preference_file():
+    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+    root = local_folder(home / "workspaces" / "software-copyright-batch")
+    return root / "交付设置.json"
+
+
+def preference(settings):
+    if not settings.exists() and not settings.is_symlink():
+        return {}
+    need(not link(settings) and settings.is_file(), "请核对本机交付设置文件")
+    config = load(settings)
+    need(
+        isinstance(config, dict)
+        and isinstance(config.get("directory"), str)
+        and config["directory"].strip(),
+        "交付设置.json 需填写 directory 绝对目录",
+    )
+    return config
+
+
+def destination(explicit=None):
+    """Only an explicit option or private local preference may change final output."""
+    if explicit is None:
+        config = preference(preference_file())
+        if not config:
+            return None
+        explicit = Path(config["directory"])
+    return local_folder(explicit)
+
+
+def configure(directory):
+    """Update only the local preference. Never create or populate the target."""
+    selected = local_folder(directory)
+    settings = preference_file()
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    with batch.writer(settings.parent):
+        config = preference(settings)
+        if config.get("directory") != str(selected):
+            save(settings, {**config, "directory": str(selected)})
+        need(destination() == selected, "请检查写入后的本机交付设置")
+    return selected
+
+
+def handoff(source, folder, record):
+    """Publish a verified copy. A same-name file can only be reused byte for byte."""
+    if folder is None:
+        return "已核实工作区成品", source
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / clean(source.name)
+    expected = record["zip_sha256"]
+
+    def existing():
+        need(
+            not target.is_symlink()
+            and target.is_file()
+            and not link(target)
+            and digest(target) == expected,
+            f"交付目录已有不同内容的同名文件，保留旧件。请核对真实版本或指定其他目录 {target.name}",
+        )
+        return "目录中已有同一成品", target
+
+    if target.exists() or target.is_symlink():
+        return existing()
+    # Stage on the destination volume; neither a partial nor an unverified
+    # archive should ever become visible as a final ZIP. Do not leave a lock,
+    # receipt, plan, personal configuration or other metadata in this folder.
+    with TemporaryDirectory(prefix=".scb-", dir=folder) as tmp:
+        stage = Path(tmp) / "pending"
+        shutil.copyfile(source, stage)
+        need(digest(stage) == expected, "转交时原包已变化，请重新核对当前成品")
+        try:
+            if os.name == "nt":
+                stage.rename(target)  # Windows rename fails if the target was created.
+            else:
+                os.link(stage, target)  # Atomic creation, with no replacement.
+        except FileExistsError:
+            return existing()
+    return "已交付", target
+
+
 def one(base, key, plan, case, args):
     import flow
 
@@ -293,13 +392,38 @@ def one(base, key, plan, case, args):
     dest = output / clean(layout(row)[:-1] + ".zip")
     receipts = case if args.platform else plan
     receipt = receipts / "delivery.json"
+    # A successful *older* publish is not a fallback for an interrupted upgrade.
+    # Let only deliver recover a matching post-rename state or re-stage the intent.
+    pending = receipt.with_suffix(".pending.json")
+    intent = None
+    if pending.exists() or pending.is_symlink():
+        job = assessment.optional(receipts, pending.name)
+        intent = job.get("state") if isinstance(job, dict) else None
+        need(
+            isinstance(intent, dict)
+            and job.get("name") == dest.name == intent.get("file")
+            and intent.get("ids") == [key]
+            and intent.get("status") == "verified"
+            and isinstance(intent.get("design"), bool)
+            and intent.get("zip_sha256"),
+            "待发布记录与本项目不符，请保留现场核对",
+        )
+        option = " --design" if intent["design"] else "（不带 --design）"
+        need(
+            args.cmd == "deliver" and intent["design"] is args.design,
+            "上次发布中断，先按原选项恢复 deliver" + option,
+        )
     old = portfolio.previous(dest, receipt)
     if dest.exists():
         need(
             old.get("ids") == [key] and old.get("status") == "verified",
             "目标已属于其他项目或缺少实测回执",
         )
-    active = old.get("stamp") == before and old.get("status") == "verified"
+    active = (
+        old.get("stamp") == before
+        and old.get("status") == "verified"
+        and (intent is None or (dest.exists() and intent == old))
+    )
 
     def guard():
         if args.platform:
@@ -309,11 +433,11 @@ def one(base, key, plan, case, args):
             need(status == "verified", "交付前证据复查失败 " + detail)
         need(state() == before, "生成期间资料变动，请重做受影响的步骤")
 
-    if args.cmd == "verify-delivery" or (dest.exists() and active):
+    if args.cmd in {"verify-delivery", "handoff"} or (dest.exists() and active):
         need(active, "未找到本次材料、选项与工具版本对应的回执")
         chosen = getattr(args, "copy", None) or dest
         verify(chosen, old, row, args.design)
-        if row.get("copy_spec") and args.cmd == "verify-delivery":
+        if row.get("copy_spec") and args.cmd in {"verify-delivery", "handoff"}:
             import platform_review
 
             need(
@@ -321,12 +445,15 @@ def one(base, key, plan, case, args):
                 "缺少本版解压复测记录",
             )
         guard()
-        if dest.exists() and receipt.with_suffix(".pending.json").exists():
-            save(receipt, old)
-            receipt.with_suffix(".pending.json").unlink()
-        portfolio.receipt_copy(receipts, old)
+        if args.cmd == "deliver":
+            if intent is not None:
+                save(receipt, old)
+                pending.unlink()
+            portfolio.receipt_copy(receipts, old)
+        if args.cmd == "handoff":
+            return handoff(chosen, args.to, old)
         if row.get("copy_spec") and args.cmd == "deliver":
-            return "已核包，请确认解压复测并运行 verify-delivery", chosen
+            return "已核包，请确认解压复测后运行 handoff 或 verify-delivery", chosen
         return "已复核", chosen
     prior = old.get("zip_sha256") if dest.exists() else None
     output.mkdir(parents=True, exist_ok=True)
@@ -340,7 +467,7 @@ def one(base, key, plan, case, args):
         batch.publish(staged, dest, receipt, record, prior, save)
         portfolio.receipt_copy(receipts, record)
     if row.get("copy_spec"):
-        return "已打包，待解压复测与 verify-delivery", dest
+        return "已打包，待解压复测与 handoff 或 verify-delivery", dest
     return "已独立打包", dest
 
 
@@ -365,6 +492,12 @@ def catalog(base, keys, history=None, out=None):
         case = flow.folder(flow.case_pool(base), key)
         roots = [p for p in (plan, case) if (p / "delivery.json").is_file()]
         need(len(roots) == 1, f"{key} 缺少独立交付回执，或两种交付路线冲突")
+        for root in (plan, case):
+            pending = root / "delivery.pending.json"
+            need(
+                not (pending.exists() or pending.is_symlink()),
+                f"{key} 上次发布中断，先恢复 deliver",
+            )
         r = load(checked(roots[0], "delivery.json"))
         need(
             r.get("ids") == [key] and r.get("status") == "verified" and "profile" in r,
@@ -417,6 +550,9 @@ def run(base, keys, args):
         not (args.platform and args.design),
         "桌面实测路线使用图文手册，独立设计稿应按实际技术栈另核",
     )
+    if args.cmd == "handoff":
+        args = copy(args)
+        args.to = destination(args.to)
     failed = 0
     with batch.writer(base):
         for key in keys:
@@ -445,13 +581,16 @@ def run(base, keys, args):
             except Exception as exc:
                 print(key, "受阻，勿交付旧包", assessment.readable(exc), flush=True)
                 failed += 1
+    label = {"deliver": "本次打包", "handoff": "本次交付"}.get(args.cmd, "本次复核")
+    if args.cmd == "handoff" and args.to is None:
+        label = "工作区核包（未另存副本）"
     print(
-        "本次打包" if args.cmd == "deliver" else "本次复核",
+        label,
         len(keys) - failed,
         "项，受阻",
         failed,
-        "项。请完成适用的解压复测与 verify-delivery。"
+        "项。完成适用的解压复测后用 handoff 交付，或用 verify-delivery 只核对。"
         if args.cmd == "deliver"
-        else "项。仅交本轮逐项列出的已核对文件。",
+        else "项。仅以本轮逐项核实的文件为准。",
     )
     return int(bool(failed))

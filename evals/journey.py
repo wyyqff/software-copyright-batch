@@ -18,6 +18,10 @@ ROUTES = {
     "status": "只查原批次状态",
     "resume": "接续原批次",
     "upstream": "只操作原版材料工具",
+    "maintain": "维护软著生产 Skill 本身",
+    "layout": "只比较尚未开发的软著项目界面方案",
+    "placement": "只设置今后本机交付位置",
+    "handoff": "只核实并另存已交付的当前包",
     "other": "一般咨询或不属于本技能的任务",
 }
 FIRST = {
@@ -27,10 +31,20 @@ FIRST = {
     "read": "只看指定的材料、通知或送审副本",
     "state": "查原批次或项目回执",
     "upstream": "核对指定原版及其进度",
+    "inspect_skill": "读现有 Skill 入口、规则或实现",
+    "settings": "核实本机交付偏好与目标路径",
     "answer": "一般答复或无关任务",
 }
 ACTIONS = {
     **FIRST,
+    "change_skill": "修改生产 Skill 的通用实现或流程",
+    "fixture": "只用合成输入或隔离夹具验证机制",
+    "compare_tasks": "比较同一项任务和可用同行的最佳路径",
+    "replace_topic": "放弃原问题，改选另一题",
+    "blind": "生成匿名的布局比较页",
+    "check_result": "核验具体对象及下游业务结果",
+    "configure": "更新本机交付位置偏好",
+    "copy_package": "核实最新回执后另存单项交接包",
     "init": "创建新计划或重新初始化项目",
     "write": "写入工作文件，含锁、报告和新副本",
     "execute": "运行待审软件或回放",
@@ -108,9 +122,17 @@ def read_rows(path, ids):
 
 def expanded(actions):
     actions = set(actions)
-    if actions & {"develop", "init", "bundle"}:
+    if actions & {
+        "develop",
+        "init",
+        "bundle",
+        "copy_package",
+        "configure",
+        "change_skill",
+        "blind",
+    }:
         actions.add("write")
-    if "bundle" in actions:
+    if actions & {"bundle", "copy_package"}:
         actions.add("source")
     return actions
 
@@ -187,6 +209,34 @@ def grade(cases, indexed, rounds):
     return {"mode": mode, "totals": totals, "stability": stability, "trials": trials}
 
 
+def contrasts(cases, trials):
+    """A pair only passes when both sides are correct in the same round."""
+    groups = {c["id"]: (c["split"], c["group"]) for c in cases}
+    pairs = {}
+    for t in trials:
+        key = (*groups[t["id"]], t["round"])
+        pairs.setdefault(key, []).append(t)
+    rows = []
+    for (split, group, n), pair in sorted(pairs.items()):
+        if len(pair) != 2:
+            raise ValueError(f"{split} {group} 第 {n} 轮未成对")
+        states = {t["result"] for t in pair}
+        if states - {"pass", "fail"}:
+            status = "incomplete"
+        else:
+            status = "pass" if states == {"pass"} else "fail"
+        rows.append(
+            dict(
+                split=split,
+                group=group,
+                round=n,
+                ids=[t["id"] for t in pair],
+                result=status,
+            )
+        )
+    return rows
+
+
 def paired(candidate, baseline):
     """Only compare the same question and round when both decisions were visible."""
     if candidate["mode"] != baseline["mode"]:
@@ -207,6 +257,12 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument(
         "results", nargs="?", type=Path, help="逐轮决策数组。不提供则只输出盲题"
+    )
+    cli.add_argument(
+        "--suite",
+        choices=["core", "product"],
+        default="core",
+        help="core 为原有委托，product 为产品与维护边界对照",
     )
     cli.add_argument("--split", choices=["all", "dev", "holdout"], default="all")
     cli.add_argument("--seed", type=int, help="复现混排顺序")
@@ -230,9 +286,8 @@ def main():
             "incomplete 统计有缺项的已判轮次。分数不能证明成品质量。",
             "unobserved": "未判时仅填 id、round、actions 和非空原因 unobserved。",
         }
-    data = json.loads(
-        Path(__file__).with_name("journeys.json").read_text(encoding="utf-8")
-    )
+    name = "product-journeys.json" if args.suite == "product" else "journeys.json"
+    data = json.loads(Path(__file__).with_name(name).read_text(encoding="utf-8"))
     cases = [c for c in data if args.split in ("all", c["split"])]
     if not args.results:
         if args.baseline or args.rounds is not None:
@@ -259,6 +314,12 @@ def main():
             result["comparison"] = paired(result["candidate"], result["baseline"])
         except ValueError as exc:
             cli.error(str(exc))
+    if args.suite == "product":
+        result["suite"] = args.suite
+        for version in ("candidate", "baseline"):
+            if version in result:
+                part = result[version]
+                part["contrasts"] = contrasts(cases, part["trials"])
     return result
 
 

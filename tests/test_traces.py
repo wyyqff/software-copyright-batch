@@ -35,7 +35,7 @@ class Traceability(unittest.TestCase):
                 audit=dict(chapters=9),
             ),
             self.case / "review.json": dict(
-                advantage=dict(observed=2, result="晚班", scene="02.png")
+                advantage=dict(observed=4, result="早班", scene="04.png")
             ),
         }
         for target, data in files.items():
@@ -48,22 +48,22 @@ class Traceability(unittest.TestCase):
         matrix = item["coverage"]
         self.assertEqual(len(matrix), 40)
         first = next(r for r in matrix if r["name"] == "安排班次")
-        self.assertEqual(first["source"], "unit 0.js")
-        self.assertEqual(first["chapter"], 1)
+        self.assertEqual(first["source"], "unit 3.js")
+        self.assertEqual(first["chapter"], 4)
         self.assertEqual(first["flow"], "调整发车")
         self.assertNotIn("value", first)
-        self.assertEqual(item["comparison"]["observed"], 2)
+        self.assertEqual(item["comparison"]["observed"], 4)
         self.assertEqual(item["comparison"]["before"], 6)
         self.assertEqual(item["comparison"]["gain"], 2)
-        self.assertIn("02.png", item["comparison"]["image"])
+        self.assertIn("04.png", item["comparison"]["image"])
         html = dashboard.article(item, "draft")
         for label in (
             "同题对照",
             "步骤",
             "验收依据",
-            "unit 0.js",
+            "unit 3.js",
             "安排班次",
-            "1024-01.png",
+            "1024-04.png",
         ):
             self.assertIn(label, html)
         self.assertNotIn("晚班", html)
@@ -78,11 +78,24 @@ class Traceability(unittest.TestCase):
         self.assertNotIn("coverage", item)
         self.assertNotIn("同题对照", dashboard.article(item, "draft"))
 
+    def test_entry_point_and_display_units_are_not_reliable_feature_boundaries(self):
+        names = [
+            "导出原稿",
+            "右键菜单导出原稿",
+            "导出原稿（快捷键）",
+            "工时（分钟）",
+            "工时（小时）",
+            "导出校样",
+            "输出（PDF）",
+            "输出（CSV）",
+        ]
+        self.assertEqual(research_review.repeated_paths(names), [names[:3], names[3:5]])
+
     def test_named_metrics_are_identified_as_possible_inflation(self):
         result = research_review.review(self.base, "alpha")
         flags = [r for r in result["findings"] if r["code"] == "R21"]
         self.assertEqual(len(flags), 1)
-        self.assertIn("36", flags[0]["where"])
+        self.assertIn("34", flags[0]["where"])
         self.assertEqual(
             research_review.numbered(["发票抬头", "校验双号", "项目1", "项目2"]), {}
         )

@@ -32,7 +32,9 @@ python -m unittest discover -s tests -p test_ui_review.py -v
 | U19 | 没有当前标签或同时选中多个标签 | 统计每个单选标签组的可见选中项，提示和面板同步更新 | 标签组没有 `aria-selected=true` 项 |
 | U20 | 弹窗内找不到明显的退出办法 | 检查打开的弹窗有无可用按钮，提示补可见退出入口并验证回到原任务 | 打开的对话框只有正文 |
 
-`test_all_twenty` 验证同屏多种风险能够一起报告，`test_healthy_and_exempt` 检查正常样本与例外，`test_states_and_privacy` 核查操作后才能出现的弹窗及报告隐私，`test_export_return_across_scenes` 验证真实下载可供后一个场景导入，`test_no_network` 检查外部资源被拦截。固定样本反映检测能力，不能推出某个项目全面符合标准。
+`test_all_rules_in_one_visit` 验证同屏多种风险能够一起报告，`test_healthy_and_exempt` 检查正常样本与例外，`test_states_and_privacy` 核查操作后才能出现的弹窗及报告隐私，`test_export_return_across_scenes` 验证真实下载可供后一个场景导入，`test_no_network` 检查外部资源被拦截。固定样本反映检测能力，不能推出某个项目全面符合标准。
+
+本页保留当时的 20 项改进记录。V4.1 新增的 U21–U25 见[界面复核指南](../skills/software-copyright-batch/references/ui-review.md)，覆盖关键文字裁切、模态焦点、固定层遮挡、图标名称和活动项失效。新的合并样例一次覆盖 25 项。
 
 ## 参考依据与使用方式
 

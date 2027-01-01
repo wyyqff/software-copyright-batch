@@ -15,8 +15,8 @@ _STATES = dict(
 )
 
 
-def template():
-    return dict(
+def template(*, modern=False):
+    value = dict(
         peers=[dict(url="", note="") for _ in range(2)],
         options=[dict(grid="", tradeoff="") for _ in range(3)],
         choice=None,
@@ -28,6 +28,13 @@ def template():
         pages={},
         dialogs=[],
     )
+    if modern:
+        value["specimen"] = dict(
+            redacted=False, task="", locator="", panels={"主区": [[""], [""]]}
+        )
+        for option in value["options"]:
+            option["compact"] = ""
+    return value
 
 
 def review_template(value, scenes=None):
@@ -101,8 +108,8 @@ def check_captures(case, record):
                 seen[pixels] = name
 
 
-def _wireframe(grid):
-    """Compare area geometry, ignoring renames, proportions and mirror images."""
+def tracks(grid):
+    """Use the same region boundaries when validating and drawing the layout."""
     need(isinstance(grid, str), "线框应为文本")
     rows = [r.split() for r in unicodedata.normalize("NFKC", grid).split("/")]
     need(rows[0] and len({len(r) for r in rows}) == 1, "线框每行需相同列数")
@@ -115,6 +122,12 @@ def _wireframe(grid):
         ys, xs = zip(*points)
         area = (max(ys) - min(ys) + 1) * (max(xs) - min(xs) + 1)
         need(area == len(points), "线框中的每个区域须是连续矩形")
+    return rows
+
+
+def _wireframe(grid):
+    """Compare area geometry, ignoring renames, proportions and mirror images."""
+    rows = tracks(grid)
     # Collapse adjacent equivalent tracks on both axes and restore orientation.
     for _ in range(2):
         rows = [line for line, _ in groupby(zip(*rows))]
@@ -129,7 +142,79 @@ def _wireframe(grid):
     return min(shape(v, h) for v in (-1, 1) for h in (-1, 1))
 
 
-def validate(value):
+def records(rows):
+    return rows[1:] if len(rows[0]) > 1 else rows
+
+
+def located(rows, locator):
+    """Only match complete data cells, never headings or a prefix of an ID."""
+    return bool(locator) and any(locator in row for row in records(rows))
+
+
+def validate_layout(value, *, modern=False):
+    """A draft only needs three layouts and the content shared by their previews."""
+    need(isinstance(value, dict), "缺少界面规划 visual")
+    options = value.get("options")
+    need(
+        isinstance(options, list)
+        and len(options) == 3
+        and all(isinstance(item, dict) for item in options),
+        "请比较三种主工作区线框",
+    )
+    shapes = {_wireframe(o.get("grid")) for o in options}
+    need(len(shapes) == 3, "线框结构重复，改标签、比例或镜像不算新方案")
+    if not modern:
+        return
+
+    specimen = value.get("specimen")
+    need(
+        isinstance(specimen, dict) and specimen.get("redacted") is True,
+        "请先准备脱敏样片并确认 specimen.redacted 为 true",
+    )
+    _distinct([specimen.get("task")], "样片的中性任务目标")
+    panels = specimen.get("panels")
+    need(isinstance(panels, dict) and "主区" in panels, "样片 panels 缺少主区")
+    for label, rows in panels.items():
+        need(
+            isinstance(label, str)
+            and label.strip()
+            and isinstance(rows, list)
+            and rows
+            and all(
+                isinstance(row, list)
+                and row
+                and all(isinstance(cell, str) and cell.strip() for cell in row)
+                for row in rows
+            )
+            and len({len(row) for row in rows}) == 1,
+            f"样片「{label}」需填写等列的非空文本行",
+        )
+    need(
+        len({tuple(cell.strip() for cell in row) for row in records(panels["主区"])})
+        >= 2,
+        "主区样片至少需要两行不同内容，表头不计入样本",
+    )
+    locator = specimen.get("locator", "")
+    need(
+        isinstance(locator, str) and locator == locator.strip(),
+        "样片 locator 用同一对象的完整短标识，不设时留空",
+    )
+    shared = {label for label, rows in panels.items() if located(rows, locator)}
+    connected = False
+    for i, option in enumerate(options, 1):
+        for key in ("grid", "compact"):
+            need(option.get(key), f"方案 {i} 缺少 {key} 线框")
+            areas = {area for row in tracks(option[key]) for area in row}
+            for area in sorted(areas):
+                need(area in panels, f"方案 {i} 的 {key} 区域「{area}」缺少样片")
+            connected |= "主区" in shared and len(areas & shared) > 1
+    need(
+        not locator or connected,
+        "启用 locator 时，同一标识应在主区和至少一处关联区域的数据格中完整出现，且至少有一种布局能同时看到两区",
+    )
+
+
+def validate(value, *, modern=False):
     """Validate a prospective design, not the appearance or provenance of its result."""
     need(isinstance(value, dict), "缺少界面规划 visual")
     peers, options = value.get("peers"), value.get("options")
@@ -143,14 +228,7 @@ def validate(value):
         refs.add((host, page[1] if host == "github.com" else path, query))
     need(len(refs) == len(peers), "同类界面原文重复")
     _distinct((p.get("note") for p in peers), "各界面的实际借鉴点")
-    need(
-        isinstance(options, list)
-        and len(options) == 3
-        and all(isinstance(item, dict) for item in options),
-        "请比较三种主工作区线框",
-    )
-    shapes = {_wireframe(o.get("grid")) for o in options}
-    need(len(shapes) == 3, "线框结构重复，改标签、比例或镜像不算新方案")
+    validate_layout(value, modern=modern)
     _distinct((o.get("tradeoff") for o in options), "各线框的使用得失")
     choice = value.get("choice")
     need(type(choice) is int and 1 <= choice <= 3, "choice 需为选中线框序号 1 至 3")

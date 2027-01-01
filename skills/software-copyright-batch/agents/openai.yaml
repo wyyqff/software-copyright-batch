@@ -1,4 +1,4 @@
 interface:
   display_name: "软著产品制作与交付"
-  short_description: "从方向筛选、软件设计和逐项实测到材料初稿，每款交付一个中文压缩包"
-  default_prompt: "用 $software-copyright-batch 先核实我给的方向、成熟产品做法和当期登记要求。按委托范围开发、实测和复核，优先做好业务功能与全部界面。每款软件单独交付一个含内部核对稿的中文 ZIP，说明待核事实和实际测试范围。"
+  short_description: "先筛选题并打磨业务功能和全部界面，再整理软著初稿，每款单独交付"
+  default_prompt: "用 $software-copyright-batch 从我给的方向出发，先联网找同行最快做法和实际返工，挑出值得做的问题。优先做好完整业务和每个页面，少量样本逐项验收。按委托范围整理内部核对稿，每款一个中文 ZIP，交到已确认的本机目录。"

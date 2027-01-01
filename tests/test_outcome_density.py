@@ -92,6 +92,35 @@ class DensityReview(unittest.TestCase):
             self.assertEqual(len(set(flags)), 3)
             self.assertEqual(batch.digest(source), before)
 
+    def test_v41_spots_copied_workflow_and_unrelated_ui_without_exposing_samples(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            plan, brief, spec, _ = ready_spec(root)
+            jobs = spec["capabilities"]["outcomes"]["调整发车"]
+            jobs["更新检票口"] = "已保存！"
+            jobs["安排班次"] = "安排班次成功。"
+            spec["visual"]["specimen"]["task"] = "复核装配图的配合公差"
+            panels = spec["visual"]["specimen"]["panels"]
+            for key in panels:
+                panels[key] = [["图纸编号"], ["内部样本不可出现在报告中"]]
+            notes = []
+            trial = brief["trials"][spec["topic"]]
+            research_review.outcome_review(
+                spec, trial, lambda *args: notes.append(args)
+            )
+            self.assertEqual([n[0] for n in notes], ["R25", "R26", "R26"])
+            self.assertNotIn("内部样本", str(notes))
+            self.assertIn("安排班次", notes[0][1])
+            jobs["安排班次"] = "安排班次成功，晚班 19:30"
+            jobs["更新检票口"] = "西侧"
+            trial["object"] = "发车班次"
+            spec["visual"]["specimen"]["task"] = "确认发车班次"
+            notes.clear()
+            research_review.outcome_review(
+                spec, trial, lambda *args: notes.append(args)
+            )
+            self.assertEqual(notes, [])
+
     def test_legacy_research_does_not_gain_a_new_review_item(self):
         from test_research_review import ResearchChecks
 

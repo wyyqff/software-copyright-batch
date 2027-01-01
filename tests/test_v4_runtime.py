@@ -109,6 +109,9 @@ class NativeArchive(unittest.TestCase):
             "platform-copy", self.invoke("next", "--require-ready", expected=1)
         )
         self.assertIn("解压复测", self.invoke("verify-delivery", expected=1))
+        target = self.base / "交付"
+        self.assertIn("解压复测", self.invoke("handoff", "--to", target, expected=1))
+        self.assertFalse(target.exists())
         # flow.main is called in-process here. Only the command-line wrapper
         # converts a rejected catalog request into an exit code.
         history = self.base / "历史.json"

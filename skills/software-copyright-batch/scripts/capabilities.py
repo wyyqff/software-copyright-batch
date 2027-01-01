@@ -4,6 +4,7 @@ import unicodedata
 from typing import NamedTuple
 
 from batch import need
+from discovery import useful
 from replay import visual_only
 from scope_review import meaningful
 
@@ -107,6 +108,100 @@ def validate(spec):
         and all(_text(core[f]) and core[f] in plan["outcomes"][f] for f in flows),
         "请为每条流程指定属于该流程的核心业务能力",
     )
+    rules = business_rules(spec)
+    if rules:
+        _validate_rules(rules, plan["outcomes"])
+
+
+def build_order(spec):
+    """Give the implementer a useful build order without another planning file."""
+    plan = spec["capabilities"]
+    rows = ["先交接首条流程的实际结果，再按业务顺序补全各项操作"]
+    for n, path in enumerate(spec["benchmarks"], 1):
+        name = path["flow"]
+        links = [plan["core"][name]]
+        if path["effect"]:
+            links.append(path["effect"])
+        notes = ["同题对照"] if n == 1 else []
+        if path.get("factor"):
+            notes.append("分开改变两个条件")
+        if path.get("preserve"):
+            notes.append("复核未选对象")
+        suffix = "（" + "、".join(notes) + "）" if notes else ""
+        rows.append(
+            f"  {name}　{' → '.join(links)}{suffix}　共 {len(plan['outcomes'][name])} 项"
+        )
+    return "\n".join(rows)
+
+
+def business_rules(spec):
+    """Index the existing benchmarks by core task. V4.0 has no such contract."""
+    if spec.get("method") != "4.1":
+        return {}
+    core = spec["capabilities"]["core"]
+    return {core[b["flow"]]: b for b in spec["benchmarks"]}
+
+
+def _validate_rules(rules, outcomes):
+    seen = set()
+    for main, row in rules.items():
+        flow, rule = row["flow"], row.get("rule")
+        jobs = outcomes[flow]
+        effect, factor = row.get("effect"), row.get("factor", "")
+        available = set(jobs) - {main}
+        need(
+            isinstance(effect, str) and effect in (available or {""}),
+            f"{flow} 的 effect 须指向该流程中不同于核心的下游能力，单项流程留空",
+        )
+        if isinstance(factor, dict):
+            need(
+                set(factor) == {"before", "recovered"}
+                and all(useful(v) for v in factor.values())
+                and factor["before"].split() != factor["recovered"].split(),
+                f"{flow} 的输入条件 factor 需指明 before 与 recovered 两种不同的实际值",
+            )
+        else:
+            need(
+                factor == ""
+                or (_text(factor) and factor in available and factor != effect),
+                f"{flow} 的 factor 必须是独立于核心和下游结果的同流程能力，或两种输入条件",
+            )
+        preserve = row.get("preserve", "")
+        need(
+            preserve == "" or (useful(preserve) and preserve not in jobs),
+            f"{flow} 的 preserve 请填写保持不变的对象及其可见内容",
+        )
+        need(
+            not (factor or preserve) or effect,
+            f"{flow} 只能在存在下游联动的流程指定第二因素或受保护对象",
+        )
+        # Reject copied labels and obvious filler. A reviewer still needs to
+        # check the business meaning against the industry's own examples.
+        need(_text(rule) and useful(rule), f"{flow} 缺少业务规则 rule")
+        key = _key(rule).strip("。.,，!！")
+        copies = [
+            flow,
+            *jobs,
+            *jobs.values(),
+            row["action"],
+            row["expected"],
+            row["failure"],
+        ]
+        need(
+            len(key) > 1
+            and any(c.isalpha() for c in key)
+            and key
+            not in {"规则", "业务规则", "按规则处理", "按要求处理", "正常", "成功"}
+            and key not in {_key(s).strip("。.,，!！") for s in copies},
+            f"{flow} 请说明输入或条件如何决定结果，不要重复操作、名称或预期",
+        )
+        need(key not in seen, f"{flow} 重复使用其他流程的业务规则")
+        seen.add(key)
+    need(any(b["effect"] for b in rules.values()), "请至少选一条有下游结果的联动流程")
+    need(
+        sum(bool(b.get("factor") or b.get("preserve")) for b in rules.values()) <= 1,
+        "只在同一条联动流程指定第二影响因素和受保护对象",
+    )
 
 
 def _result(q):
@@ -187,13 +282,115 @@ def _sequence(entries, stages, field):
     return values
 
 
-def _trial(entries, core):
+def trial_roles(rules, main):
+    """Use the same planned dependency for browser and native evidence."""
+    if not rules:
+        return "", ""
+    need(main in rules and rules[main]["effect"], "联动场景须选有下游结果的核心能力")
+    row = rules[main]
+    need(
+        row.get("factor")
+        or row.get("preserve")
+        or not any(b.get("factor") or b.get("preserve") for b in rules.values()),
+        "请在指定第二影响因素或受保护对象的流程核对联动",
+    )
+    return row["effect"], row.get("factor", "")
+
+
+def check_factor(values, original, recovered, linked_before, linked_now):
+    first, changed, rejected, final_factor = values
+    need(
+        first == changed == rejected
+        and unicodedata.normalize("NFKC", final_factor).split()
+        != unicodedata.normalize("NFKC", first).split(),
+        "第二影响因素须在变更和拒绝时保持原值，恢复时再单独改变",
+    )
+    need(
+        original == recovered and linked_before != linked_now,
+        "第二影响因素须在主值恢复原状时改变下游结果。若不影响结果，移除 factor 并核对预期",
+    )
+
+
+def _matches(field, actual, expected):
+    return actual == (" ".join(expected.split()) if field == "text" else expected)
+
+
+def supporting_values(row):
+    """Inputs and protected bystanders are evidence, not extra capabilities."""
+    values = {}
+    if row.get("preserve"):
+        values["preserve"] = (row["preserve"],) * 4
+    factor = row.get("factor")
+    if isinstance(factor, dict):
+        values["factor"] = (factor["before"],) * 3 + (factor["recovered"],)
+    return values
+
+
+def _supporting_checks(scenes, row):
+    # Track each fact on one dedicated control through all four screens.
+    # This uses ordinary replay assertions and adds neither actions nor jobs.
+    roles = {}
+    for name, expected in supporting_values(row).items():
+        common = None
+        need(len(scenes) == 4, "请在联动四幕核对附加条件")
+        for scene, target in zip(scenes, expected):
+            occupied = {
+                q["selector"].strip() for q in scene["checks"] if "feature" in q
+            }
+            edited = {
+                step.get("selector", "").strip()
+                for step in scene["steps"]
+                if step["action"] in {"fill", "select"}
+                and isinstance(step.get("selector"), str)
+            }
+            candidates = set()
+            for q in scene["checks"]:
+                if "feature" in q or not any(
+                    _text(q.get(k)) for k in ("text", "value")
+                ):
+                    continue
+                key, actual = _result(q)
+                if key[0] in occupied | edited or key[0] in roles:
+                    continue
+                if _matches(key[1], actual, target):
+                    candidates.add(key)
+            common = candidates if common is None else common & candidates
+        need(
+            common and len(common) == 1,
+            f"请在四幕核对同一独立控件的 {name}，用完整 text 或 value，不能计成功能",
+        )
+        roles[next(iter(common))[0]] = name
+    return roles
+
+
+def replay_args(spec, scenes):
+    """Share only the selectors of the planned bystanders with browser replay."""
+    if spec.get("edition") != 4:
+        return {}
+    options = {"edition": 4}
+    for rule in business_rules(spec).values():
+        if supporting_values(rule):
+            states = [s for s in scenes if any(q.get("trial") for q in s["checks"])]
+            options["support"] = _supporting_checks(states, rule)
+    return options
+
+
+def _inactive(scene):
+    return any(
+        q.get("trial") == "rejected" or q.get("workspace") in ("demo", "reset")
+        for q in scene["checks"]
+    )
+
+
+def _trial(entries, plan, rules):
     original, changed, blocked, corrected = _sequence(
         entries, ["baseline", "changed", "rejected", "recovered"], "trial"
     )
     first, update, failure, recovery = entries
     feature = first.query["feature"]
-    need(feature == core[first.scene["flow"]], "联动测试须针对当前流程的核心能力")
+    flow = first.scene["flow"]
+    need(feature == plan["core"][flow], "联动测试须针对当前流程的核心能力")
+    effect, factor = trial_roles(rules, feature)
     need(original != changed, "改变输入后需观察核心规则引起的业务结果变化")
     after = update.observed
     related = [
@@ -205,6 +402,58 @@ def _trial(entries, core):
         and after[key][1] != value
     ]
     need(related, "改变核心输入时请同时核对一个发生联动的下游业务结果")
+    joint = {}
+    if effect:
+        controls = [key for key in related if after[key][0] == effect]
+        need(len(controls) == 1, f"请在同一控件核对指定的下游联动结果 {effect}")
+        required = {_result(first.query)[0]: feature, controls[0]: effect}
+        _supporting_checks([stage.scene for stage in entries], rules[feature])
+        if factor:
+            control = controls[0]
+            need(control in recovery.observed, "请核对恢复后的下游结果")
+            values = (
+                [factor["before"]] * 3 + [factor["recovered"]]
+                if isinstance(factor, dict)
+                else None
+            )
+        if factor and isinstance(factor, str):
+            keys = [k for k, (name, _) in first.observed.items() if name == factor]
+            need(
+                len(keys) == 1
+                and all(
+                    stage.observed.get(keys[0], (None,))[0] == factor
+                    for stage in entries
+                ),
+                f"请在四个阶段核对同一第二影响因素 {factor}",
+            )
+            values = [stage.observed[keys[0]][1] for stage in entries]
+            required[keys[0]] = factor
+        if factor:
+            check_factor(
+                values,
+                original,
+                corrected,
+                first.observed[control][1],
+                recovery.observed[control][1],
+            )
+        # Never assemble a successful handoff from values seen at different times.
+        expected = plan["outcomes"][flow]
+        eligible = (recovery,) if factor else (update, recovery)
+        for stage in eligible:
+            if _inactive(stage.scene):
+                continue
+            if all(
+                key in stage.observed
+                and stage.observed[key][0] == name
+                and _matches(key[1], stage.observed[key][1], expected[name])
+                for key, name in required.items()
+            ):
+                joint = dict.fromkeys(required.values(), stage.index)
+                break
+        need(
+            joint,
+            f"{flow} 的核心和下游联动结果须在同一次有效操作后共同达到预期",
+        )
     for key in related:
         name = after[key][0]
         need(
@@ -216,7 +465,7 @@ def _trial(entries, core):
             restored and restored[0] == name,
             f"纠正后请再次核对联动字段 {name}",
         )
-        if corrected == original:
+        if corrected == original and not (factor and name == effect):
             need(
                 restored == first.observed[key],
                 f"恢复原核心结果后下游结果 {name} 未还原",
@@ -240,6 +489,7 @@ def _trial(entries, core):
     )
     need(changed == blocked, "拒绝无效输入时应保留上一次有效的业务结果")
     need(corrected != blocked, "纠正后应再次观察到可用的业务结果变化")
+    return joint
 
 
 def _workspace(entries, scenes):
@@ -262,11 +512,35 @@ def _workspace(entries, scenes):
 
 def check(spec, scenes):
     """Require one distinct expected observation per job, plus two short traces."""
+    witnesses(spec, scenes)
+
+
+def _advance(progress, required, results, expected, index):
+    """Keep the last uncontested observations for the current business action."""
+    observed = set()
+    for (_, field), (name, value) in results.items():
+        if name not in required:
+            continue
+        if not _matches(field, value, expected[name]):
+            # Do not carry an apparently correct side value across a
+            # contradiction of either half of this handoff.
+            progress.clear()
+            return
+        observed.add(name)
+    for name in observed:
+        progress.setdefault(name, index)
+
+
+def witnesses(spec, scenes, *, finish=None) -> dict[str, int]:
+    """Validate once and return each task's earliest qualifying zero-based scene index."""
     validate(spec)
     plan = spec["capabilities"]
+    rules = business_rules(spec)
     need(isinstance(scenes, list) and scenes, "缺少功能验收场景")
     traces = {"trial": [], "workspace": []}
-    owners, matched, acted = {}, set(), set()
+    owners, matched, acted = {}, {}, set()
+    pending = {flow: {} for flow in plan["outcomes"]}
+    active = set()
     for i, scene in enumerate(scenes):
         need(
             isinstance(scene, dict)
@@ -294,21 +568,45 @@ def check(spec, scenes):
             scene["features"] and set(scene["features"]) <= set(expected),
             f"第 {i + 1} 个场景的功能归属流程不符",
         )
-        if any(meaningful(s) or s["action"] == "download" for s in scene["steps"]):
-            acted.add(scene["flow"])
+        main = plan["core"][scene["flow"]]
+        effect = rules[main]["effect"] if rules else None
+        flow = scene["flow"]
+        if rules and _inactive(scene):
+            active.discard(flow)
+            pending[flow].clear()
+        elif any(meaningful(s) or s["action"] == "download" for s in scene["steps"]):
+            acted.add(flow)
+            active.add(flow)
         results = _observe(scene, owners)
+        required = {main, effect} if effect else {main}
+        if rules:
+            factor = rules[main].get("factor")
+            if isinstance(factor, str) and factor:
+                required.add(factor)
+            if flow in active:
+                _advance(pending[flow], required, results, expected, i)
+            complete = required <= pending[flow].keys()
+            if i == finish:
+                need(
+                    complete,
+                    "同题计步终点须保有一致的核心和下游结果，不能沿用已失效的读数",
+                )
+            if complete:
+                for name in required:
+                    matched.setdefault(name, pending[flow][name])
         for (_, field), (name, value) in results.items():
-            wanted = expected[name]
-            if name == plan["core"][scene["flow"]] and scene["flow"] not in acted:
-                continue  # Seeing the starting value cannot prove a later action worked.
-            if value == (" ".join(wanted.split()) if field == "text" else wanted):
-                matched.add(name)
+            if name in required and (rules or flow not in acted):
+                continue
+            if _matches(field, value, expected[name]):
+                matched.setdefault(name, i)
         for q in scene["checks"]:
             for field, sequence in traces.items():
                 if field in q:
                     sequence.append(_Stage(i, q, scene, results))
-    _trial(traces["trial"], plan["core"])
+    # The trial's joint result takes precedence over an earlier matching label.
+    matched.update(_trial(traces["trial"], plan, rules))
     _workspace(traces["workspace"], scenes)
     need(acted == set(plan["outcomes"]), "部分业务流程缺少实际操作")
-    missing = sorted(set(spec["features"]) - matched)
+    missing = sorted(set(spec["features"]) - matched.keys())
     need(not missing, "以下能力尚未绑定预期结果 " + "、".join(missing))
+    return matched

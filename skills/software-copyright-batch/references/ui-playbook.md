@@ -4,21 +4,25 @@
 
 ## 一　先确定用户要同时看见什么
 
-从最难的一条业务流程选取小样本，找出操作时必须同时看见的两样东西。看两款同行的操作中段、异常和结果页，观察选择怎样保持、哪里会误读、失败后得重做几步。将可借鉴的关系写进 `peers`，关掉参考页再布置自己的工作区。按 [Taste Skill 的工具界面路径](https://github.com/Leonxlnx/taste-skill/blob/main/skills/taste-skill/SKILL.md)从正在工作的状态开始。按 [Anthropic 前端设计](https://github.com/anthropics/skills/blob/main/skills/frontend-design/SKILL.md)让用户最熟悉的行业对象成为第一眼能认出的部分。
+拿最难的一条业务决定和一份小样本。按 [Taste Skill 的工具界面路径](https://github.com/Leonxlnx/taste-skill/blob/main/skills/taste-skill/SKILL.md)从有人在工作的画面开始。先看两款成熟同行的操作中段、失败和完成页。只记录值得保留的习惯与易误判处，关掉参考页再布局。用 [Interface Design](https://github.com/Dammyjay93/interface-design/blob/main/.claude/skills/interface-design/SKILL.md) 的做法，找出这个行业真实的物件、尺度、材料与惯用标记。选一种能直接帮助判断的视觉表达。对照页的改动位置、排程里的占用跨度、地图上被选中的轮廓都比装饰插画更能说明软件在做什么。
 
-- 校对型产品要同时读原件和差异。保持同一行、时间点或选段联动，缩小时仍能找到原位置。
-- 操作型产品要同时见输入和生效范围。连续录入保持光标，批量操作显示实际勾选数量，筛选后重算并说明隐藏选项。
-- 空间工具要同时见对象和边界。把比例尺、约束和吸附反馈放在受影响处，次要属性可折叠。
-- 分析工具要同时见结论和依据。数值带单位和范围，比例给出分母，选中异常可追到贡献记录。只有摘要本身能指导下一步时才占首屏。
+**先选工作区。** 只读与你的任务最相近的一行，沿用操作者习惯。窄窗首先保障作决定所需的信息。操作焦点、已选集合和临时高亮各有含义。
 
-**反查**　遮住标题与品牌，能否从第一屏辨认用户在处理什么、下一步在哪里、会影响哪些对象？如果换个行业仍然一模一样，先改操作关系。小修已成型产品时保留其原有设计语言。
+| 用户任务 | 主界面应当保留 | 缩窄时怎样变，怎样确认 |
+| --- | --- | --- |
+| 找出两个版本差在哪里 | 宽窗让原件与修订稿按同一对象对齐。只标真实改变的片段，标明增删方向、来源与当前冲突 | 参照 [VS Code 的对比布局](https://github.com/microsoft/vscode-docs/blob/main/docs/sourcecontrol/staging-commits.md)在宽度不足时改用单列行内差异。收起低频导航，返回仍到原差异。防止[五栏挤压](https://github.com/microsoft/vscode/issues/330855) |
+| 听、看和调整连续片段 | 区分源片位置和成品播放头。当前轨道、时间码和作用对象靠近播放控制，时间跨度决定尺寸 | [Kdenlive 的两个监视器](https://docs.kdenlive.org/en/user_interface/monitors.html)可按标签切换。调整画质再按播放，观察焦点是否跳到另一段素材，参照[焦点修复记录](https://kdenlive.org/news/releases/21.08.0/) |
+| 从列表或另一张图定位空间对象 | 画布占主区，旁边显示对象编号、位置、尺度或约束。分开临时定位、选择和编辑。见 [QGIS 属性表](https://github.com/qgis/QGIS-Documentation/blob/master/docs/user_manual/working_with_vector/attribute_table.rst)和 [KiCad 跨图定位](https://docs.kicad.org/10.0/en/eeschema/eeschema.html) | 折叠属性时保留对象编号。按稳定 ID 关联。切图后保留各自的缩放和落点，返回仍能继续编辑。看[切图缩放故障](https://gitlab.com/kicad/code/kicad/-/issues/19515)与[处理办法](https://github.com/KiCad/kicad-source-mirror/commit/1eab0914) |
+| 连续录入或批量处理 | 可编辑行保持光标，选择数量、作用范围和新旧值就近呈现。处理前能查例外，部分失败时保留成功项 | 缩小时低频命令收进菜单。排序、过滤、刷新后仍能指出要改的是哪几条。参考 [AG Grid 有无行标识的对照](https://www.ag-grid.com/javascript-data-grid/data-update-row-data/) |
+| 分析、解释并交付结果 | 先回答用户要作哪项决定。结论连到来源、单位、分母和时间范围。点异常能看到构成记录 | 保住对照基线与当前选择，窄窗把解释移到图下。能直接查到异常并回到原筛选，再考虑加第二张图 |
+
+**去掉软件名再看。** 目标人群能否从第一屏认出工作对象、下一步和影响范围？换成另一个行业仍然说得通时，回到任务本身重排。只改成熟产品的一处时尊重已有设计。
 
 ## 二　同一任务试三种结构
 
-先按 [OpenAI 产品设计上下文](https://github.com/openai/plugins/blob/main/plugins/product-design/skills/get-context/SKILL.md)查现有主题、控件、授权素材和典型内容。用 [Google Stitch 的界面变体](https://github.com/google-labs-code/stitch-skills/blob/main/plugins/stitch-design/skills/generate-design/SKILL.md)比较**保留熟悉路径、调整信息结构、重想核心动作**三种方案。每次用同一任务与记录，比较需要来回切换的位置，哪个方案能让关键证据一直可见。只做小修时保留既有结构。
+先按 [OpenAI 设计上下文](https://github.com/openai/plugins/blob/main/plugins/product-design/skills/get-context/SKILL.md)查项目主题、控件、授权素材与实际内容。借鉴 [Stitch 的界面变体](https://github.com/google-labs-code/stitch-skills/blob/main/plugins/stitch-design/skills/generate-design/SKILL.md)和 [Product Design 的方案探索](https://github.com/openai/plugins/blob/main/plugins/product-design/skills/ideate/SKILL.md)，分别尝试保留熟悉路径、调整信息关系和改变核心动作。按[线框比选](visual-plan.md)使用同一份脱敏内容，独立判断哪一案少切换、少记忆，出现错误时哪一案能迅速发现原因。只做小修时不重复三案。
 
-先完成有数据的核心工作区。借鉴 [Stitch 设计规范](https://github.com/google-labs-code/stitch-skills/blob/main/plugins/stitch-utilities/skills/design-md/SKILL.md)与[前端应用构建](https://github.com/openai/plugins/blob/main/plugins/build-web-apps/skills/frontend-app-builder/SKILL.md)，从胜出方案提取语义色、层级、尺寸、留白和选中关系，存入项目已有主题和 `visual`。其他页面沿用这些规则。主表应能扫读并保持选中行，编辑器保留画布和当前对象，排程保留事件跨度和时间刻度。先从实际内容决定哪些元素该露出，不能把全部页面都排成卡片。无需开通外部设计服务或上传工作资料。
-
+先把有数据的主工作区做好，再提取[全局规范](https://github.com/google-labs-code/stitch-skills/blob/main/plugins/stitch-utilities/skills/design-md/SKILL.md)。只把能帮助操作的视觉特征带到各页。例如差异比较中的改色标记应在导出前核对页延续，设置页只沿用其文字、控件和状态语言。无需开通在线设计服务或上传工作资料。
 
 以下为虚构的批量改名练习。先看 [PowerRename 的原名与新名预览](https://learn.microsoft.com/en-us/windows/powertoys/powerrename)以及 [Advanced Renamer 的规则与预览](https://advancedrenamer.com/user_guide/gettingstarted)和[重名处理](https://advancedrenamer.com/user_guide/name_collision_rules)。拿两个同目录文件 `样片-A.tif`、`样片-B.tif`，尝试去掉末尾编号，两者都将变成 `样片.tif`。观察改规则时能否发现碰撞、定位双方和安全返回。
 
@@ -34,7 +38,7 @@
 
 ## 三　统一阅读习惯，各页按任务排版
 
-借鉴 [UI UX Pro Max 的全局规则与页面差异](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/main/src/ui-ux-pro-max/templates/base/skill-content.md)。全局约定写入 `type / color / spacing / feedback`，局部变化写在 `pages` 的任务说明。单个控件出错时先查具体行为，再找对应平台的实现，例如先查“焦点被顶部工具栏遮挡”，再查当前技术栈的滚动定位。
+借鉴 [Impeccable 的操作型界面模式](https://github.com/pbakaus/impeccable/blob/main/skill/reference/operate.md)和 [UI UX Pro Max 的全局与页面规范](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/main/src/ui-ux-pro-max/templates/base/skill-content.md)。全局只定正文与辅助字阶、主色与状态、间距与控件高度、键盘和动作反馈。记录在 `type / color / spacing / feedback`。`pages` 写各页最重要的对象和一项局部差别。列表重扫读，编辑页重连续操作，核对页重差异，结果页重下一步。只有同等地位的对象才放成等大的块。
 
 | 范围 | 实际改法 | 怎么复查 |
 | --- | --- | --- |
@@ -42,6 +46,19 @@
 | 列表与详情 | 固定识别列，数值同精度右对齐。宽窗并排，窄窗按[列表与详情](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/list-details)切换。高频命令就近，次要项进[更多操作](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/command-bar) | 排序或返回后仍是原对象、筛选和滚动位置。只缩到内容开始碰撞的位置再决定断点。需要双向滚动的表格独立滚动 |
 | 编辑与弹窗 | 标签常驻，单位和限制贴近输入。按[操作文案](https://github.com/Leonxlnx/taste-skill/blob/main/skills/taste-skill/references/writing.md)给出动词和对象。错误说明受影响项与最小修正。未保存退出给明确选择 | 连按、取消、修正、提交各走一次。保存等待时防重复写入，失败保留输入，关闭后焦点回到起点或合理下一项 |
 | 首次使用、设置与结果 | 空白区给一条开始路径，筛选无结果提供清空筛选，演示区持续标识。设置按影响对象成组。完成页说明实际变化和后续去向 | 进入每个二级页，检查加载、失败、空白、无权限等真实可达状态。慢操作可以中止时验证再次进入，减少动态时直接展示结果 |
+
+### Windows 工作区
+
+按 [Microsoft 的专业应用指南](https://learn.microsoft.com/en-us/windows/apps/get-started/line-of-business/design-for-lob)分清三个问题。用户要去哪一类工作，用稳定的模块导航。要同时处理哪几份记录，才考虑可关闭的文档页签。要对当前对象做什么，优先在对象附近给出主操作。WinUI 可分别考虑 `NavigationView`、`TabView` 与菜单、命令栏。单文档小工具不必同时摆三套控件。多个入口应共用禁用条件、快捷键与撤销结果。
+
+试窄窗时按[重排方法](https://learn.microsoft.com/en-us/windows/apps/design/layout/responsive-design)先挪位置，再缩放可伸缩内容，最后把低频命令移入更多菜单。检查同名的两份记录同时打开，切换后界面能否看清“焦点在哪、命令发给谁、哪份没保存”。切到单栏后返回，列表位置、当前对象和未提交值应保留。不能靠把整窗字号调小来容纳更多列。
+
+### 中文界面精修
+
+- **长短与错位。** 先试最长的真实按钮、最后一列、两项只差末尾的编号、负数、无数据与零。依照 [Ant Design 字体](https://github.com/ant-design/ant-design/blob/master/docs/spec/font.zh-CN.md)和[对齐](https://github.com/ant-design/ant-design/blob/master/docs/spec/alignment.zh-CN.md)保持中文阅读起点和数字比较基线。金额同精度右对齐，编号保留前导零，时间码使用等宽数字。按[中文排版需求](https://www.w3.org/TR/clreq/)检查标点与中西文断行。关键的单位、负号、编号后缀不能藏进省略号。
+- **信息密度。** 参考 [Carbon 表格密度](https://www.carbondesignsystem.com/building-blocks/core/components/data-table/guidelines)。同一张表的表头和单行内容协调，出现第二行说明时重新分配高度。文字很长先改内容层次或展开详情。要同时显示表头说明与排序提示时，给两个动作不同的命中区域，参照[提示重叠案例](https://github.com/ant-design/ant-design/issues/47046)。
+- **动作与图标。** 使用一套许可合适的[平台图标](https://learn.microsoft.com/en-us/windows/apps/design/style/icons)，让视图尺寸、线宽和视觉中心一致。行业操作加短动词和对象。以界面真实术语命名“仅重试 2 条失败记录”。按[中文文案规范](https://github.com/ant-design/ant-design/blob/master/docs/spec/copywriting.zh-CN.md)保证按钮、结果、撤销与手册使用同一称呼。
+- **色彩和动作反馈。** 遵循[平台颜色习惯](https://learn.microsoft.com/en-us/windows/apps/design/style/color)，一个当前主动作最醒目，焦点轮廓、选中背景、错误图标与文字彼此可分辨。按[运动连续性](https://learn.microsoft.com/en-us/windows/apps/design/motion/)让展开、返回和对象移动解释去向。进度只报告真实状态，操作失败保留输入，动画关闭后仍能理解发生了什么。
 
 ## 四　把真实故障变成几次短测试
 
@@ -51,6 +68,8 @@
 
 ## 五　先挑最弱的一页修
 
-用 `flow visual` 切到总览，先看全套页面里谁偏离了阅读顺序、密度和控件习惯。切回逐场模式确认触发点，点开原图查看对齐、字号和裁切。在实际程序里改变窗口、切换焦点和打断动作。按 [Impeccable 评审](https://github.com/pbakaus/impeccable/blob/main/skill/reference/critique-rubric.md)分别从首次使用和高频操作者的角度试一次，优先消除依赖记忆、错误上下文和不可恢复的操作。
+先区分评审目标。[产品体验评审](https://github.com/openai/plugins/blob/main/plugins/product-design/skills/audit/SKILL.md)从实际路径和实图找误判。只有存在已确认的目标效果图，才按[设计还原核对](https://github.com/openai/plugins/blob/main/plugins/product-design/skills/design-qa/SKILL.md)在相同窗口对比偏差。线框只用来核对布局意图。
+
+用 `flow visual` 切到总览，找出最难读的页面，再逐场看原图。拿同一幕按 [Impeccable 评审](https://github.com/pbakaus/impeccable/blob/main/skill/reference/critique-rubric.md)分别考虑初次用户会点哪里，熟练用户能否连续完成。优先解决错对象、丢数据和不可恢复的操作，其次解决主次、遮挡和最弱一页的版式。最后再精修细节。
 
 按 [适配](https://github.com/pbakaus/impeccable/blob/main/skill/reference/adapt.md)、[异常边界](https://github.com/pbakaus/impeccable/blob/main/skill/reference/harden.md)与[细节精修](https://github.com/pbakaus/impeccable/blob/main/skill/reference/polish.md)定位原因。多页同错先修共享组件，单页错位只改该处。用原样本复查改动和关联页，把具体观察、决定和复测写回 `critique`。截图能说明排版，真实输入、触控手势和文件写入需要各自的实测依据。最后按[双轮验收](design-review.md)核对再交付。

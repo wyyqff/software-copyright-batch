@@ -128,6 +128,9 @@ class ProductFlow(unittest.TestCase):
         row = dict(scene="01.png", observed=1, result="早班", record="复走约定动作")
         review, _ = visual_evidence(self.spec["visual"])
         review["advantage"] = row
+        with self.assertRaisesRegex(ValueError, "下游业务结果"):
+            discovery.verify_result(self.brief, self.spec, review, self.scenes)
+        row.update(observed=4, scene="04.png")
         discovery.verify_result(self.brief, self.spec, review, self.scenes)
         row["observed"] = 6
         with self.assertRaisesRegex(ValueError, "立项优势"):

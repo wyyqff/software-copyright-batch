@@ -59,6 +59,7 @@ class _Scope(NamedTuple):
     trial: dict | None
     core: str | None
     related: dict[str, set[str]]
+    rules: dict
 
 
 def _inspect(case, spec):
@@ -108,7 +109,7 @@ def _inspect(case, spec):
             scope = "v4"
             capabilities.validate(plan)
             visual = plan["visual"]
-            visual_plan.validate(visual)
+            visual_plan.validate(visual, modern=plan.get("method") == "4.1")
             for flow, values in plan["capabilities"]["outcomes"].items():
                 expected.update(values)
                 primary = plan["capabilities"]["core"][flow]
@@ -158,6 +159,7 @@ def _inspect(case, spec):
         trial,
         core,
         related,
+        capabilities.business_rules(plan) if scope == "v4" else {},
     )
 
 
@@ -187,9 +189,14 @@ def template(case, spec=None, *, include_reuse=True):
             "demo_image": "",
             "reset_image": "",
         }
+        fields = ["main", "linked"]
+        if any(row.get("factor") for row in scope.rules.values()):
+            fields.append("factor")
+        if any(row.get("preserve") for row in scope.rules.values()):
+            fields.append("preserve")
         record["transition"] = {
             "linked_feature": "",
-            **{stage: {"main": "", "linked": ""} for stage in _PHASES},
+            **{stage: dict.fromkeys(fields, "") for stage in _PHASES},
         }
         record["visual"] = visual_plan.review_template(scope.visual)
     if scope.trial:
@@ -240,7 +247,7 @@ def _copy_matches(root, files, copy):
     need(seen == set(files), "解压副本缺少声明文件")
 
 
-def _observations(data, images, inventory, expected):
+def _observations(data, images, inventory, expected, *, separate_recovery=False):
     results = data.get("results")
     need(
         isinstance(results, dict) and set(results) == set(inventory),
@@ -269,7 +276,10 @@ def _observations(data, images, inventory, expected):
         _fields(fail, ("invalid", "message", "feature", "corrected"))
         and fail["feature"] in results
         and fail["message"] != fail["corrected"]
-        and fail["corrected"] == results[fail["feature"]]["observed"],
+        and (
+            separate_recovery
+            or fail["corrected"] == results[fail["feature"]]["observed"]
+        ),
         "请记录错误输入、提示及纠正后可核对的能力结果",
     )
     restart = data.get("restart")
@@ -316,32 +326,85 @@ def _transition(data, scope):
         "联动需选择同一流程的核心能力与另一项下游能力",
     )
     fields = {"main": main, "linked": trial["linked_feature"]}
+    effect, factor = capabilities.trial_roles(scope.rules, main)
+    if effect:
+        need(
+            trial["linked_feature"] == effect, f"请核对规格指定的下游联动结果 {effect}"
+        )
+        # Other outcomes may share a later capture. A starting value or a value
+        # preserved on rejection does not show that the handoff succeeded.
+        excluded = (
+            states["before"],
+            states["error"],
+            data["workspace"].get("demo_image"),
+            data["workspace"].get("reset_image"),
+        )
+        for row in scope.rules.values():
+            name = row["effect"]
+            if name:
+                need(
+                    data["results"][name]["image"] not in excluded,
+                    f"请在实际操作成功后记录下游结果 {name}，不能引用起点或拒绝现场",
+                )
+        if factor and isinstance(factor, str):
+            fields["factor"] = factor
+    auxiliary = capabilities.supporting_values(scope.rules.get(main, {}))
+    keys = fields.keys() | auxiliary.keys()
     need(
         all(
-            _fields(trial.get(stage), fields)
-            and trial[stage].keys() == fields.keys()
+            _fields(trial.get(stage), keys)
+            and trial[stage].keys() == keys
             and all(
                 _business_value(trial[stage][k], name) for k, name in fields.items()
             )
             for stage in _PHASES
         ),
-        "逐图记录联动前后的两个业务值，含拒绝与恢复现场",
+        "逐图记录联动前后的业务值，含拒绝、恢复及已指定的第二影响因素与受保护对象",
     )
+    for name, expected in auxiliary.items():
+        need(
+            tuple(trial[stage][name] for stage in _PHASES) == expected,
+            f"逐图核对 {name} 条件或受保护内容，不能计为新功能",
+        )
     before, after, error, recovered = (trial[k] for k in _PHASES)
     need(
-        all(before[k].strip() != after[k].strip() for k in after),
+        all(before[k].strip() != after[k].strip() for k in ("main", "linked")),
         "请用会引起下游联动的样本核对两项变化",
     )
     need(error == after, "拒绝无效输入后，主值和下游值均应保留上次有效结果")
-    # Other inputs may also affect an assignment, counter or price. Verify the
-    # independently checked result rather than guessing it from the first row.
-    for field, name in fields.items():
-        result = data["results"][name]
-        need(
-            result["image"] == states["recovered"]
-            and recovered[field] == result["observed"],
-            "恢复图与主值、联动值的实测结果不一致",
+    if factor:
+        capabilities.check_factor(
+            [trial[stage]["factor"] for stage in _PHASES],
+            before["main"].strip(),
+            recovered["main"].strip(),
+            before["linked"].strip(),
+            recovered["linked"].strip(),
         )
+    elif effect and before["main"].strip() == recovered["main"].strip():
+        need(
+            before["linked"] == recovered["linked"],
+            "恢复原核心结果后下游结果未还原，请核对独立影响因素",
+        )
+    # A user can finish the normal task before a deliberate rejection test.
+    # Keep the successful capture separate from the correction. Preserve the
+    # original V4 contract and require the final combination for a second factor.
+    if effect:
+        need(
+            data["failure"]["corrected"] == recovered["main"],
+            "纠正后的记录须与恢复图中的主值一致",
+        )
+    successful = ("after", "recovered") if effect and not factor else ("recovered",)
+    need(
+        any(
+            all(
+                data["results"][name]["image"] == states[phase]
+                and data["results"][name]["observed"] == trial[phase][field]
+                for field, name in fields.items()
+            )
+            for phase in successful
+        ),
+        "主值和下游结果应在同一成功画面达到预期，核对变更图与恢复图",
+    )
     need(
         recovered["main"].strip() != error["main"].strip(),
         "纠正后请核实已恢复可用且有变化的主业务值",
@@ -376,6 +439,17 @@ def _comparison(data, scope):
         ),
         "同题实测应指向正式区核心结果图，不能使用错误现场、演示或重置图",
     )
+    if scope.rules:
+        effect = scope.rules[scope.core]["effect"]
+        order = list(scope.images)
+        need(
+            image != data["visual"]["states"]["before"]
+            and (
+                not effect
+                or order.index(image) >= order.index(data["results"][effect]["image"])
+            ),
+            "同题计步须覆盖核心与下游结果，不能用变更前的截图提前结束",
+        )
     count = row.get("observed")
     need(measured(scope.trial, count), "实际效果未达到预先约定的同题优势")
     if row["metric"] == "steps":
@@ -418,7 +492,13 @@ def _review(case, spec, copy):
                 need(
                     outcome == "pass", f"服务 {key} 为 {outcome}，请解决问题并重新实测"
                 )
-    _observations(data, scope.images, scope.inventory, scope.expected)
+    _observations(
+        data,
+        scope.images,
+        scope.inventory,
+        scope.expected,
+        separate_recovery=bool(scope.rules),
+    )
     if scope.visual:
         visual_plan.check(scope.visual, data, [{"file": f} for f in scope.images])
         _transition(data, scope)

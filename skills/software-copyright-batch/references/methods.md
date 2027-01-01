@@ -15,6 +15,9 @@
 
 | 眼前的需要 | 可直接采用的办法 |
 | --- | --- |
+| 核对之前没用过的设计模式 | 查 [OpenAI 产品设计的分工](https://github.com/openai/plugins/blob/main/plugins/product-design/skills/index/SKILL.md)和 [Microsoft 的设计评审](https://github.com/microsoft/skills/blob/main/.github/skills/frontend-design-review/SKILL.md)。探索时比较操作关系，实施时沿项目主题。用户只要求修一页时用实际界面和问题定位。需要外观还原才对照有授权的目标图 |
+| 选择专业工具的视觉基调 | 用 [Impeccable 操作界面指导](https://github.com/pbakaus/impeccable/blob/main/skill/reference/operate.md)区分日常操作、长文阅读与展示。若已安装可信的 [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/main/src/ui-ux-pro-max/templates/base/skill-content.md)，查其版本的 `scripts/search.py --help`。支持时用 `python -B "<该技能目录>/scripts/search.py" "行业 主要对象 典型操作" --design-system` 取候选。核对类别、字体可用性和对比度。只修单控件时查对应问题。无此工具时用[界面实战](ui-playbook.md) |
+| 已有 Ant Design 工程 | 按[维护者的组件决策](https://github.com/ant-design/antd-skill/blob/main/skills/ant-design/SKILL.md)先查锁文件中的主版本和现有样式变量。已有[离线 CLI](https://github.com/ant-design/antd-skill/blob/main/skills/antd/SKILL.md)可用 `antd info Table --version <实际版本> --format json`。按项目版本的 API、全局主题和局部组件样式依次解决，避免用覆盖全站的 CSS 修一列 |
 | 设计已有产品或新工作区 | 本机有适用的 `frontend-design` 时先用其视觉策略。保留现有产品的好习惯，结合[界面实战](ui-playbook.md)看真实工作状态和异常页。已有规范优先 |
 | 已有 shadcn 界面 | 用[维护者 Skill](https://github.com/shadcn-ui/ui/blob/main/skills/shadcn/SKILL.md)先查项目配置和组件。支持时用 `info / search / view`，再预览 `--dry-run` 及 `--diff`。沿用主题、语义色和已有变体，保留定制部分 |
 | Windows 原生窗口 | 使用 WinUI 3 且本机有 `winui-app` 时先读它的项目与部署指引。查 [WinUI Gallery](https://github.com/microsoft/WinUI-Gallery) 的控件与窄窗范例。先组合平台控件与键盘行为，再考虑额外依赖。其他栈用相应维护者的原生范例 |
@@ -28,6 +31,7 @@
 
 | 时机 | 优先研读的完整方法 | 在本次产品上实际做什么 | 证据与转向条件 |
 | --- | --- | --- | --- |
+| 决定追查哪个假设 | [Every 的构思与反驳](https://github.com/EveryInc/compound-engineering-plugin/blob/main/skills/ce-ideate/SKILL.md)、[PM Skills 的假设排序](https://github.com/phuryn/pm-skills/blob/main/pm-product-discovery/skills/prioritize-assumptions/SKILL.md) | 找一个反例足以使人放弃换用的条件。先看已解决版本、最快工作流及迁入代价 | `switch_if` 被证实时，指定题换做法，开放题按顺位重选 |
 | 从方向找痛点 | [PM Skills 的产品发现流程](https://github.com/phuryn/pm-skills/blob/main/pm-product-discovery/commands/discover.md)、[英国政府原型阶段](https://www.gov.uk/service-manual/agile-delivery/how-the-alpha-phase-works) | 列替代方案、用户放弃的原因及价值、可行性、使用和合规假设。按“若错了损失多大、现在多不确定”排序。只试最难的一段 | 每项入围题写最危险假设、最小试验和放弃条件，实测失败即转下一项 |
 | 比较实际收益 | [NN/g 体验基准](https://www.nngroup.com/articles/benchmarking-ux/)、[选题复核](research-review.md) | 确定使用者、当前方法、同一个任务和样本，固定指标和步数口径。既测主流程也问错误后是否返工。先试走，再实测成品 | `brief.trials` 对照 `review.advantage`。快一步却丢结果、转嫁操作或隐藏错误，判为无有效收益 |
 | 选行业设计 | [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)、[Anthropic Frontend Design](https://github.com/anthropics/skills/blob/main/skills/frontend-design/SKILL.md)、[Impeccable 评审](https://github.com/pbakaus/impeccable/blob/main/skill/reference/critique.md) | 从竞品的任务密度、工作对象、选中关系和典型错误出发。三种结构试同一任务，保留一个设计体系。画布、列表、校对台分别围绕对象组织 | `spec.visual` 记录同行原文、线框和取舍。[视觉复核](visual-plan.md)逐页收图，切到空、错、恢复和窄窗。仅换色或镜像就重排 |

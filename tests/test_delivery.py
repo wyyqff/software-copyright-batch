@@ -1,7 +1,11 @@
 """Individual ZIPs. The synthetic Office adapter here only exercises orchestration."""
 
 import contextlib
+import json
+from pathlib import Path
+import tempfile
 from io import StringIO
+import os
 from unittest.mock import patch
 import unittest
 import zipfile
@@ -11,6 +15,46 @@ import batch
 import flow
 import portfolio
 import volumes as v
+
+
+class LocalPreference(unittest.TestCase):
+    def test_destination_only_affects_future_handoffs_without_work_or_project(self):
+        def cli(*args):
+            with (
+                patch.object(
+                    flow.sys,
+                    "argv",
+                    ["flow.py", "destination", "--json", *map(str, args)],
+                ),
+                contextlib.redirect_stdout(StringIO()) as out,
+            ):
+                self.assertEqual(flow.main(), 0)
+            return json.loads(out.getvalue())["directory"]
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict(os.environ, CODEX_HOME=tmp),
+        ):
+            root = Path(tmp)
+            target = root / "仅供以后交付"
+            settings = root / "workspaces/software-copyright-batch/交付设置.json"
+            self.assertIsNone(cli())
+            self.assertFalse(list(root.iterdir()))
+            with self.assertRaises(ValueError):
+                cli("--set", "relative")
+            self.assertFalse(list(root.iterdir()))
+            self.assertEqual(cli("--set", target), str(target))
+            self.assertFalse(target.exists())
+            batch.save(settings, dict(directory=str(target), keep="保留其他选项"))
+            before = settings.read_bytes()
+            self.assertEqual(cli(), str(target))
+            with self.assertRaises(ValueError):
+                cli("--set", settings)
+            self.assertEqual(settings.read_bytes(), before)
+            self.assertEqual(cli("--set", root / "另选"), str(root / "另选"))
+            self.assertEqual(batch.load(settings)["keep"], "保留其他选项")
+            self.assertFalse(target.exists())
+            self.assertFalse((root / "另选").exists())
 
 
 class Individual(unittest.TestCase):
@@ -90,6 +134,73 @@ class Individual(unittest.TestCase):
                 self.rows[key]["plan"] / "历史回执" / (batch.digest(file) + ".json")
             )
             self.assertEqual(portfolio.archive_only(file, history), 0)
+
+    def test_handoff_uses_private_folder_without_moving_projects_or_replacing_archives(
+        self,
+    ):
+        target = self.base / "接收 目录"
+        settings = self.base / "local/workspaces/software-copyright-batch/交付设置.json"
+        batch.save(settings, dict(directory=str(target)))
+        with patch.dict(os.environ, CODEX_HOME=str(self.base / "local")):
+            self.assertEqual(self.cli("deliver"), 0, self.result)
+            self.assertFalse(target.exists())
+            self.assertEqual(self.cli("handoff", "--only", "a", "b"), 0, self.result)
+            a, b = target / self.a.name, target / self.b.name
+            self.assertEqual(set(target.iterdir()), {a, b})
+            for src, out in ((self.a, a), (self.b, b)):
+                self.assertEqual(batch.digest(src), batch.digest(out))
+            a.write_bytes(b"recipient-edited")
+            untouched = b.stat().st_mtime_ns
+            self.assertEqual(self.cli("handoff", "--only", "a", "b"), 1, self.result)
+            self.assertIn("保留旧件", self.result)
+            self.assertIn("已有同一成品", self.result)
+            self.assertEqual(a.read_bytes(), b"recipient-edited")
+            self.assertEqual(untouched, b.stat().st_mtime_ns)
+            elsewhere = self.base / "另一个交付点"
+            self.assertEqual(self.cli("handoff", "--only", "a", "--to", elsewhere), 0)
+            self.assertEqual(set(elsewhere.iterdir()), {elsewhere / a.name})
+            self.assertEqual(batch.load(settings)["directory"], str(target))
+            self.assertEqual(set(target.iterdir()), {a, b})
+
+    def test_handoff_requires_verified_bytes_and_does_not_trust_project_settings(self):
+        target = self.base / "不要写入"
+        batch.save(self.base / "交付设置.json", dict(directory=str(target)))
+        with patch.dict(os.environ, CODEX_HOME=str(self.base / "clean")):
+            self.assertEqual(self.cli("deliver", "--only", "a"), 0)
+            self.assertEqual(self.cli("handoff", "--only", "a"), 0, self.result)
+            self.assertIn("工作区成品", self.result)
+            self.assertIn("未另存副本", self.result)
+            self.assertFalse(target.exists())
+            self.a.write_bytes(b"incomplete")
+            self.assertEqual(self.cli("handoff", "--only", "a", "--to", target), 1)
+            self.assertFalse(target.exists())
+
+    def test_interrupted_upgrade_cannot_publish_an_older_matching_archive(self):
+        self.assertEqual(self.cli("deliver", "--only", "a"), 0)
+        receipt = self.rows["a"]["plan"] / "delivery.json"
+        old = batch.load(receipt)
+        pending = receipt.with_suffix(".pending.json")
+        intent = dict(
+            name=self.a.name, state=dict(old, design=True, zip_sha256="1" * 64)
+        )
+        batch.save(pending, intent)
+        target = self.base / "不应收到旧版"
+        for cmd, options in [
+            ("handoff", ["--to", target]),
+            ("verify-delivery", []),
+            ("deliver", []),
+        ]:
+            self.assertEqual(self.cli(cmd, "--only", "a", *options), 1, self.result)
+            self.assertIn("--design", self.result)
+            self.assertEqual(batch.load(pending), intent)
+        self.assertFalse(target.exists())
+        self.assertEqual(batch.digest(self.a), old["zip_sha256"])
+        with patch("assessment.enhanced", return_value=self.rows["a"]):
+            self.assertEqual(
+                self.cli("deliver", "--only", "a", "--design"), 0, self.result
+            )
+        self.assertFalse(pending.exists())
+        self.assertTrue(batch.load(receipt)["design"])
 
     def test_design_is_optional_and_not_mistaken_for_user_manual(self):
         with patch("assessment.enhanced", return_value=self.rows["a"]):

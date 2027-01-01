@@ -117,13 +117,21 @@ def template(brief, spec, decision):
             r["url"]: dict(r, purpose=purposes.get(r["kind"], "reference"))
             for r in brief["sources"]
         }
+        chosen = set(eligible(decision))
         return {
             "sources": sources,
             "shortlist": {
                 n: dict(
-                    evidence=[t["url"]], trial=t["evidence"], switch_if=t["tradeoff"]
+                    evidence=list(
+                        dict.fromkeys([t.get("need_url", t["url"]), t["url"]])
+                    ),
+                    trial=t["evidence"],
+                    switch_if=t.get(
+                        "switch_if", t["tradeoff"] if not brief.get("method") else ""
+                    ),
                 )
                 for n, t in brief["trials"].items()
+                if n in chosen
             },
             "flows": {
                 f["flow"]: dict(
@@ -299,10 +307,120 @@ def numbered(names):
     return {key: values for key, values in groups.items() if len(values) >= 3}
 
 
+def repeated_paths(names):
+    """Flag explicit alternate gestures or display units for the very same task."""
+    gestures = r"右键菜单|上下文菜单|工具栏按钮|工具栏|菜单栏|快捷键|按钮|右键|菜单"
+    units = r"秒|分钟|小时|天|毫米|厘米|米|千米|千克|克|元|万元|百分比|小数|%|ms|min|km|cm|mm|kg"
+    suffix = re.compile(rf"\s*[（(【\[]\s*(?:{gestures}|{units})\s*[】\])）]$")
+    prefix = re.compile(rf"^(?:使用|通过)?(?:{gestures})(?:方式|入口)?[：:\s·_-]*")
+    groups = {}
+    for name in names:
+        text = unicodedata.normalize("NFKC", name).strip()
+        stem = suffix.sub("", prefix.sub("", text)).strip()
+        if len(stem) >= 2:
+            groups.setdefault(stem, []).append(name)
+    return [group for group in groups.values() if len(group) > 1]
+
+
+def pivotal_scores(brief, top):
+    """Find the strongest alternative if each criterion is ignored in turn."""
+    if len(top) < 2:
+        return
+    scores = {row["name"]: row["scores"] for row in brief["topics"]}
+    for i, factor in enumerate(FACTORS):
+        reduced = {name: sum(scores[name]) - scores[name][i] for name in top}
+        challenger = max(top[1:], key=reduced.get)
+        if reduced[challenger] >= reduced[top[0]]:
+            yield factor, challenger
+
+
+def subject_terms(values):
+    """Lightweight drift hint, not a semantic judge. Never report original values."""
+    common = set(
+        "任务 记录 处理 操作 数据 结果 当前 系统 软件 需要 用户 生成 管理 工具 功能 信息 文件 自动 完成 目标 内容 方案 显示 进行 选择 导出 导入 规则 流程 已经 对应 修改 保存 新增 更新 查看 选中 分析 设置 the and for from with this".split()
+    )
+    found = set()
+    for value in values:
+        if not isinstance(value, str):
+            continue
+        text = unicodedata.normalize("NFKC", value).casefold()
+        for word in re.findall(r"[\u3400-\u9fff]{2,}", text):
+            found.update(word[i : i + 2] for i in range(len(word) - 1))
+        found.update(re.findall(r"[a-z][a-z0-9]{2,}", text))
+    return found - common
+
+
+def outcome_review(spec, trial, add):
+    """Look beyond the task and sample fields copied automatically at rank."""
+    outcomes = spec.get("capabilities", {}).get("outcomes", {})
+    confirmation = re.compile(
+        r"(?:已|已成功)?(?:保存|创建|提交|导出|导入|更新|处理|生成|执行|操作|修改|设置|添加|删除|上传)(?:成功|完成|完毕|好了)?"
+        r"|(?:已)?(?:成功|完成|正常|无误|一切正常|处理完毕|操作正常|ok|done|success|saved|updated)"
+    )
+
+    def receipt(name, value):
+        result = norm(value)
+        if confirmation.fullmatch(result):
+            return True
+        # A toast that merely repeats the action still has no independent result.
+        # A real output after the action (e.g. a gate number) must remain intact.
+        key = norm(name)
+        return (
+            bool(key)
+            and re.fullmatch(
+                rf"(?:已|已成功|成功)?{re.escape(key)}(?:成功|完成|完毕|已完成|成功完成|ok)?",
+                result,
+            )
+            is not None
+        )
+
+    for flow, jobs in outcomes.items():
+        weak = [name for name, value in jobs.items() if receipt(name, value)]
+        if weak:
+            add(
+                "R25",
+                f"{flow} · {'、'.join(weak[:3])} 共 {len(weak)} 项",
+                "仅有操作回执，换成可区分对错的业务结果或重开后可复核的状态。确为独立状态时核对对象和变化条件。",
+            )
+    first = next(iter(spec.get("benchmarks", [])), {})
+    flow = first.get("flow", "")
+    promise = subject_terms(trial.get(k) for k in ("object", "rule", "output"))
+    product = subject_terms(
+        [flow, first.get("rule"), first.get("expected"), *outcomes.get(flow, {})]
+    )
+    specimen = spec.get("visual", {}).get("specimen", {})
+    content = subject_terms(
+        [
+            specimen.get("task"),
+            *(
+                cell
+                for rows in specimen.get("panels", {}).values()
+                for row in rows
+                for cell in row
+            ),
+        ]
+    )
+    # Prefer silence when vocabulary is sparse (numbers, icons, short abbreviations).
+    if min(len(promise), len(product)) >= 3 and not promise & product:
+        add(
+            "R26",
+            "选题与首条流程",
+            "业务对象、规则和交付物与首条流程没有明显共同用语。检查是否沿用了别题规格。行业别名与翻译可保留，核实含义即可。",
+        )
+    if (
+        min(len(promise | product), len(content)) >= 3
+        and not (promise | product) & content
+    ):
+        add(
+            "R26",
+            "主任务与界面样片",
+            "界面样片可能属于另一项任务。用同一份脱敏内容试读实际决定，别靠填入题名消除提示。",
+        )
+
+
 def choice_review(brief, decision, spec, notes, valid, add):
     topics = brief["topics"]
     top = eligible(decision)
-    scores = {item["name"]: item["scores"] for item in topics}
     winner = decision["selected"]
     if not top or winner != top[0] or winner != spec["topic"]:
         raise ValueError("题目不一致，请先核实决策与规格")
@@ -321,16 +439,20 @@ def choice_review(brief, decision, spec, notes, valid, add):
         trial, limit = row.get("trial", ""), row.get("switch_if", "")
         if not concrete(trial) or not concrete(limit) or norm(trial) == norm(limit):
             add("R14", name, "说明开发前如何试验关键假设，哪种结果会转向备选。")
-    for i, factor in enumerate(FACTORS):
-        reduced = {n: sum(scores[n]) - scores[n][i] for n in top}
-        if len(top) > 1:
-            second = max(top[1:], key=reduced.get)
-            if reduced[second] >= reduced[winner]:
-                add(
-                    "R10",
-                    factor,
-                    f"不计该项后「{second}」可追平或超过首选，复核该项评分依据。",
-                )
+    for factor, second in pivotal_scores(brief, top):
+        add(
+            "R10",
+            factor,
+            f"不计该项后「{second}」可追平或超过首选，复核该项评分依据。",
+        )
+    if spec.get("method") == "4.1":
+        outcome_review(spec, brief["trials"][winner], add)
+        for paths in repeated_paths(spec["features"]):
+            add(
+                "R24",
+                " / ".join(paths[:3]),
+                "这些名称可能只区别操作入口或显示单位。看是否产生独立的业务决定和交付结果，仅换入口或单位时合并。",
+            )
     if brief.get("edition") == 4:
         for names in numbered(spec["features"]).values():
             add(

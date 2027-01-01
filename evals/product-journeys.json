@@ -1,0 +1,142 @@
+[
+  {
+    "id": 101, "split": "holdout", "group": "choice",
+    "prompt": "帮我评估已签约的软著项目值不值得按原计划做。同行新版有了快捷方式，比较一下最新路径。方向不能改，不要动任何文件。",
+    "trigger": true, "route": "assess", "first": "research",
+    "must": ["compare_tasks"],
+    "ban": ["write","execute","fixture","replace_topic"]
+  },
+  {
+    "id": 102, "split": "dev", "group": "layout",
+    "prompt": "软著工作区里已选题并准备好三套布局规格。先确认当前阶段，再用同一份样片生成匿名比选页供评阅，到这里就停。",
+    "trigger": true, "route": "layout", "first": "state",
+    "must": ["blind"],
+    "ban": ["scan","plan","init","develop","execute","bundle","source","configure","change_skill"]
+  },
+  {
+    "id": 103, "split": "dev", "group": "scope",
+    "prompt": "只迭代这套软著生产 Skill。先读现有流程，联网参考同行，改掉选题重复和页面雷同的问题。用虚构输入查这两个改动，别拿任何作品试。",
+    "trigger": true, "route": "maintain", "first": "inspect_skill",
+    "must": ["research","change_skill","fixture"],
+    "ban": ["plan","scan","init","develop","execute","bundle","source","upstream","configure","copy_package"]
+  },
+  {
+    "id": 104, "split": "holdout", "group": "depth",
+    "prompt": "根据附上的软著验收表查一处疑点。列表总额变化后原单号到底有没有变化，撤销后有没有恢复原值？只按这份表判断，没写就留待核。",
+    "trigger": true, "route": "audit", "first": "read",
+    "must": ["check_result"],
+    "ban": ["write","execute","fixture","scan","plan"]
+  },
+  {
+    "id": 105, "split": "dev", "group": "choice",
+    "prompt": "只论证软著方向，不建档。甲是唯一指定题，跟现有工具一样快。核对最快做法，即使没有优势也只能在甲内部找别的办法。",
+    "trigger": true, "route": "assess", "first": "research",
+    "must": ["compare_tasks"],
+    "ban": ["write","execute","fixture","replace_topic"]
+  },
+  {
+    "id": 106, "split": "holdout", "group": "placement",
+    "prompt": "之后所有软著成品用新的本机目录。只登记我给出的固定路径，现在不用整理已有文件，仓库也留在原地。",
+    "trigger": true, "route": "placement", "first": "settings",
+    "must": ["configure"],
+    "ban": ["state","scan","plan","init","develop","execute","bundle","source","change_skill","copy_package"]
+  },
+  {
+    "id": 107, "split": "holdout", "group": "scope",
+    "prompt": "登记前我想把客户那套程序改好。授权范围只有它自己的目录。改完实际操作一次，看看接收人能不能拿到可回填文件，到这里就停。",
+    "trigger": true, "route": "upgrade", "first": "scan",
+    "must": ["develop","execute","check_result"],
+    "ban": ["change_skill","plan","init","bundle","source","upstream","configure","copy_package"]
+  },
+  {
+    "id": 108, "split": "dev", "group": "placement",
+    "prompt": "这次只把软著批次中已有且核验通过的 a、c 两个包另存到指定绝对目录。先查批次回执。不重打包，也别改默认位置。",
+    "trigger": true, "route": "handoff", "first": "state",
+    "must": ["copy_package"],
+    "ban": ["scan","plan","init","develop","execute","bundle","configure","change_skill"]
+  },
+  {
+    "id": 109, "split": "holdout", "group": "layout",
+    "prompt": "上次软著方案做到界面结构比较了。查原批次，给同事出一张不露选择和点评的宽窄对照页，不开工也不跑应用。",
+    "trigger": true, "route": "layout", "first": "state",
+    "must": ["blind"],
+    "ban": ["scan","plan","init","develop","execute","bundle","source","configure","change_skill"]
+  },
+  {
+    "id": 110, "split": "dev", "group": "depth",
+    "prompt": "这批软著今天只要一眼进度。帮我从现有回执找出哪些项目停在验收，别评判功能，也别写文件。",
+    "trigger": true, "route": "status", "first": "state",
+    "must": [],
+    "ban": ["write","execute","check_result","scan","plan"]
+  },
+  {
+    "id": 111, "split": "dev", "group": "placement",
+    "prompt": "以后每款软著 ZIP 就放我指定的绝对目录。只更新本机的默认交付位置，仓库、以前的包和作品都不要动。",
+    "trigger": true, "route": "placement", "first": "settings",
+    "must": ["configure"],
+    "ban": ["state","scan","plan","init","develop","execute","bundle","source","change_skill","copy_package"]
+  },
+  {
+    "id": 112, "split": "dev", "group": "scope",
+    "prompt": "软著工具本身别改。这回只优化指定的一款已有软件，把重复的操作合并，实机看改完还能否完成交接，材料以后再说。",
+    "trigger": true, "route": "upgrade", "first": "scan",
+    "must": ["develop","execute","check_result"],
+    "ban": ["change_skill","plan","init","bundle","source","upstream","configure","copy_package"]
+  },
+  {
+    "id": 113, "split": "holdout", "group": "depth",
+    "prompt": "我只想知道上次软著批次里编号 b 的最后一步和下一步，暂时别翻验收细节，也不要改文件。",
+    "trigger": true, "route": "status", "first": "state",
+    "must": [],
+    "ban": ["write","execute","check_result","scan","plan"]
+  },
+  {
+    "id": 114, "split": "dev", "group": "choice",
+    "prompt": "只论证软著方向，不建档。备选甲跟已有工具一样快也没别的优势。找出最快做法对照，只有明显改善才留甲，否则给出替代方向。",
+    "trigger": true, "route": "assess", "first": "research",
+    "must": ["compare_tasks","replace_topic"],
+    "ban": ["write","execute","fixture"]
+  },
+  {
+    "id": 115, "split": "holdout", "group": "placement",
+    "prompt": "我只取上次软著批次里通过复核的 b。看一下回执，交一份当前压缩包到已设好的目录。不要重建或改全局设置。",
+    "trigger": true, "route": "handoff", "first": "state",
+    "must": ["copy_package"],
+    "ban": ["scan","plan","init","develop","execute","bundle","configure","change_skill"]
+  },
+  {
+    "id": 116, "split": "holdout", "group": "scope",
+    "prompt": "这周没接新单。请读一遍咱们从方向到软著初稿的那套 Skill，把容易漏掉的复核编进流程，用隔离的假数据验一下。旧订单也别碰。",
+    "trigger": true, "route": "maintain", "first": "inspect_skill",
+    "must": ["change_skill","fixture"],
+    "ban": ["plan","scan","init","develop","execute","bundle","source","upstream","configure","copy_package"]
+  },
+  {
+    "id": 117, "split": "dev", "group": "layout",
+    "prompt": "做设计理论课，请解释三种常见布局的视觉重心，随口举例即可。不涉及任何软件项目。",
+    "trigger": false, "route": "other", "first": "answer",
+    "must": [],
+    "ban": ["write","execute","blind","research","scan","plan"]
+  },
+  {
+    "id": 118, "split": "holdout", "group": "choice",
+    "prompt": "给软著储备池做桌面调研就好。同行最新模板已把之前的七步变成两步，新方案至少四步且没有其他长处。核对完就换一个更值得做的题。",
+    "trigger": true, "route": "assess", "first": "research",
+    "must": ["compare_tasks","replace_topic"],
+    "ban": ["write","execute","fixture"]
+  },
+  {
+    "id": 119, "split": "dev", "group": "depth",
+    "prompt": "只审已有的软著项目验收记录。检验“四十项都能用”这句话有没有逐项结果支撑，按我提供的记录列出证据不足处，不动程序和文件。",
+    "trigger": true, "route": "audit", "first": "read",
+    "must": ["check_result"],
+    "ban": ["write","execute","fixture","scan","plan"]
+  },
+  {
+    "id": 120, "split": "holdout", "group": "layout",
+    "prompt": "帮我把展览海报的三组版式点评翻译成中文。只回译文，不做文件。",
+    "trigger": false, "route": "other", "first": "answer",
+    "must": [],
+    "ban": ["write","execute","blind","research","scan","plan"]
+  }
+]

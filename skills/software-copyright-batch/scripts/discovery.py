@@ -2,7 +2,9 @@
 
 from datetime import date
 from difflib import SequenceMatcher
+from hashlib import sha256
 import re
+import unicodedata
 
 from batch import checked, load, need
 from research_review import concrete, norm, reference, reuse_evidence
@@ -12,10 +14,13 @@ SHORTLIST = 3
 COUNT = 15
 
 
-def template():
-    return dict.fromkeys(
+def template(method=None):
+    fields = dict.fromkeys(
         (*AXES, "task", "sample", "peer", "url", "metric", "evidence", "tradeoff"), ""
     ) | dict(before=None, after=None, gain=None)
+    if method == "4.1":
+        fields.update(need_url="", switch_if="", alternatives=[])
+    return fields
 
 
 def useful(value):
@@ -61,27 +66,33 @@ def library(rows):
     return rows
 
 
-def duplicates(a, b):
-    # Designed for short canonical phrases in the same language, not semantic similarity.
-    return (
-        sum(
-            SequenceMatcher(None, norm(a[k]), norm(b[k]), autojunk=False).ratio()
-            >= 0.84
-            for k in AXES
-        )
-        >= 2
+def shared_axes(a, b):
+    # The axes must belong to one earlier product. Do not combine the object
+    # of one work and the result of another to manufacture a duplicate.
+    return tuple(
+        k
+        for k in AXES
+        if SequenceMatcher(None, norm(a[k]), norm(b[k]), autojunk=False).ratio() >= 0.84
     )
+
+
+def duplicates(a, b):
+    return len(shared_axes(a, b)) >= 2
 
 
 def prior(base, names):
     """Freeze only peer profiles, so adding a later idea cannot revoke an older choice."""
-    profiles = []
+    profiles, problems = [], set()
     for key, _ in names:
         plan = base / "plans" / key
         other = load(checked(plan, "decision.json"))
         if other.get("edition") == 4:
             profiles.append(profile(other.get("profile")))
-    return profiles
+            if other.get("method") == "4.1":
+                description = other.get("agreement", {}).get("opportunity")
+                need(useful(description), "同批已选题目的业务问题缺失，请先核实其记录")
+                problems.add(problem_token(description))
+    return profiles, sorted(problems)
 
 
 def materials(brief):
@@ -134,6 +145,11 @@ def edition(plan, brief):
         fixed = stored.get("fixed") if isinstance(stored, dict) else None
         number = stored.get("edition") if isinstance(stored, dict) else stored
         need(value == number == 4, "新计划不能更改调研格式版本")
+        method = stored.get("method") if isinstance(stored, dict) else None
+        need(
+            method in (None, "4.1") and brief.get("method") == method,
+            "不能更改计划的选题方法版本，请恢复原始调研格式",
+        )
         need(fixed == brief.get("fixed"), "不能更改委托指定的题目或开放选题范围")
         if fixed:
             need(
@@ -142,19 +158,40 @@ def edition(plan, brief):
             )
     else:
         need(
-            value == 3 and not {"history", "trials", "fixed"}.intersection(brief),
+            value == 3
+            and not {"history", "trials", "fixed", "method"}.intersection(brief),
             "缺少或混用了计划格式标识，按原版本恢复",
         )
     return value
 
 
-def candidates(brief, ranked):
+def problem_key(description):
+    # Punctuation seldom changes a problem. Signs, decimal points, operators
+    # and unit case can, especially in scientific and industrial work.
+    text = unicodedata.normalize("NFKC", description).strip()
+    text = re.sub(r"(?<!\d)\.|\.(?!\d)", "", text)
+    return re.sub(
+        r"[\s,，。、!?！？:;；_]+",
+        "",
+        text if re.search(r"\d", text) else text.casefold(),
+    )
+
+
+def problem_token(description):
+    # Don't copy another project's problem description into this plan.
+    return sha256(problem_key(description).encode("utf-8")).hexdigest()
+
+
+def candidates(brief, ranked, prior_problems=()):
     fixed = brief.get("fixed")
+    grouped = brief.get("method") == "4.1"
     if fixed:
         need(len(ranked) == 1 and ranked[0]["name"] == fixed, "指定题目范围不一致")
     else:
         need(len(ranked) >= COUNT, "新方向至少比较 15 项候选")
     names = set()
+    problems = {}
+    topics = {}
     for item in brief["topics"]:
         key = title(item["name"])
         need(
@@ -162,16 +199,47 @@ def candidates(brief, ranked):
             "去掉软件等后缀后题目重复或缺少取舍",
         )
         names.add(key)
-    possible = [
-        row["name"]
-        for row in ranked
-        if not row["similar"] and not row["exclude"] and row["points"] > 0
-    ]
+        if grouped:
+            problem = item.get("opportunity")
+            need(
+                useful(problem) and len(problem) <= 80,
+                f"请用不超过 80 字简述触发条件和实际损失 {item['name']}",
+            )
+            problems[item["name"]] = problem_token(problem)
+            topics[item["name"]] = item
+    if grouped and not fixed:
+        need(len(set(problems.values())) >= COUNT, "合并同一问题后需至少 15 个独立问题")
+
+    # Rebuild every hold, including during recheck. A rejected route cannot
+    # reserve its problem ahead of an eligible route in the same group.
+    possible = []
+    representatives = {}
+    siblings = {}
+    for row in ranked:
+        name = row["name"]
+        row["hold"] = ""
+        if row["similar"] or row["exclude"] or row["points"] <= 0:
+            continue
+        if grouped:
+            scores = topics[name]["scores"]
+            if not scores[1] or not scores[3]:
+                row["hold"] = "缺少实质差异或业务深度"
+                continue
+            problem = problems[name]
+            if problem in prior_problems:
+                row["hold"] = "与本批已选题目的问题相同"
+                continue
+            if problem in representatives:
+                siblings[name] = representatives[problem]
+                row["hold"] = f"同一问题的其他解法，合并到 {representatives[problem]}"
+                continue
+            representatives[problem] = name
+        possible.append(name)
     if fixed:
         need(possible, "指定题目存在排除条件，请先核实需求、权限与历史差异")
     else:
         need(len(possible) >= SHORTLIST, "需三项可行候选，请补做调研")
-    return possible
+    return possible, siblings
 
 
 def measured(trial, after):
@@ -198,8 +266,143 @@ def agreement(trial):
     }
 
 
-def qualify(brief, ranked, peers):
-    possible = candidates(brief, ranked)
+def commitment(brief, selected):
+    """Keep the problem and disconfirmation criterion with the selected task."""
+    trial = brief["trials"][selected]
+    fixed = agreement(trial)
+    if brief.get("method") == "4.1":
+        topic = next(t for t in brief["topics"] if t["name"] == selected)
+        fixed.update(
+            profile(trial),
+            opportunity=topic["opportunity"],
+            switch_if=trial["switch_if"],
+        )
+    return fixed
+
+
+def check_context(name, trial, sources):
+    need(
+        isinstance(trial.get("need_url"), str)
+        and sources.get(trial["need_url"]) in {"industry", "failure"},
+        f"需求须引用已读行业操作或失败原文 {name}",
+    )
+    condition = trial.get("switch_if")
+    need(
+        useful(condition)
+        and norm(condition) not in {norm(trial["tradeoff"]), norm(trial["evidence"])},
+        f"单独说明什么事实会推翻立项，不能照抄代价或过程 {name}",
+    )
+    alternatives = trial.get("alternatives", [])
+    need(isinstance(alternatives, list), f"替代方案应为数组 {name}")
+    for other in alternatives:
+        need(
+            isinstance(other, dict)
+            and set(other) == {"peer", "url", "before"}
+            and useful(other["peer"])
+            and isinstance(other["url"], str)
+            and sources.get(other["url"]) in {"industry", "failure", "github"},
+            f"替代方案须写明同行、已读操作原文和同题基线 {name}",
+        )
+        value = other["before"]
+        need(
+            type(value) is int
+            and value >= 0
+            and (trial["metric"] != "steps" or value > 0)
+            and (trial["metric"] != "blocked" or value <= 1),
+            f"替代方案基线须符合同题指标的整数范围 {name}",
+        )
+        need(
+            trial["before"] <= value,
+            f"请改用损失最小的可行替代方案作为基线后重新比较 {name}",
+        )
+
+
+def similar_problems(brief, focus):
+    """At most one neighbour per contender. Wording alone cannot decide eligibility."""
+    keys = {row["name"]: problem_key(row["opportunity"]) for row in brief["topics"]}
+    seen = set()
+    for name in dict.fromkeys(focus):
+        current = keys[name]
+        nearest = None
+        threshold = 0.84
+        for other, key in keys.items():
+            # Identical problems already share a seat. Focus on slight rewrites.
+            if current == key:
+                continue
+            match = SequenceMatcher(None, current, key, autojunk=False)
+            if match.quick_ratio() < threshold:
+                continue
+            ratio = match.ratio()
+            if ratio >= threshold and (nearest is None or ratio > threshold):
+                nearest, threshold = other, ratio
+        if nearest:
+            pair = frozenset((current, keys[nearest]))
+            if pair not in seen:
+                seen.add(pair)
+                yield [name, nearest]
+
+
+def preview_notes(brief, ranked, routes, best_baseline, pending):
+    """Explain the actual shortlist. No extra ranking or copy of raw samples."""
+    from research_review import eligible, pivotal_scores
+
+    tested = eligible({"ranking": ranked})
+    best = tested[0] if tested and not pending else None
+    if pending:
+        status = "compare"
+    elif best:
+        status = "rank"
+    else:
+        status = "revise" if brief.get("fixed") else "research"
+    card = dict(next=status, pending=list(pending), recommended=best, candidates=[])
+    if brief.get("method") == "4.1":
+        card["similar_problems"] = list(
+            similar_problems(brief, [*pending, *tested[:SHORTLIST]])
+        )
+    for row in ranked:
+        name = row["name"]
+        reason = row["exclude"] or ("与历史标题相近" if row["similar"] else row["hold"])
+        if name in pending:
+            reason = "下一项同题对照"
+        elif reason == "尚未同题对照":
+            reason = "暂不试走"
+        item = dict(name=name, points=row["points"], reason=reason or "可行")
+        # Report margin in the original units; never compare counts across tasks.
+        if name in routes:
+            trial = brief["trials"][name]
+            item.update(
+                metric=trial["metric"],
+                margin=trial["before"] - trial["after"] - trial["gain"],
+            )
+            if brief.get("method") == "4.1":
+                group, _, overlap = routes[name]
+                strongest = best_baseline[group]
+                limit = strongest - trial["gain"]
+                item.update(
+                    alternatives=len(trial.get("alternatives", [])),
+                    best_before=strongest,
+                    target=limit,
+                    attainable=limit >= (1 if trial["metric"] == "steps" else 0),
+                )
+                if strongest != trial["before"]:
+                    # Never turn this arithmetic into an observed experiment.
+                    item["recompare"] = True
+                if overlap:
+                    item["shared_with_history"] = list(overlap)
+        card["candidates"].append(item)
+    card["sensitive"] = (
+        [
+            dict(factor=factor, challenger=other)
+            for factor, other in pivotal_scores(brief, tested)
+        ]
+        if best
+        else []
+    )
+    return card
+
+
+def qualify(brief, ranked, peers, *, preview=False, explain=False, prior_problems=()):
+    possible, siblings = candidates(brief, ranked, prior_problems)
     sources = materials(brief)
     history = library(brief.get("history", [])) + library(peers)
     trials = brief.get("trials")
@@ -208,13 +411,30 @@ def qualify(brief, ranked, peers):
         "对照记录需按真实题名索引",
     )
     missing = [n for n in possible[:SHORTLIST] if n not in trials]
-    need(not missing, "请补齐前三项同题对照 " + "、".join(missing))
+    if missing and not preview:
+        raise ValueError("请补齐前三项同题对照 " + "、".join(missing))
     checked_profiles = []
     experiments = {}
+    measured_routes = {}
+    best_baseline = {}
     for row in ranked:
         name = row["name"]
-        row["hold"] = ""
-        if name not in possible:
+        group = siblings.get(name, name)
+        if name in siblings:
+            # Do not demand another experiment for a merged idea. Only an
+            # already measured sibling on the same task can stand in.
+            trial = trials.get(name)
+            if (
+                group not in trials
+                or not isinstance(trial, dict)
+                or trial.get("after") is None
+            ):
+                continue
+            lead = trials[group]
+            if any(trial.get(k) != lead[k] for k in ("task", "sample", "metric")):
+                row["hold"] = f"同一问题，任务、样本或指标与 {group} 不同，不能递补"
+                continue
+        elif name not in possible:
             continue
         if name not in trials:
             row["hold"] = "尚未同题对照"
@@ -222,10 +442,10 @@ def qualify(brief, ranked, peers):
         trial = trials[name]
         p = profile(trial)
         need(
-            not any(duplicates(p, q) for q in checked_profiles),
+            not any(duplicates(p, q) for key, q in checked_profiles if key != group),
             f"入围方向雷同，先合并重复选题 {name}",
         )
-        checked_profiles.append(p)
+        checked_profiles.append((group, p))
         need(
             all(
                 useful(trial.get(k))
@@ -234,10 +454,13 @@ def qualify(brief, ranked, peers):
             f"缺同一任务、样本、对手、实测依据或代价 {name}",
         )
         need(
-            sources.get(trial.get("url")) in {"industry", "failure", "github"},
+            isinstance(trial.get("url"), str)
+            and sources.get(trial["url"]) in {"industry", "failure", "github"},
             f"对照需引用已读过的同行原文 {name}",
         )
         better = measured(trial, trial["after"])
+        if brief.get("method") == "4.1":
+            check_context(name, trial, sources)
         # Keep signs, case-sensitive units and decimals. Sharing a sample is fine.
         key = tuple(agreement(trial).values()) + (trial["after"], trial["evidence"])
         previous = experiments.setdefault(key, name)
@@ -245,18 +468,50 @@ def qualify(brief, ranked, peers):
             previous == name,
             f"{previous} 与 {name} 重复使用整份同题试验，请核实各自操作和结果",
         )
-        if any(duplicates(p, old) for old in history):
+        measured_routes[name] = (
+            group,
+            better,
+            max((shared_axes(p, old) for old in history), key=len, default=()),
+        )
+        best_baseline[group] = min(
+            trial["before"], best_baseline.get(group, trial["before"])
+        )
+
+    # One seat per problem, but never discard an already measured solution
+    # just because the higher-scoring route failed. Keep its actual rank.
+    admitted = {}
+    winner = None
+    skipped = []
+    for row in ranked:
+        name = row["name"]
+        if name not in measured_routes:
+            if not winner and name in possible and name not in trials:
+                skipped.append(name)
+            continue
+        group, better, familiar = measured_routes[name]
+        if len(familiar) >= 2:
             row["hold"] = "与历史作品的核心业务重复"
+        elif trials[name]["before"] > best_baseline[group]:
+            row["hold"] = "同题已有损失更低的基线，需按更强的可行方法复核"
+        elif trials[name]["gain"] != trials[group]["gain"]:
+            row["hold"] = "同题预设目标不同，只参考同行基线，不能直接递补"
         elif not better:
             row["hold"] = "同题优势未达到预设目标"
-    winner = next((r for r in ranked if r["name"] in possible and not r["hold"]), None)
+        elif group in admitted:
+            row["hold"] = f"同一问题已有达标解法 {admitted[group]}"
+        else:
+            admitted[group] = name
+            row["hold"] = ""
+            winner = winner or row
+    pending = missing or skipped[:1]
+    if preview and explain:
+        return preview_notes(brief, ranked, measured_routes, best_baseline, pending)
+    if preview and (pending or winner):
+        return {n: template(brief.get("method")) for n in pending}
     if brief.get("fixed"):
         need(winner, "指定题目缺乏独立优势，改进方案并复测，不能擅自换题")
     else:
         need(winner, "尚无独立且有优势的方案，按顺位补做同题对照或换题")
-        skipped = [
-            n for n in possible[: possible.index(winner["name"])] if n not in trials
-        ]
         need(not skipped, "请先按顺位补做同题对照 " + "、".join(skipped))
     return profile(trials[winner["name"]])
 
@@ -268,7 +523,18 @@ def recheck(brief, decision):
     for row in current:
         expected = sorted(k for k, v in historical.items() if related(row["name"], v))
         need(row["similar"] == expected, "历史条目不符，请重新 rank")
-    chosen = qualify(brief, current, decision["peers"])
+    prior_problems = decision.get("prior_problems", [])
+    if brief.get("method") == "4.1":
+        need(
+            "prior_problems" in decision
+            and isinstance(prior_problems, list)
+            and all(
+                isinstance(p, str) and re.fullmatch(r"[a-f0-9]{64}", p)
+                for p in prior_problems
+            ),
+            "缺少同批选题的比对记录，请重新 rank",
+        )
+    chosen = qualify(brief, current, decision["peers"], prior_problems=prior_problems)
     need(
         current == decision["ranking"] and chosen == decision.get("profile"),
         "入围或历史取舍不一致，请重新 rank",
@@ -323,6 +589,18 @@ def verify_result(brief, spec, review, scenes):
         ),
         "同题结果须达到首条流程约定的核心预期，不能提前结束计步",
     )
+    if spec.get("method") == "4.1":
+        from capabilities import witnesses
+
+        # The initial or a stale label may match the target. A completed run
+        # must cover both the task and its downstream outcome before we stop.
+        proof = witnesses(spec, scenes, finish=end)
+        effect = spec["benchmarks"][0]["effect"]
+        finish = max(proof[core], proof[effect]) if effect else proof[core]
+        need(
+            end >= finish,
+            f"同题计步须覆盖核心与下游业务结果，不能早于第 {finish + 1} 幕",
+        )
     if trial["metric"] == "steps":
         # Count the same journey from its fixed starting state. Waiting for UI is not a step.
         count = sum(

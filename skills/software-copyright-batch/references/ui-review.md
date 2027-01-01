@@ -32,7 +32,11 @@ python scripts/ui_review.py --root $app --entry '启动.html' --trusted --scenes
 | U09–U12 | 看标题顺序、图像用途、关联目标和页内链接。图标、空替代文本、前端路由和应用自己的跳转处理都需人工判断。隐藏内容展开后重新测 |
 | U13–U16 | 复核输入后提示、错误关联、单选分组和表头。让第一次使用的人用长中文和无效数字尝试纠正，看清单位、限制与修正办法。复杂表头另查跨行跨列关系 |
 | U17–U20 | 复核隐藏区域的键盘入口、非原生按钮、单选标签页和弹窗。按 Tab、Shift+Tab、Enter、空格和 Escape 实际走完，检查退出后焦点回原处、切换面板与选项一致。存在按钮仍要验证按钮能退出 |
+| U21 | 在默认状态查按钮、标签、表头、菜单、页签和提示的隐藏溢出。确认遮住的是否是区别所在的后缀、单位或后续操作。允许用户主动展开完整值的设计需实际试用 |
+| U22–U23 | 检查当前焦点是否在模态窗口内，焦点或活动项是否移出视口或滚动区，并在可见部分取中心与四角附近检查固定层遮挡。弹层切换或动画中可能误报。按 [Fluent UI 的历史问题](https://github.com/microsoft/fluentui/issues/26829)及 [MUI 表格检查方法](https://github.com/mui/material-ui/issues/49430)，从键盘进入、退出并走过固定表头，确认焦点确实可见 |
+| U24–U25 | 寻找缺少名称线索的按钮、菜单与页签，检查 `aria-activedescendant` 是否指向唯一、可见且没有隐藏或惰性祖先的节点。参考 [W3C 可滚动列表](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/examples/listbox-scrollable/)，按方向键跨越可见范围，核对滚动后高亮是否仍可见、辅助功能树和下一次按键对象是否一致。脚本没有实现完整的可访问名称算法 |
 
+这些提示使用已经到达的画面，不多点一次、不移动焦点。依照 [WAI 焦点与选择的区别](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)和[焦点遮挡说明](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)，将“键盘下一步改谁”“实际选中哪些记录”“仅预览哪个对象”分开验证。仅在实际受影响时改动。
 检查限于主文档与本次到达的状态，不遍历跨文档框架、封闭组件或画布内部。字体放大模拟与系统缩放有差异。少量告警或零告警都不能代替真机测试、视觉判断或正式无障碍评估。
 
 规则参考 [WCAG 文字和间距](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html)、[WCAG 目标尺寸与例外](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)、[WAI 交互模式](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/)、[GOV.UK 错误反馈](https://design-system.service.gov.uk/components/error-summary/)和[Playwright 会话隔离](https://playwright.dev/python/docs/api/class-browsercontext)。

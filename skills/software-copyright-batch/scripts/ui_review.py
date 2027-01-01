@@ -28,6 +28,23 @@ RULES = {
     "U18": ("自定义按钮缺少键盘入口", "优先使用 button，复验 Enter 与空格激活"),
     "U19": ("单选标签页的活动状态不唯一", "切换时同步唯一选中项及对应内容区"),
     "U20": ("弹窗缺少可用按钮", "提供可见可用的关闭或取消入口，并复验退出"),
+    "U21": (
+        "关键文案可能被裁切",
+        "核对实际按钮、表头或提示，保留区别所在的字符，按内容折行或扩展",
+    ),
+    "U22": ("模态窗口外仍有焦点", "打开后把焦点放到合适的窗口内控件，关闭后回到原位置"),
+    "U23": (
+        "当前焦点或活动项可能不可见",
+        "检查吸顶栏与底部操作区，留出滚动空间并从键盘重新定位",
+    ),
+    "U24": (
+        "按钮或菜单项可能缺少名称",
+        "为图标操作补明确的可访问名称，核对浏览器辅助功能树",
+    ),
+    "U25": (
+        "活动项引用不可用",
+        "筛选、翻页或虚拟列表回收后，同步当前项与实际存在的可见选项",
+    ),
 }
 
 # Return structural locations and metrics only. No user text, values, URLs or IDs.
@@ -52,14 +69,14 @@ SCAN = r"""mode => {
     if(width>innerWidth+1)report('U03',document.documentElement,width+'px');
     return rows;
   }
+  const clipped=e=>{
+    const s=getComputedStyle(e);
+    return ((['hidden','clip'].includes(s.overflowX) && e.scrollWidth>e.clientWidth+1)
+      || (['hidden','clip'].includes(s.overflowY) && e.scrollHeight>e.clientHeight+1))
+      && e.textContent.trim().length>0;
+  };
   if(mode==='stress'){
     const nodes=visible('body,body *');
-    const clipped=e=>{
-      const s=getComputedStyle(e);
-      return ((['hidden','clip'].includes(s.overflowX) && e.scrollWidth>e.clientWidth+1)
-        || (['hidden','clip'].includes(s.overflowY) && e.scrollHeight>e.clientHeight+1))
-        && e.textContent.trim().length>0;
-    };
     const before=new Set(nodes.filter(clipped));
     const initial=nodes.map(e=>{
       const s=getComputedStyle(e);
@@ -201,6 +218,61 @@ SCAN = r"""mode => {
   for(const e of visible('dialog[open],[aria-modal=true]'))
     if(![...e.querySelectorAll('button,input[type=submit],[role=button]')].some(b=>shown(b)&&!b.matches(':disabled,[aria-disabled=true]')))
       report('U20',e);
+  // Probe only the state we already reached. Do not click, move focus, scroll,
+  // or leak any text, locator, ID, value or application URL into the report.
+  const keyLabels='button,label,legend,th,[role=columnheader],[role=button],[role=tab],[role=menuitem],[role=alert],[role=status]';
+  for(const e of visible(keyLabels)){
+    if(e.closest('[aria-hidden=true],[inert]')||e.clientWidth<12||e.clientHeight<10)continue;
+    if(clipped(e))report('U21',e,e.scrollWidth>e.clientWidth+1?'横向':'纵向');
+  }
+  const focus=document.activeElement;
+  const dialogs=visible('dialog:modal,[role=dialog][aria-modal=true],[role=alertdialog][aria-modal=true]');
+  const top=dialogs.filter(d=>!dialogs.some(other=>d!==other&&d.contains(other)));
+  if(top.length&&!top.some(d=>d.contains(focus)))report('U22',top.at(-1));
+  const checkFocus=(target,label)=>{
+    if(!shown(target))return;
+    const rect=target.getBoundingClientRect();
+    let l=Math.max(0,rect.left),t=Math.max(0,rect.top),
+        r=Math.min(document.documentElement.clientWidth,rect.right),
+        b=Math.min(document.documentElement.clientHeight,rect.bottom);
+    if(l>=r||t>=b)return report('U23',target,label+'在视口外');
+    for(let p=target.parentElement;p&&p!==document.documentElement;p=p.parentElement){
+      if(getComputedStyle(target).position==='fixed')break;
+      const s=getComputedStyle(p);
+      if(s.overflowX==='visible'&&s.overflowY==='visible')continue;
+      const box=p.getBoundingClientRect(),x=box.left+p.clientLeft,y=box.top+p.clientTop;
+      if(s.overflowX!=='visible'){l=Math.max(l,x);r=Math.min(r,x+p.clientWidth)}
+      if(s.overflowY!=='visible'){t=Math.max(t,y);b=Math.min(b,y+p.clientHeight)}
+      if(l>=r||t>=b)return report('U23',target,label+'在滚动区外');
+    }
+    if(getComputedStyle(target).pointerEvents==='none')return;
+    const underLayer=([x,y])=>{
+      const hit=document.elementFromPoint(l+x*(r-l),t+y*(b-t));
+      if(!hit||target.contains(hit)||hit.contains(target))return false;
+      for(let p=hit;p&&!p.contains(target);p=p.parentElement)
+        if(['fixed','sticky'].includes(getComputedStyle(p).position))return true;
+      return false;
+    };
+    if([[.5,.5],[.1,.1],[.9,.1],[.1,.9],[.9,.9]].every(underLayer))
+      report('U23',target,label+'可见部分被固定层挡住');
+  };
+  if(focus&&focus!==document.body&&focus!==document.documentElement)checkFocus(focus,'焦点');
+  for(const e of visible('button,[role=button],[role=tab],[role=menuitem]')){
+    if(e.closest('[inert],[aria-hidden=true]')||e.innerText.trim()||e.title.trim()
+      ||e.getAttribute('aria-label')?.trim()||described(e,'aria-labelledby')
+      ||[...e.labels||[]].some(l=>l.textContent.trim()))continue;
+    const sources=e.querySelectorAll('img[alt],svg title,[aria-label]');
+    const named=[...sources].some(n=>!n.closest('[aria-hidden=true]')&&
+      (n.getAttribute('alt')||n.getAttribute('aria-label')||n.textContent).trim());
+    if(!named)report('U24',e);
+  }
+  for(const e of visible('[aria-activedescendant]')){
+    const id=e.getAttribute('aria-activedescendant').trim();
+    if(!id)continue;
+    const active=document.getElementById(id);
+    if(ids.get(id)!==1||!shown(active)||active.closest('[aria-hidden="true" i],[inert]'))report('U25',e);
+    else if(e===focus&&active!==focus)checkFocus(active,'活动项');
+  }
   return rows;
 }"""
 

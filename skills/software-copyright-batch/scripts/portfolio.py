@@ -283,13 +283,15 @@ def check_item(base, z, files, prefix, row, report, run):
                 need(files.get(part) == want, "运行文件不符 " + path)
                 file = v.store(tmp, path, z.read(ROOT + part))
                 need(digest(file) == want, "解压内容变化")
+            import capabilities
+
             runs = replay.replay(
                 tmp,
                 cfg["entry"],
                 row["scenes"],
                 supplied=supplied,
                 transitions=row["summary"]["transitions"],
-                **({"edition": 4} if row.get("spec", {}).get("edition") == 4 else {}),
+                **capabilities.replay_args(row.get("spec") or {}, row["scenes"]),
             )
             need(runs["replay"] == proof["replay"], "合订包未重放全部场景")
             print(
