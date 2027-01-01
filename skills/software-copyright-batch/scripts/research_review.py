@@ -478,10 +478,20 @@ def choice_review(brief, decision, spec, notes, valid, add):
     winner = decision["selected"]
     if not top or winner != top[0] or winner != spec["topic"]:
         raise ValueError("题目不一致，请先核实决策与规格")
+    reports = {}
+    if brief.get("policy") == "utility-1":
+        # Signals were verified against their original submissions in discovery.
+        # Do not count them again as material or invent secondary source metadata.
+        reports = {
+            t["name"]: {s["url"] for s in t["demand"]["signals"]}
+            for t in topics
+            if t["name"] in top[:2]
+        }
     for name in top[:2]:
         row = notes.get(name, {})
         if not any(
-            valid.get(url)
+            url in reports.get(name, ())
+            or valid.get(url)
             in {("need", "industry"), ("need", "failure"), ("incident", "failure")}
             for url in row.get("evidence", [])
         ):

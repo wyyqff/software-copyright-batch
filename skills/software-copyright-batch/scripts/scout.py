@@ -1,0 +1,139 @@
+"""Read-only market triage and the link between a real request and a trial."""
+
+import json
+from pathlib import Path
+import sys
+
+import demand
+from batch import load, need
+
+POLICY = "utility-1"
+LABEL = {"covered": "淘汰", "research": "待查", "eligible": "可对照"}
+
+
+def screen(rows):
+    need(
+        isinstance(rows, list) and rows and all(isinstance(r, dict) for r in rows),
+        "请提供至少一条带 demand 的候选记录",
+    )
+    return [
+        dict(name=str(r.get("name") or "").strip() or f"线索 {i}", **card)
+        for i, (r, card) in enumerate(zip(rows, demand.pool(rows)), 1)
+    ]
+
+
+def next_step(cards, fixed=False):
+    if any(c["state"] == "eligible" for c in cards):
+        return "仅对有依据的方向继续历史排重和同题对照。尚未立项。"
+    if any(c["state"] == "research" for c in cards):
+        return "补查原帖、后续修复和最强替代，未知不能当作市场空白。"
+    if fixed:
+        return "指定题目已有解法，说明依据，停止立项，不自行换题。"
+    return "本轮全被覆盖。更换人群与核心任务继续找，保留本轮反例。"
+
+
+def report(data):
+    rows = data.get("topics", [data]) if isinstance(data, dict) else data
+    cards = screen(rows)
+    fixed = isinstance(data, dict) and bool(data.get("fixed"))
+    return dict(
+        candidates=cards,
+        counts={k: sum(c["state"] == k for c in cards) for k in LABEL},
+        action=next_step(cards, fixed),
+    )
+
+
+def attach(commands):
+    cmd = commands.add_parser(
+        "scout",
+        description="从候选数组、单条记录或 brief.json 排查已有解法。只读本地证据，不联网，不立项。",
+    )
+    cmd.add_argument("input", metavar="文件或 -", help="UTF-8 JSON，- 表示标准输入")
+    cmd.add_argument("--json", action="store_true", help="供下一步读取，包括逐项原因")
+
+
+def run(args):
+    data = json.load(sys.stdin) if args.input == "-" else load(Path(args.input))
+    result = report(data)
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        for row in result["candidates"]:
+            print(
+                LABEL[row["state"]],
+                row["name"],
+                " · ".join(row["reasons"]) or row["task"],
+            )
+        print(result["action"])
+    return 0
+
+
+def witness(record):
+    # Only the task boundary is frozen. Re-reading a source may change the
+    # review date or uncover a solution, in which case eligibility is recomputed.
+    return {
+        k: record[k] for k in ("task", "audience", "input", "output", "gap", "access")
+    }
+
+
+def trial_fields(record):
+    first = record["signals"][0]
+    return dict(
+        task=record["task"],
+        sample=record["input"],
+        output=record["output"],
+        need_url=first["url"],
+        peer=first["workaround"],
+        url=first["url"],
+    )
+
+
+def bind(record, trial, name):
+    """No swap from the user's core task to a convenient demonstration."""
+    need(
+        trial["task"] == record["task"] and trial["output"] == record["output"],
+        f"{name} 对照任务或结果偏离用户原始诉求，恢复 demand.task 与 output",
+    )
+    need(
+        record["input"] in trial["sample"],
+        f"{name} 对照样本须保留求助时可拿到的输入，勿另设条件",
+    )
+    reports = {s["url"]: s for s in record["signals"]}
+    source = trial.get("need_url")
+    need(
+        isinstance(source, str) and source in reports,
+        f"{name} 对照要引用该任务仍未解决的求助原帖，不能引用产品介绍",
+    )
+    # A completed automated baseline would itself be a counterexample. Compare
+    # only the actual manual workarounds described by the independent reporters.
+    alternatives = trial.get("alternatives", [])
+    need(isinstance(alternatives, list), f"{name} 替代方案应为数组")
+    seen = set()
+    tools = {c["name"].strip().casefold() for c in record["checks"]}
+    for i, path in enumerate([trial, *alternatives]):
+        need(isinstance(path, dict), f"{name} 需要已核实的手工路径")
+        url = path.get("url")
+        need(
+            isinstance(url, str)
+            and url in reports
+            and url not in seen
+            and (i > 0 or url == source)
+            and path.get("peer") == reports[url]["workaround"]
+            and path["peer"].strip().casefold() not in tools,
+            f"{name} 比较路径须对应不同求助原帖的手工补救。现成工具能完成就淘汰",
+        )
+        seen.add(url)
+    if trial.get("metric") == "blocked":
+        need(
+            all(s.get("can_finish") is False for s in reports.values()),
+            f"{name} 所有同题原帖须明确手工补救仍无法完成，核实 can_finish 后再用受阻指标",
+        )
+        need(
+            trial.get("blocker") == reports[source]["cost"],
+            f"{name} 受阻须将原帖已记录的实际损失原样绑定到 blocker，不可自设限制",
+        )
+    if trial.get("metric") == "steps":
+        need(
+            "switching" in trial,
+            f"{name} 计步须用 switching 计入真实批量、首次设置与交接成本",
+        )

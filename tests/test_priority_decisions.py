@@ -146,7 +146,12 @@ class Admission(unittest.TestCase):
             flow.start(self.work, "new", "其他方向", catalog=history)
         other = self.work / "plans/new"
         previous = batch.load(other / "brief.json")
+        from test_demand import attach_trial
+
         doc["history"] = previous["history"]
+        doc["policy"] = previous["policy"]
+        for i, item in enumerate(doc["topics"][:3]):
+            attach_trial(item, doc["trials"][item["name"]], str(i))
         batch.save(other / "brief.json", doc)
         self.assertEqual(flow.rank(self.work, other), "分镜")
         self.assertNotIn(str(history), str(batch.load(other / "brief.json")))

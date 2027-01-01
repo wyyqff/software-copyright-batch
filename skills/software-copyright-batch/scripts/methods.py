@@ -27,8 +27,8 @@ CHECK = ("verification-before-completion", "The Gate Function")
 ROUTES = {
     "discover": Route(
         (("prioritize-assumptions", "Instructions"),),
-        "先试最可能推翻选题的假设。在实际批量下找同行最快做法，算到接手人能用为止。",
-        "计入首次准备。找出会扭转结论的未知量，先核实这一项。已被同行解决时重选，指定题只换解法。",
+        "从近期求助还原手工补救，再用相同输入和目标结果查系统、同类工具与龙头产品的当前做法。",
+        "已有可用路径完成核心任务就淘汰。核不清则暂缓，继续找题。少点几次、换皮或组合现成功能不能翻案。",
         GITHUB
         + "phuryn/pm-skills/blob/main/pm-product-discovery/skills/prioritize-assumptions/SKILL.md",
         "product-playbook",
@@ -89,6 +89,71 @@ WINUI = {
     "design": ("controls-layout-and-adaptive-ui", "Adaptive Layout Guidance"),
     "build": ("build-run-and-launch-verification", "Exit Criteria"),
     "verify": ("accessibility-input-and-localization", "Review Checklist"),
+}
+
+
+class Case(NamedTuple):
+    stage: str
+    action: str
+    evidence: str
+    sources: tuple
+    guide: str
+    platform: str = ""
+
+
+# These are local decisions learned from public examples, independent of the
+# versioned UI UX Pro Max table. An issue alone never proves an unmet need.
+POWERTOYS = GITHUB + "microsoft/PowerToys/"
+CASES = {
+    "求助": Case(
+        "discover",
+        "还原当事人上次遇到问题的操作。找他实际重复做的手工步骤、输入和交付物，再写一句能推翻需求的事实。",
+        "找另一位当事人或另一次发生的原始记录。只有点赞、愿望或转载就继续找证据，不把设想写成使用经历。",
+        (
+            GITHUB + "garrytan/gstack/blob/main/office-hours/SKILL.md",
+            GITHUB
+            + "phuryn/pm-skills/blob/main/pm-product-discovery/commands/discover.md",
+        ),
+        "product-playbook",
+    ),
+    "同题": Case(
+        "discover",
+        "从最终结果反查系统入口、快捷键、内置命令及现成扩展。PowerRename #12088 请求撤销，微软文档说明资源管理器可用 Ctrl+Z 撤销上次重命名。",
+        "写出目标版本、对象、命令和结果。现成路径覆盖核心任务即淘汰，入口难找不构成空白。不要把单次撤销推断为任意历史恢复。",
+        (
+            "https://learn.microsoft.com/en-us/windows/powertoys/powerrename",
+            POWERTOYS + "issues/12088",
+        ),
+        "product-playbook",
+    ),
+    "旧故障": Case(
+        "discover",
+        "读到报告末尾，核对复现条件、版本、处理结果和原作者回访。ShareX #8483 的报告者在 20.1.0 复测原场景，确认可截图保存。",
+        "剔除已解决的旧证据，不能据此立项。仅关闭、重复或无法复现时继续追上游和现版，不能直接断言修好或仍有缺口。",
+        (GITHUB + "ShareX/ShareX/issues/8483",),
+        "product-playbook",
+    ),
+    "预览": Case(
+        "build",
+        "让前一轮预览晚于后一轮返回。只接受当前输入对应的结果，过期结果不得覆盖新值或解锁写入。",
+        "用一条变化项和一条未选项核对预览、执行按钮状态与实际输出。旧预览能提交、邻项误变或只等固定秒数就判成功，都要修正。",
+        (
+            POWERTOYS
+            + "blob/main/.github/skills/powertoys-verification/references/modules/power-rename.md",
+        ),
+        "engineering-playbook",
+    ),
+    "窄窗": Case(
+        "design",
+        "拿末尾不同的两个长名称，比较侧置输入与上下配对。把留白让给区分字符，先折叠次要操作，再查主命令和纠错入口。",
+        "用已有两幕控件表运行 window-fit，传实际显示缩放。对照原图确认差异可读，恢复后仍选中原对象。只有截图时直接看图。",
+        (
+            POWERTOYS + "issues/14164",
+            GITHUB + "pbakaus/impeccable/blob/main/skill/reference/operate.md",
+        ),
+        "windows-utility",
+        "windows",
+    ),
 }
 
 
@@ -357,9 +422,33 @@ def _ux(paths, issue, platform):
     return dict(result, topics=topics)
 
 
-def resolve(stage, *, platform="auto", roots=None, issue=None):
+def resolve(stage, *, platform="auto", roots=None, issue=None, case=None):
     if stage not in ROUTES or platform not in PLATFORMS:
         raise ValueError("未知阶段或平台")
+    available = [
+        key
+        for key, item in CASES.items()
+        if item.stage == stage and item.platform in ("", platform)
+    ]
+    if case is not None:
+        if issue is not None:
+            raise ValueError("--case 和 --issue 每次只选一种")
+        if case not in available:
+            raise ValueError(
+                "该方法不适用于当前阶段或平台，请核对 --case 和 --platform"
+            )
+        item = CASES[case]
+        return {
+            "stage": stage,
+            "platform": platform,
+            "case": case,
+            "local": [],
+            "action": item.action,
+            "evidence": item.evidence,
+            "source": item.sources[0],
+            "related": list(item.sources[1:]),
+            "fallback": f"references/{item.guide}.md",
+        }
     if issue is not None and (stage not in ("design", "verify") or not issue.strip()):
         raise ValueError("--issue 仅供 design 或 verify，需填界面问题")
     route = _route(stage, platform)
@@ -382,6 +471,8 @@ def resolve(stage, *, platform="auto", roots=None, issue=None):
                 if stage == "design"
                 else "在授权范围内记录操作前后的实际结果与未覆盖项。准则本身不能证明通过。"
             )
+    elif available:
+        result["cases"] = available
     return result
 
 
@@ -393,6 +484,11 @@ def _options(parser):
         type=Path,
         action="append",
         help="只查指定的可信技能父目录，使用绝对路径，可重复",
+    )
+    parser.add_argument(
+        "--case",
+        choices=CASES,
+        help="按阶段取一条内置做法。discover 查求助、同题或旧故障，build 查预览，design --platform windows 查窄窗",
     )
     parser.add_argument(
         "--issue",
@@ -438,7 +534,11 @@ def _print_ux(ux):
 def run(args):
     try:
         result = resolve(
-            args.stage, platform=args.platform, roots=args.skills_root, issue=args.issue
+            args.stage,
+            platform=args.platform,
+            roots=args.skills_root,
+            issue=args.issue,
+            case=args.case,
         )
     except ValueError as exc:
         print(exc, file=sys.stderr)
@@ -452,12 +552,18 @@ def run(args):
             print(
                 f"本机参考 {item['root']}/{item['file']} 第 {item['line']} 行　{item['section']}"
             )
-        if not result["local"]:
+        if "case" in result:
+            print("内置方法", result["case"])
+        elif not result["local"]:
             print("未找到匹配的本机小节，按下方原文或内置方法继续。")
         print(result["action"])
         print(result["evidence"])
         print("原文", result["source"])
+        for url in result.get("related", []):
+            print("对照", url)
         print("内置", result["fallback"])
+        if names := result.get("cases"):
+            print("可用 --case 细查", "、".join(names))
     return 0
 
 

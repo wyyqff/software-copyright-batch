@@ -23,19 +23,19 @@ PROMPTS = {
         "layers",
         "软件与材料",
         "从行业方向到完整交付",
-        "以小型展陈制作车间为方向，找出最容易返工的一项工作，做成一款{target}。先比较现成做法，再把核心功能和每一页界面做好，实测后按实际版本整理软著内部稿，最后只交一个中文压缩包。",
+        "以小型展陈制作车间为方向，找出最容易返工的一项工作，做成一款{target}。先查真实求助，现成工具能做就换题。把例外、纠错、撤销和交接都做全，实测后按实际版本整理软著内部稿，最后只交一个中文压缩包。",
     ),
     "product": (
         "panels-top-left",
         "只做软件",
         "把一个问题做成能用的软件",
-        "为展陈团队做一款{target}，解决改稿后反复核对费用的问题。你来选具体做法，保留可重置的演示区，交付能运行的版本和启动方法。这次不做登记材料。",
+        "为展陈团队做一款{target}，查清改稿返工中哪些任务仍靠手工完成。跳过已有工具能做的事，保留可重置的演示区，交付能运行的版本和启动方法。这次不做登记材料。",
     ),
     "assess": (
         "compass",
         "选题建议",
-        "先找出值得换工具的理由",
-        "我想做印刷后道方面的工具。查一查成熟产品和用户的返工经历，给出最值得做的题目和能推翻它的反例。先给建议，不建项目。",
+        "这件事，已有工具能做吗？",
+        "我想做印刷后道方面的工具。先查真实求助和最新解法，有工具能做就淘汰。找不到合格题目时说明原因，继续换任务找。先给建议，不建项目。",
     ),
     "upgrade": (
         "pen-tool",
@@ -122,13 +122,13 @@ TARGETS = {"windows": "Windows 工具", "web": "离线网页", "service": "本�
 # Keep a short running example next to the three creative decisions. The
 # completion criteria and the expandable technical details use the CLI route.
 EXHIBIT = {
-    "choose": "展陈团队用表格算总价。图纸标了门洞，报价却算了整面墙，客户因此退回了报价单。先看改一条公式或补一句交接说明能否解决。",
+    "choose": "展陈团队用表格算总价。图纸标了门洞，报价却算了整面墙，客户因此退回了报价单。若改一条公式或补一句交接说明就解决，立即换题。以下只演示设计方法。",
     "design": "把原报价、新尺寸和计价依据放在一起。改成扣除门洞时，金额条要与尺寸一起变，未改的运输费仍留在原来的位置。",
     "product": "从图纸更正到重开报价单，接手人要能看出费用为什么变了。若又收到旧图纸，应先提示版本差异，再让人决定。",
 }
 INTRO = {
     "screen": "联网查看本次登记表单和声明，核实开发经过、权属和可用材料。先说明哪些能填、哪些还缺依据。",
-    "start": "确定谁来用、做几款和交什么。指定唯一题目时，只在题内比较不同做法。",
+    "start": "先找实际返工和现有解法。指定题目也要核实是否已有工具能直接完成。",
 }
 
 
@@ -327,7 +327,13 @@ def manual():
             if key in {"new", "product"}:
                 detail = exhibit(key) + detail
             if key == "assess":
-                detail = adoption() + detail
+                detail = (
+                    counterexamples()
+                    + '<details class="after-gaps"><summary>若用户仍靠手工，怎样判断开发是否划算？</summary>'
+                    + adoption()
+                    + "</details>"
+                    + detail
+                )
             pages.append(
                 f'<article class="chapter" id="chapter-{key}"><div class="chapter-title"><h1>{title}</h1>{platforms}</div>{detail}</article>'
             )
@@ -340,6 +346,101 @@ def manual():
         + "</fieldset>"
     )
     return menu, "".join(pages), "\n".join(rules)
+
+
+def counterexamples():
+    """Public issue/feature pairs. Replay the actual veto, without contacting a site."""
+    import scout
+
+    cases = [
+        (
+            "批量改名",
+            "撤销一批误改的文件名",
+            12088,
+            "批量替换后改错了一组文件，怎样恢复原来的名字？",
+            "PowerRename",
+            "powerrename",
+            "微软列明可在重命名完成后撤销本次操作。",
+            "撤销重命名",
+            (
+                ("样张_01.tif", "封面.tif"),
+                ("样张_02.tif", "内页.tif"),
+                ("样张_03.tif", "封底.tif"),
+            ),
+        ),
+        (
+            "截图落盘",
+            "将剪贴板截图存入当前文件夹",
+            3098,
+            "截图后，能否直接在已打开的目录里粘贴成图片文件？",
+            "Advanced Paste",
+            "advanced-paste",
+            "把剪贴板图片直接粘贴为 PNG 文件，先试资源管理器中的目标文件夹。",
+            "粘贴为 PNG",
+            (),
+        ),
+        (
+            "纯文本粘贴",
+            "粘贴时去掉原文格式",
+            1684,
+            "从网页复制一段文字，希望粘贴时去掉字体、颜色和样式。",
+            "Advanced Paste",
+            "advanced-paste",
+            "直接粘贴纯文本的快捷键已经可用，不需要先打开选择窗口。",
+            "直接粘贴纯文本",
+            (),
+        ),
+    ]
+    tabs = []
+    examples = []
+    for i, (label, task, issue, story, tool, slug, finding, action, rows) in enumerate(
+        cases
+    ):
+        manual = f"https://learn.microsoft.com/en-us/windows/powertoys/{slug}"
+        post = f"https://github.com/microsoft/PowerToys/issues/{issue}"
+        hit = dict(
+            kind="utility",
+            name=tool,
+            result="covered",
+            finding=finding,
+            url=manual,
+            checked_on="2027-01-01",
+        )
+        verdict = scout.screen(
+            [dict(name=label, demand=dict(task=task, checks=[hit]))]
+        )[0]
+        state = scout.LABEL[verdict["state"]]
+        checked = " checked" if not i else ""
+        tabs.append(
+            f'<label><input type="radio" name="refute" id="fact-{i}"{checked}>{label}</label>'
+        )
+        if i == 0:
+            art = "".join(
+                f'<div class="restore-file">{icon("file-text", 17)}<s>{old}</s>'
+                f"{icon('corner-down-left', 15)}<b>{new}</b></div>"
+                for old, new in rows
+            )
+        elif i == 1:
+            art = f'<div class="paste-diagram"><span>{icon("scan", 26)}截图</span>{icon("chevron-right", 18)}<span>{icon("file-check-2", 26)}.png</span></div>'
+        else:
+            art = (
+                '<div class="paste-diagram">'
+                + " + ".join(f"<kbd>{key}</kbd>" for key in ("Ctrl", "Win", "Alt", "V"))
+                + "</div>"
+            )
+        examples.append(
+            f'<div class="finding" data-fact="{i}"><div class="proof-body"><div class="timeline">'
+            f'<div><a href="{post}" rel="noreferrer" target="_blank">用户求助　#{issue} {icon("arrow-up-right", 14)}</a><p>{story}</p></div>'
+            f'<div><a href="{manual}" rel="noreferrer" target="_blank">官方说明　{tool} {icon("arrow-up-right", 14)}</a><p>{finding}</p></div>'
+            f'</div><div class="explainer"><div>{icon("folder-open", 17)}{action}<small>示意</small></div>{art}</div></div>'
+            f'<div class="callout-veto"><b>{icon("circle-check", 17)}已有解法</b><span>{e(verdict["incumbent"])} 已能完成这项任务</span><strong>{state}</strong></div></div>'
+        )
+    return (
+        '<section class="proof-board"><div class="proof-title"><h2>从求助查到现成解法</h2>'
+        f'<fieldset class="segment"><legend class="sr">选择真实求助</legend>{"".join(tabs)}</fieldset></div>'
+        f'<div aria-live="polite">{"".join(examples)}</div></section>'
+        '<p class="proof-foot">原帖和官方说明可点击查阅。真实案例仅演示筛选，未操作本机文件。</p>'
+    )
 
 
 def adoption():
@@ -413,8 +514,8 @@ def adoption():
         )
     return (
         f'<section class="adoption"><div class="lesson-head"><h2>每笔少两步，值得换吗？</h2>'
-        "<small>选题推演 · 虚构例子</small></div>"
-        "<p>原流程每笔 6 步，捷径每笔 8 步。新工具需设置 8 步，再逐笔处理。前两组原流程需设置 15 步，后两组原流程可复用模板，免去这笔设置。</p>"
+        "<small>手工对照 · 虚构例子</small></div>"
+        "<p>假设没有成品能做，原流程每笔手工 6 步，免设置的手工办法每笔 8 步。新工具需设置 8 步，再逐笔处理。前两组原流程需设置 15 步，后两组原流程可复用模板，免去这笔设置。</p>"
         f'<fieldset class="segment"><legend class="sr">选择这批的工作量</legend>{"".join(options)}</fieldset>'
         f'<div aria-live="polite">{"".join(figures)}</div></section>'
     )
@@ -499,7 +600,7 @@ def render(folder, blind):
     )
     nav, content, rules = manual()
     extra = f'<span class="id-tag">{icon("lock-keyhole", 15)}离线导览</span><span class="sep"></span>'
-    head = ui.topbar("软著产品设计与交付", badge="V6.1", extra=extra)
+    head = ui.topbar("软著产品设计与交付", badge="V7.0", extra=extra)
     main = (
         f'<main class="tour"><nav aria-label="选择本次委托">{nav}</nav><div class="content">'
         f'<div class="routes">{content}</div>{examples(cap, changes, path)}</div></main>'

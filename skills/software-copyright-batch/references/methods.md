@@ -1,6 +1,24 @@
 # 直接按问题找方法
 
-在技能目录运行，离线可用，无需作品或工作区。知道要解决的问题，直接说现象。
+在技能目录运行，离线可用，无需作品或工作区。先选当前最有可能改变决定的一项。方法索引不会联网、运行作品或替你得出立项结论。
+
+## 五种容易做错的判断
+
+在 `python -B scripts/flow.py methods` 后接下列一行参数即可。只想知道本阶段有哪些方法，省略 `--case`。
+
+| 参数 | 这一步决定什么 |
+| --- | --- |
+| `discover --case 求助` | 按 [gstack 的追问](https://github.com/garrytan/gstack/blob/main/office-hours/SKILL.md)还原上一次被迫手工补救，再按 [PM Skills 的发现流程](https://github.com/phuryn/pm-skills/blob/main/pm-product-discovery/commands/discover.md)找能推翻需求的证据。转发和点赞不能替代再次发生的记录 |
+| `discover --case 同题` | [PowerRename 用户想要撤销](https://github.com/microsoft/PowerToys/issues/12088)，[微软文档](https://learn.microsoft.com/en-us/windows/powertoys/powerrename)说明资源管理器可撤销上次重命名。跨出当前窗口再查，现成办法已完成核心任务就淘汰 |
+| `discover --case 旧故障` | [ShareX 的截图保存报告](https://github.com/ShareX/ShareX/issues/8483)末尾有报告人回测结果。拿掉已经解决的线索，单独核实仍有需求的证据 |
+| `build --case 预览` | 参考 [PowerToys 验证流程](https://github.com/microsoft/PowerToys/blob/main/.github/skills/powertoys-verification/references/modules/power-rename.md)对照原值、预览和写入状态。进一步把两次返回顺序颠倒，确认过期预览不能提交 |
+| `design --platform windows --case 窄窗` | 取 [PowerRename 改版反馈](https://github.com/microsoft/PowerToys/issues/14164)里的空间冲突，比较两种布局能保住哪些区分字符。按 [Windows 小工具指南](windows-utility.md)复核控件表和实图 |
+
+`--case` 只取本技能编写的做法，不查外部技能目录。加 `--json` 可读 `action`、`evidence`、主来源 `source`、对照资料 `related` 和内置指南 `fallback`。要判断今天是否还存在空白，仍要打开原文、当前文档和最新回复核实。
+
+## 只查一条界面准则
+
+需要通用界面准则时改用 `--issue`，可以直接说现象。例子中的 `--issue` 和上面的 `--case` 分开使用。
 
 ```powershell
 python -B scripts/flow.py methods design --platform web --issue '高密度的中文表格行高与焦点'
@@ -37,7 +55,7 @@ python -B scripts/flow.py methods design --platform web --issue '?'
 
 | 阶段与指南 | 采用的方法与会改变决定的证据 |
 | --- | --- |
-| [discover 选题](product-playbook.md) | 按 [PM Skills 假设排序](https://github.com/phuryn/pm-skills/blob/main/pm-product-discovery/skills/prioritize-assumptions/SKILL.md)挑出一条足以推翻方案的假设。用同一样本比较最快的现成方法，算到接收人能用。指定题只换解法 |
+| [discover 选题](product-playbook.md) | 按 [PM Skills 假设排序](https://github.com/phuryn/pm-skills/blob/main/pm-product-discovery/skills/prioritize-assumptions/SKILL.md)先查最可能推翻选题的现成替代。系统、同类工具或龙头产品已能完成核心任务就淘汰，证据待核时另找方向 |
 | [design 布局](ui-playbook.md) | 参照 [Impeccable 操作界面](https://github.com/pbakaus/impeccable/blob/main/skill/reference/operate.md)和 [Frontend Design](https://github.com/anthropics/skills/blob/main/skills/frontend-design/SKILL.md)，按工作对象定密度、选中关系和纠错位置。已有产品沿用设计规范 |
 | [build 实现](engineering-playbook.md) | 用 [Spec Kit 独立故事](https://github.com/github/spec-kit/blob/main/templates/spec-template.md)切出一次完整交接。按 [Superpowers 测试驱动](https://github.com/obra/superpowers/blob/main/skills/test-driven-development/SKILL.md)让最难的规则先出现可解释的失败，再核对下游值。见[复用检查](reuse-review.md) |
 | [verify 验证](design-review.md) | 按 [Playwright 实践](https://github.com/microsoft/playwright/blob/main/docs/src/best-practices-js.md)等待目标业务值。重试后核对只写一次、邻项未动。按[平台验证](platform-review.md)确认服务身份，警惕[已有端口误认](https://github.com/anthropics/skills/issues/2291)和[等待网络空闲超时](https://github.com/microsoft/playwright/issues/43879) |

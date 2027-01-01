@@ -27,6 +27,10 @@ import volumes as v
 ROOT = "软件交接册/"
 NAME = "软件与登记核对稿.zip"
 TOOLS = (
+    "scout",
+    "demand",
+    "utility_depth",
+    "window_fit",
     "discovery",
     "capabilities",
     "visual_plan",

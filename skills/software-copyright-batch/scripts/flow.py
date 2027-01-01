@@ -17,6 +17,8 @@ import batch
 import dashboard
 import diagnostics
 import discovery
+import scout
+import demand
 from batch import clean, checked, digest, load, save, need, slug, link
 from replay import check_plan, replay, SIZES as SIZES, samples, sample_bytes, windows
 from preflight import audit_bundle
@@ -64,6 +66,8 @@ def start(
         need(modern and discovery.useful(clean(fixed)), "指定题目需要明确的短名称")
     need(not product_only or modern, "仅软件开发模式需要新计划")
     scope = {"product_only": True} if product_only else {}
+    if modern:
+        scope["policy"] = scout.POLICY
     past = discovery.library(load(catalog)) if catalog is not None else []
     plan.mkdir(parents=True)
     if modern:
@@ -89,8 +93,8 @@ def start(
             ],
             topics=[
                 dict(name=fixed or "", reason="", scores=[0] * 7, exclude="")
-                | (dict(opportunity="") if modern else {})
-                for _ in range(1 if fixed else discovery.COUNT if modern else 10)
+                | (dict(opportunity="", demand=demand.template()) if modern else {})
+                for _ in range(1 if modern else 10)
             ],
             **(
                 dict(edition=4, method="4.1", history=past, trials={}) if modern else {}
@@ -153,7 +157,9 @@ def ranked_inputs(brief, ranking):
     rows = brief["topics"]
     need(
         isinstance(rows, list)
-        and len(rows) == len(ranking) >= (1 if brief.get("fixed") else 10),
+        and len(rows)
+        == len(ranking)
+        >= (1 if brief.get("fixed") or brief.get("policy") == scout.POLICY else 10),
         "候选条目缺失，请重新 rank",
     )
     names = set()
@@ -279,7 +285,9 @@ def rank(base, plan, *, preview=False, explain=False, local_preview=False):
         if locked is not None:
             peers, known = locked["peers"], locked["prior_problems"]
         else:
-            peers, known = discovery.prior(base, records)
+            peers, known = discovery.prior(
+                base, records, utility=brief.get("policy") == scout.POLICY
+            )
         if preview:
             return discovery.qualify(
                 brief,
@@ -291,6 +299,8 @@ def rank(base, plan, *, preview=False, explain=False, local_preview=False):
             )
         profile = discovery.qualify(brief, ranking, peers, prior_problems=known)
         extra = dict(edition=4, peers=peers, profile=profile, titles=dict(records))
+        if "policy" in brief:
+            extra["policy"] = brief["policy"]
         if brief.get("product_only"):
             extra["product_only"] = True
         if "method" in brief:
@@ -404,11 +414,13 @@ def outline(decision):
 
         design = dict(
             edition=4,
-            capabilities=capabilities.template(),
+            capabilities=capabilities.template(policy=decision.get("policy")),
             visual=visual_plan.template(modern=modern),
         )
     if modern:
         design["method"] = decision["method"]
+        if "policy" in decision:
+            design["policy"] = decision["policy"]
         if decision.get("product_only"):
             design["product_only"] = True
     primary = decision.get("agreement", {})
@@ -459,6 +471,7 @@ def current(plan):
     need(
         decision.get("edition", 3) == discovery.edition(plan, brief)
         and decision.get("method") == brief.get("method")
+        and decision.get("policy") == brief.get("policy")
         and decision.get("product_only", False) is brief.get("product_only", False),
         "选题格式不一致，请重新 rank",
     )
@@ -500,6 +513,7 @@ def plan_spec(plan):
     need(
         spec.get("edition", 3) == edition
         and spec.get("method") == decision.get("method")
+        and spec.get("policy") == decision.get("policy")
         and spec.get("product_only", False) is decision.get("product_only", False),
         "规格版本须与选题格式一致",
     )
@@ -1002,11 +1016,12 @@ def main():
     import art
     import methods
     import native_index
+    import window_fit
     import route
 
     parser = argparse.ArgumentParser(
         prog="flow.py",
-        description="软件与软著交付 · V5",
+        description="软件与软著交付 · V7.0",
         usage="%(prog)s 命令 [参数]",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""从这一行开始
@@ -1016,8 +1031,8 @@ def main():
 
 按目的查命令
   借鉴成熟方法   methods
-  选题与规划     start · shortlist · rank · catalog
-  设计与实现     preview · visual · art · design
+  选题与规划     scout · start · shortlist · rank · catalog
+  设计与实现     preview · visual · art · design · window-fit
   实测与复核     prepare · probe · diagnose · evidence · checklist
   核对与材料     screen · run · status · materials
   单项交付       deliver · verify-delivery · handoff · destination · verify-history
@@ -1031,6 +1046,8 @@ def main():
     route.attach(commands)
     methods.attach(commands)
     native_index.attach(commands)
+    scout.attach(commands)
+    window_fit.attach(commands)
     art.attach(commands)
     preview = commands.add_parser(
         "preview",
@@ -1111,8 +1128,8 @@ def main():
     batch_actions = ("run", "status", "assess", *bundle_actions, *separate)
     operations = {
         "start": "新方向建立选题记录，可带已授权的历史特征",
-        "shortlist": "只读列出最多三项待对照候选，指定单题时只列该项",
-        "rank": "按需求、历史差异和同题改进目标选择题目",
+        "shortlist": "先排除已覆盖与待查任务，只列最多三项需对照候选；无合格项看 --explain",
+        "rank": "复核未解决需求、现成替代、历史差异与同题对照后定题",
         "design": "核对三份布局、全量能力与验收流程，生成能力清单",
         "prepare": "对已实现的项目创建独立核验工作区",
         "probe": "运行已审阅的离线 HTML 并采集实测依据",
@@ -1260,6 +1277,10 @@ def main():
         if cmd == "prepare":
             sub.add_argument("--root", required=True, type=Path)
     args = parser.parse_args(None if len(sys.argv) > 1 else ["guide"])
+    if args.cmd == "scout":
+        return scout.run(args)
+    if args.cmd == "window-fit":
+        return window_fit.run(args)
     if args.cmd == "evidence":
         return native_index.run(args)
     if args.cmd in ("guide", "methods", "art"):
@@ -1444,7 +1465,26 @@ def main():
                             import capabilities
 
                             print(capabilities.build_order(spec))
-                        warnings = list(research_review.review(base, key)["findings"])
+                            if spec.get("policy") == scout.POLICY:
+                                cover = spec["capabilities"]["coverage"]
+                                for title, chain in (
+                                    (
+                                        "主任务",
+                                        ("input", "decision", "handoff", "reuse"),
+                                    ),
+                                    ("纠错", ("exception", "correct")),
+                                    ("退路", ("protect", "undo")),
+                                ):
+                                    print(title, " → ".join(cover[k] for k in chain))
+                                if len(spec["features"]) < 32:
+                                    warnings.append(
+                                        dict(
+                                            code="范围",
+                                            where="功能",
+                                            advice="不足常用规划范围。复查同一任务的变体、失败后的部分重试和接收端续用。确无缺项再保留取舍，勿拆按钮。",
+                                        )
+                                    )
+                        warnings.extend(research_review.review(base, key)["findings"])
                         if spec.get("method") == "4.1":
                             warnings.extend(
                                 {"code": "深度", "where": "能力规划", "advice": note}

@@ -27,7 +27,7 @@ GOALS = {
     "new": Goal(
         "从方向做软件",
         "用途或指定题目、款数、交付范围。未指定平台时优先 Windows 解压即用。",
-        "先查同类工具、失败和修复。仅在授权的新工作区建档。",
+        "先联网找重复手工求助。内置命令、龙头软件、开源工具或插件能完成就淘汰。仅在授权范围建档。",
         "只交获准的软件与同版内部稿。未核页的稿件标明限制，不代签或申报。",
         ("start", "choose", "design", "product"),
     ),
@@ -35,7 +35,7 @@ GOALS = {
         "只评估方向",
         "方向、使用者和限制。指定题目时在题内比较做法。",
         "只查公开原文及获准参考的资料。",
-        "给出推荐、依据和放弃条件。不建档、不开发。",
+        "先排除已覆盖的任务。可以零推荐，列依据和下一条调查线索。不建档、不开发。",
         ("research", "select"),
     ),
     "upgrade": Goal(
@@ -112,30 +112,30 @@ STEPS = {
     ),
     "start": Step(
         "lifecycle",
-        "确定谁来用、做几款和交什么。指定唯一题目时，只在题内比较不同做法。",
+        "明确谁反复遇到什么损失。指定题也要查重，已覆盖就说明现成解法，不能自行换题。",
         "每款各有独立记录，与已有项目隔离，范围和委托一致。",
         "flow.py start $W --id {id} --direction $direction",
     ),
     "research": Step(
         "product-playbook",
-        "找出最近一次返工和成熟工具的最快路径。",
+        "按 references/demand.md 查两位当事人的重复手工操作、现有工具与最新修复。",
         "能指出实际输入、失败原因及当前版本是否已修复。",
         "flow.py methods discover --platform {platform}",
     ),
     "select": Step(
         "research-review",
-        "算清同一批任务最省事的现成方法。只给建议可直接算，不建档。涉及功能深度或布局时，分别查 references/capabilities.md 和 references/visual-plan.md。",
+        "已有工具能完成核心任务就淘汰，未知先查。可用 scout - 直接读入证据，算剩余手工成本，不建档。涉及功能深度或布局时，分别查 references/capabilities.md 和 references/visual-plan.md。",
         "给出可复核的改善目标。没有优势时说明换题或改解法的依据。",
     ),
     "choose": Step(
         "research-review",
-        "查失败记录和后续修复。用同一批输入对照现有工具的最快路径，计入准备、操作和接手人返工。",
+        "按 references/demand.md 先排除已覆盖与待查项。没有合格方向就换一类任务继续找。只给剩下的任务比较手工成本。",
         "能够说出谁会因此换工具、能省下什么、哪条新事实会让这项优势消失。",
         "flow.py next $W --only {id} --json",
     ),
     "shortlist": Step(
         "research-review",
-        "补齐 brief.json 的原文与候选，再查入围原因。只补缺少的同题对照。",
+        "用 scout 查候选的原帖和现有解法。证据成立才补齐 brief.json 与待做的同题对照。",
         "同题样本与结果齐备，已有能达到约定改善量的候选。",
         "flow.py shortlist $W --id {id} --explain",
     ),
@@ -163,7 +163,7 @@ STEPS = {
     ),
     "design": Step(
         "capabilities",
-        "从接收方要用的结果倒推工作流程。找一笔只改一个条件就要改判的样本，先比较两种表达，再盲比三种布局。",
+        "按 references/utility-depth.md 从接收方倒推八个工作环节。用一笔会改判的样本比较两种表达，再盲比三种布局。",
         "关键条件能分别改变实际结果。宽窄窗口都能辨认当前对象、相关变化和下一步操作。",
         "flow.py design $W --id {id}",
     ),
@@ -448,7 +448,11 @@ def describe(intent, platform="auto", *, product_only=False):
             )
         ]
         by_stage["choose"]["options"] = [
-            option("先查已解决的功能、失败经历与修复", "flow.py methods discover"),
+            option("追查求助原帖与后续修复", "flow.py methods discover --case 旧故障"),
+            option(
+                "有一条线索就查，无需先评分",
+                'flow.py scout (Join-Path $W "plans/$id/brief.json") --json',
+            ),
             option(
                 "补齐本轮行业依据，比较含换用成本的候选",
                 "flow.py shortlist $W --id $id --explain",
@@ -466,6 +470,13 @@ def describe(intent, platform="auto", *, product_only=False):
                 f"flow.py methods design --platform {platform}",
             ),
         ]
+        if platform == "windows":
+            by_stage["product"]["options"].append(
+                option(
+                    "按 windows-utility.md 查窄窗主操作，缩放数字按实际填写",
+                    "flow.py window-fit $wide $narrow --scale 100 150",
+                )
+            )
         if "platform-draft" in by_stage and platform == "windows":
             by_stage["platform-draft"]["options"] = [
                 option(

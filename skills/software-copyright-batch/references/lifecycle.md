@@ -48,14 +48,15 @@ $C = Join-Path $W "batch/cases/$id"
 
 | 当前要做的决定 | 操作与完成信号 |
 | --- | --- |
+| 还要不要做 | 先按[严格排除同题](demand.md)做 `flow scout "$P/brief.json" --json`。一条能完成的办法就淘汰，查不清就补原文。无需先评分，零合格不立项 |
 | 现成办法到底差在哪 | 联网读原文、失败与修复，填 `$P/brief.json` 的 `sources` 和 `topics`。`flow shortlist $W --id $id --explain` 查入围理由，按题名补齐 `trials` |
 | 值不值得继续 | 按[同题对照](research-review.md)核实实际改善，`flow rank $W --id $id` 保留选中任务和样本。同一批次依次定案，后续项目能看到已选问题 |
 | 一眼能否找到操作对象 | 按[视觉规划](visual-plan.md)先用一条会让结论反转的样本决定看什么。将脱敏信息放入 `visual.specimen`，按内容选 `views`，给三案补 `grid` 和 `compact`。`flow visual $W --id $id --layout --blind` 试读宽窄窗口，再确定选择。可选用 `flow art $W --id $id --platform windows` 导出桌面视觉规范 |
-| 哪项结果应先实现 | 在 `spec.json` 沿用 `topic`。填 `name/version`、`users/data`、`design/layout` 和 `architecture/difference/license_review`。按[业务能力](capabilities.md)补 `benchmarks/capabilities` 与 `visual`。`flow design $W --id $id` 核对规格，汇入 `features` 并列出联动关系 |
+| 哪项结果应先实现 | 在 `spec.json` 沿用 `topic`。填 `name/version`、`users/data`、`design/layout` 和 `architecture/difference/license_review`。按[业务能力](capabilities.md)与[同一任务八个环节](utility-depth.md)补 `benchmarks/capabilities` 与 `visual`。`flow design $W --id $id` 核对规格，汇入 `features` 并列出联动关系 |
 
 ## 实现和实测
 
-先算出一笔样本的正确与失败结果，做能发现错误的检查。用这笔样本从主工作区走到接收人能用的结果，再展开其他任务。只在必要时增加测试量。Windows 单机工具优先解压即用，多表事务、并发或协作按需使用数据库与服务。纯网页须满足存储、恢复和离线运行。
+先算出一笔样本的正确与失败结果，做能发现错误的检查。用这笔样本从主工作区走到接收人能用的结果，再展开其他任务。只在必要时增加测试量。Windows 单机工具先看[首屏与贴靠恢复](windows-utility.md)，优先解压即用，多表事务、并发或协作按需使用数据库与服务。纯网页须满足存储、恢复和离线运行。
 
 **只要软件时，在这里交接。** 按[产品验收](design-review.md)与[平台实测](platform-review.md)复核变更、拒绝、纠正、重开和实际导出。已有启动授权时从交付副本再走一遍核心操作。交可用软件、启动方法和实测限制。不为登记创建 `project.json` 或跑后面的材料打包命令。
 

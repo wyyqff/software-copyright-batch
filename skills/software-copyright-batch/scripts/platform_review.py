@@ -13,7 +13,7 @@ import batch
 import capabilities
 import visual_plan
 from batch import checked, clean, digest, load, need
-from discovery import measured, useful
+from discovery import measured, unknown_cost, useful
 from research_review import norm
 from reuse_review import local
 
@@ -60,6 +60,7 @@ class _Scope(NamedTuple):
     core: str | None
     related: dict[str, set[str]]
     rules: dict
+    coverage: dict | None
 
 
 def _inspect(case, spec):
@@ -160,6 +161,7 @@ def _inspect(case, spec):
         core,
         related,
         capabilities.business_rules(plan) if scope == "v4" else {},
+        plan["capabilities"].get("coverage") if scope == "v4" else None,
     )
 
 
@@ -471,6 +473,11 @@ def _comparison(data, scope):
     count = row.get("observed")
     need(measured(scope.trial, count), "实际效果未达到预先约定的同题优势")
     if row["metric"] == "steps":
+        if scope.coverage:
+            need(
+                not unknown_cost(scope.trial, count),
+                "实测后其他手工路径可能抵消收益，先复核准备量",
+            )
         actions = row.get("actions")
         need(
             isinstance(actions, list)
@@ -522,6 +529,10 @@ def _review(case, spec, copy):
         _transition(data, scope)
     if scope.trial:
         _comparison(data, scope)
+    if scope.coverage:
+        import utility_depth
+
+        utility_depth.native(scope.coverage, data, scope.images)
     if copy is not None:
         _copy_matches(scope.root, scope.files, copy)
     return data, scope

@@ -1,0 +1,310 @@
+"""Evidence review for small utilities. Offline checks cannot prove market absence."""
+
+from datetime import date
+
+from research_review import concrete, norm, reference
+
+CHANNELS = {
+    "builtin": "内置办法",
+    "leader": "主流软件",
+    "utility": "开源、小工具或插件",
+}
+
+
+def template():
+    """An existing solution needs only a task and a single documented hit."""
+    return {
+        "task": "",
+        "audience": "",
+        "input": "",
+        "output": "",
+        "gap": "",
+        "access": "",
+        "checks": [],
+        "signals": [],
+    }
+
+
+def _text(item, key):
+    value = item.get(key)
+    return value.strip() if isinstance(value, str) else ""
+
+
+_VAGUE = frozenset(
+    [
+        "待填",
+        "待核",
+        "待验证",
+        "略",
+        "tbd",
+        "全部用户",
+        "所有人",
+        "普通用户",
+        "目标用户",
+        "潜在用户",
+        "用户",
+        "小工具",
+        "手动处理",
+        "手工操作",
+        "经常",
+        "偶尔",
+        "一次",
+        "仅一次",
+        "只有一次",
+        "仅发生一次",
+        "没用过",
+        "浪费时间",
+        "提高效率",
+        "效率低",
+        "方便使用",
+        "更方便",
+        "省时间",
+        "节省时间",
+        "更美观",
+        "更快",
+        "更好用",
+        "未找到",
+        "没有竞品",
+        "未覆盖",
+        "不支持",
+        "无此功能",
+        "没有",
+        "可以",
+    ]
+)
+
+
+def _specific(text):
+    return concrete(text) and norm(text) not in _VAGUE
+
+
+def _original(item):
+    # Share URL safety, credential checks and tracking-alias handling with the
+    # fieldbook. Issue threads by different people may share a domain.
+    from fieldbook import key
+
+    url = _text(item, "url")
+    if not reference(url):
+        return None
+    try:
+        host, path, query = key(url)
+    except ValueError:
+        return None
+    if host == "github.com":
+        return host, path.casefold(), ()
+    return host, path, query
+
+
+def _recent(item, key, days=None):
+    try:
+        then = date.fromisoformat(_text(item, key))
+    except ValueError:
+        return False
+    age = (date.today() - then).days
+    return age >= 0 and (days is None or age <= days)
+
+
+def _competition(checks, reasons):
+    seen, names, results, checked = set(), set(), set(), set()
+    for check in checks:
+        if not isinstance(check, dict):
+            reasons.append("逐项记录实际核查过的办法")
+            continue
+        kind, name, result, finding = (
+            _text(check, k) for k in ("kind", "name", "result", "finding")
+        )
+        # An authorised local replay must not expose a private URL or path.
+        local = kind == "history"
+        url = None if local else _original(check)
+        if (
+            kind not in (*CHANNELS, "plugin", "history")
+            or not _specific(name)
+            or not _specific(finding)
+            or not _recent(check, "checked_on")
+            or (not local and not url)
+        ):
+            reasons.append("核实替代办法、七日内复查日期、具体原文及同一任务的结果")
+            continue
+        # Last week's proof that another tool worked does not expire into a
+        # fresh opportunity. Only a new comparison can overturn that finding.
+        if result == "covered":
+            return name, seen
+        if not _recent(check, "checked_on", 7):
+            reasons.append(f"请在近七日内重新核实 {name} 的缺口")
+            continue
+        if result != "gap":
+            reasons.append(f"{name} 能否完成核心任务仍待核实")
+            continue
+        if local:
+            continue
+        if url in seen or norm(name) in names or norm(finding) in results:
+            reasons.append("不同替代办法要有独立的原文、名称和操作结果")
+            continue
+        seen.add(url)
+        names.add(norm(name))
+        results.add(norm(finding))
+        checked.add("utility" if kind == "plugin" else kind)
+    missing = [label for kind, label in CHANNELS.items() if kind not in checked]
+    if missing:
+        reasons.append("需核对" + "、".join(missing))
+    return "", seen
+
+
+def _reports(signals, competition, reasons):
+    urls, actors, events = set(), set(), set()
+    for signal in signals:
+        if not isinstance(signal, dict):
+            reasons.append("请逐条核实用户原帖")
+            continue
+        url = _original(signal)
+        status = _text(signal, "status")
+        if status == "solved" and url:
+            return True
+        if status != "open" or not url or not _recent(signal, "occurred_on", 365):
+            reasons.append("核实近一年实际发生的原帖及最新处理结果")
+            continue
+        actor, workaround, cost, recurrence = (
+            _text(signal, k) for k in ("actor", "workaround", "cost", "recurrence")
+        )
+        if not all(map(_specific, (actor, workaround, cost, recurrence))):
+            reasons.append("逐条说明谁在何时重复做了什么、实际损失多少")
+            continue
+        event = norm(workaround), norm(cost)
+        if (
+            url in competition
+            or url in urls
+            or norm(actor) in actors
+            or event in events
+        ):
+            reasons.append("同一原帖、同一报告者、转载或竞品说明不能重复计作需求")
+            continue
+        urls.add(url)
+        actors.add(norm(actor))
+        events.add(event)
+    if len(urls) < 2:
+        reasons.append("需两位独立使用者尚未解决的重复手工任务")
+    return False
+
+
+def assess(row):
+    """Return an explainable outcome without reading scores or mutating evidence."""
+    data = row.get("demand")
+    if not isinstance(data, dict):
+        data = {}
+    task = _text(data, "task")
+    reasons = []
+    checks = data.get("checks")
+    signals = data.get("signals")
+    peer, refs = _competition(checks if isinstance(checks, list) else [], reasons)
+    if peer or _reports(signals if isinstance(signals, list) else [], refs, reasons):
+        return {
+            "state": "covered",
+            "task": task,
+            "incumbent": peer,
+            "reasons": [
+                f"{peer} 已覆盖核心任务" if peer else "原帖已确认现成办法能解决核心任务"
+            ],
+        }
+    if not _specific(task) or not _specific(_text(data, "audience")):
+        reasons.append("明确使用者和单一核心任务")
+    fields = [_text(data, k) for k in ("input", "output", "gap", "access")]
+    if not all(map(_specific, fields)) or len(set(map(norm, fields))) != len(fields):
+        reasons.append("分别写清手头输入、可用结果、现存缺口和使用者实际取得输入的途径")
+    if len(_text(data, "output")) > 80:
+        reasons.append("请用不超过 80 字说明同题对照要得到的结果")
+    return {
+        "state": "research" if reasons else "eligible",
+        "task": task,
+        "incumbent": "",
+        "reasons": list(dict.fromkeys(reasons)),
+    }
+
+
+def _possible_hit(row):
+    data = row.get("demand")
+    if not isinstance(data, dict):
+        return False
+    for key, field, unresolved in (
+        ("checks", "result", {"covered", "unknown"}),
+        ("signals", "status", {"solved"}),
+    ):
+        records = data.get(key)
+        if isinstance(records, list) and any(
+            isinstance(r, dict) and _text(r, field) in unresolved for r in records
+        ):
+            return True
+    return False
+
+
+def _identities(row, card):
+    # Use the same punctuation and unit rules as the cross-work catalogue.
+    from discovery import problem_key
+
+    for field, value in (
+        ("task", card["task"]),
+        ("problem", _text(row, "opportunity")),
+    ):
+        if _specific(value):
+            yield field, problem_key(value)
+    data = row.get("demand")
+    if isinstance(data, dict) and isinstance(data.get("signals"), list):
+        refs = frozenset(
+            _original(s) for s in data["signals"] if isinstance(s, dict)
+        ) - {None}
+        if len(refs) >= 2:
+            yield "reports", refs
+
+
+def _groups(rows, cards):
+    # A and B can share a task while B and C share a loss. Preserve the input
+    # order inside each connected group, including explicitly discarded rows.
+    owners = {}
+    groups = [[i] for i in range(len(rows))]
+    for i, (row, card) in enumerate(zip(rows, cards)):
+        for key in _identities(row, card):
+            owner = owners.setdefault(key, i)
+            if groups[owner] is not groups[i]:
+                merged = groups[owner] + groups[i]
+                for j in merged:
+                    groups[j] = merged
+    return (sorted(group) for i, group in enumerate(groups) if i == group[0])
+
+
+def pool(rows):
+    """Propagate a single counterexample through renamed tasks and sibling routes."""
+    from discovery import problem_key
+
+    cards = [assess(row) for row in rows]
+    for group in _groups(rows, cards):
+        if len(group) < 2:
+            continue
+        peer = next((cards[i]["incumbent"] for i in group if cards[i]["incumbent"]), "")
+        covered = any(cards[i]["state"] == "covered" for i in group)
+        unresolved = any(_possible_hit(rows[i]) for i in group)
+        labels = {
+            (problem_key(cards[i]["task"]), problem_key(_text(rows[i], "opportunity")))
+            for i in group
+            if cards[i]["state"] == "eligible"
+        }
+        for i in group:
+            card = cards[i]
+            if covered and card["state"] != "covered":
+                card.update(
+                    state="covered",
+                    incumbent=peer,
+                    reasons=[
+                        f"同一任务已由 {peer} 完成"
+                        if peer
+                        else "同一任务原帖已确认解决"
+                    ],
+                )
+            elif card["state"] == "eligible" and (unresolved or len(labels) > 1):
+                card.update(
+                    state="research",
+                    reasons=[
+                        "同一任务另有可能覆盖的办法，先核实原文"
+                        if unresolved
+                        else "同一批求助、核心任务或损失被拆成不同问题，请合并或补齐独立依据"
+                    ],
+                )
+    return cards

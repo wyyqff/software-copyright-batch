@@ -510,6 +510,34 @@ def _guide(spec, visual, values, platform, fit, roles=()):
         note("方案得失", selected.get("tradeoff"))
         if fit:
             lines.extend(fit.notes(_plain, platform == "windows"))
+    # Preserve task vocabulary at design handoff. Never include outcome
+    # values, source links or raw material from the trial.
+    if platform == "windows" and spec.get("policy") == "utility-1":
+        from utility_depth import ROLES
+
+        cover = spec.get("capabilities", {}).get("coverage", {})
+        if isinstance(cover, dict) and all(cover.get(k) for k in ROLES):
+            lines.append("### Windows 工作区")
+            note(
+                "首屏",
+                f"从「{cover['input']}」开始，当前对象和「{cover['decision']}」的依据同屏。把强调色留给下一项决定。",
+            )
+            note(
+                "纠错",
+                f"在「{cover['exception']}」发生处提供「{cover['correct']}」，保留相邻项，修正后焦点回到原对象。",
+            )
+            note(
+                "退路",
+                f"执行前看清「{cover['protect']}」的范围，执行后让「{cover['undo']}」始终可达。",
+            )
+            note(
+                "结果",
+                f"「{cover['handoff']}」的产物要能接着用于「{cover['reuse']}」。不要用成功提示代替结果。",
+            )
+            note(
+                "贴靠与恢复",
+                "缩窄时先折叠次要命令，保留差异、选区和主操作。恢复后复看未提交编辑、焦点与滚动位置。",
+            )
     note("间距", visual.get("spacing"))
     if values:
         lines.extend(

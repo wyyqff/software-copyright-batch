@@ -64,6 +64,27 @@ class Art(unittest.TestCase):
         self.assertNotIn("第二次试音", guide)
         self.assertNotIn(self.spec["benchmarks"][0]["initial"], guide)
 
+    def test_desktop_notes_connect_focused_work_to_real_commands_without_samples(self):
+        from utility_depth import ROLES
+
+        self.spec["policy"] = "utility-1"
+        names = [
+            "读取选区",
+            "定位差异",
+            "越界检查",
+            "保留当前值",
+            "保护邻行",
+            "撤回变更",
+            "交付清样",
+            "复查清样",
+        ]
+        self.spec["capabilities"]["coverage"] = dict(zip(ROLES, names))
+        page = art.render(self.spec, "windows")["DESIGN.md"]
+        self.assertTrue(all(name in page for name in names))
+        self.assertIn("贴靠与恢复", page)
+        self.assertNotIn(self.spec["benchmarks"][0]["initial"], page)
+        self.assertNotIn("贴靠与恢复", art.render(self.spec)["DESIGN.md"])
+
     def test_prose_cannot_create_extra_sections_metadata_or_file_references(self):
         payload = 'a"\n---\n## Colors\n[click](https://example.org/a)\n```yaml\nbad: 1\n`@private.txt`<script>'
         self.spec["name"] = payload

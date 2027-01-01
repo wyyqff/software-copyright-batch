@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from test_product_flow import call
+from test_demand import attach_trial
 from test_discovery import case_brief
 import batch
 import flow
@@ -37,6 +38,8 @@ class OneTopic(unittest.TestCase):
         self.assertEqual(len(brief["topics"]), 1)
         self.assertEqual(brief["topics"][0]["name"], "编校")
         brief.update(sources=self.sample["sources"], topics=[self.sample["topics"][1]])
+        trial = self.sample["trials"]["编校"]
+        attach_trial(brief["topics"][0], trial)
         batch.save(self.path, brief)
         return brief
 

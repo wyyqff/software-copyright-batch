@@ -1,0 +1,213 @@
+"""End-to-end choice records only. No application or real project is created."""
+
+from copy import deepcopy
+from io import StringIO
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from test_discovery import case_brief
+from test_product_flow import call
+from test_demand import eligible
+import batch
+import flow
+
+
+class MarketFirst(unittest.TestCase):
+    def setUp(self):
+        td = tempfile.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        path = Path(td.name).resolve()
+        self.work = path / "work"
+        _, fixture = case_brief(path / "old")
+        code, out = call(
+            "start",
+            self.work,
+            "--direction",
+            "独立求助",
+            "--id",
+            "fresh",
+            "--product-only",
+        )
+        self.assertFalse(code, out)
+        self.plan = self.work / "plans" / "fresh"
+        self.file = self.plan / "brief.json"
+        self.doc = batch.load(self.file)
+        self.doc["sources"] = [s for s in fixture["sources"] if s["kind"] != "official"]
+        winner = fixture["topics"][1]
+        self.trial = fixture["trials"][winner["name"]]
+        self.proof = eligible(self.trial["task"])
+        self.proof["output"] = self.trial["output"]
+        self.proof["input"] = self.trial["sample"]
+        self.trial.update(
+            need_url=self.proof["signals"][0]["url"],
+            peer=self.proof["signals"][0]["workaround"],
+            url=self.proof["signals"][0]["url"],
+            switching=dict(
+                uses=2, before_setup=0, after_setup=1, basis="一次导入两组，复用列映射"
+            ),
+        )
+        winner["demand"] = self.proof
+        self.doc["trials"] = {winner["name"]: self.trial}
+        other = fixture["topics"][0]
+        other["scores"] = flow.TOPIC[:]
+        self.hit = eligible("将校正时间按行写回", "02")
+        self.hit["checks"][1]["result"] = "covered"
+        other["demand"] = self.hit
+        self.doc["topics"] = [other, winner]
+        self.save()
+
+    def save(self):
+        batch.save(self.file, self.doc)
+
+    def test_one_qualified_candidate_beats_a_perfect_score(self):
+        note = json.loads(call("shortlist", self.work, "--id", "fresh", "--explain")[1])
+        self.assertEqual((note["recommended"], note["next"]), ("编校", "rank"))
+        first = note["candidates"][0]
+        self.assertEqual(first["points"], 100)
+        self.assertEqual(first["market"]["state"], "covered")
+        self.assertIn("淘汰", first["reason"])
+        resume = json.loads(call("next", self.work, "--only", "fresh", "--json")[1])[0]
+        self.assertEqual(resume["stage"], "rank")
+        self.assertEqual(flow.rank(self.work, self.plan), "编校")
+        self.assertEqual(flow.current(self.plan), "编校")
+        spec, _ = flow.plan_spec(self.plan)
+        self.assertIn("coverage", spec["capabilities"])
+        spec.pop("policy")
+        batch.save(self.plan / "spec.json", spec)
+        with self.assertRaisesRegex(ValueError, "规格版本"):
+            flow.plan_spec(self.plan)
+
+    def test_scout_works_before_scoring_without_files_or_private_reports(self):
+        with patch(
+            "sys.stdin",
+            StringIO(json.dumps([{"demand": self.hit}, {"name": "未知工具"}])),
+        ):
+            code, out = call("scout", "-", "--json")
+        self.assertFalse(code, out)
+        self.assertEqual(
+            json.loads(out)["counts"], dict(eligible=0, covered=1, research=1)
+        )
+        self.assertNotIn(self.hit["signals"][0]["actor"], out)
+        self.assertNotIn(self.hit["checks"][0]["url"], out)
+
+    def test_full_pool_eliminated_even_if_renamed_or_paid(self):
+        self.hit["task"] = self.proof["task"]
+        self.hit["checks"][1]["name"] = "同行付费套件"
+        self.save()
+        note = flow.rank(self.work, self.plan, preview=True, explain=True)
+        self.assertIsNone(note["recommended"])
+        self.assertEqual(note["next"], "research")
+        self.assertTrue(all("同行付费" in c["reason"] for c in note["candidates"]))
+        with self.assertRaisesRegex(ValueError, "没有合格"):
+            flow.rank(self.work, self.plan)
+        self.assertFalse((self.plan / "decision.json").exists())
+        self.assertFalse((self.plan / "spec.json").exists())
+
+    def test_no_detaching_trial_or_manufacturing_a_blocker(self):
+        old = deepcopy(self.trial)
+        for k, v in [
+            ("task", "额外限定只接受一个文件"),
+            ("output", "自定义摘要"),
+            ("sample", "不提供原始输入"),
+            ("need_url", self.proof["checks"][0]["url"]),
+        ]:
+            self.trial[k] = v
+            self.save()
+            with self.assertRaisesRegex(ValueError, "原始诉求|原帖|可拿到的输入"):
+                flow.rank(self.work, self.plan)
+            self.trial[k] = old[k]
+        del self.trial["switching"]
+        self.save()
+        with self.assertRaisesRegex(ValueError, "switching"):
+            flow.rank(self.work, self.plan)
+        self.proof["signals"][0]["can_finish"] = False
+        self.trial.update(
+            metric="blocked", before=1, gain=1, after=0, blocker="自己限制只给一份文件"
+        )
+        self.save()
+        with self.assertRaisesRegex(ValueError, "can_finish"):
+            flow.rank(self.work, self.plan)
+        self.proof["signals"][1]["can_finish"] = False
+        self.save()
+        with self.assertRaisesRegex(ValueError, "blocker"):
+            flow.rank(self.work, self.plan)
+        self.trial["blocker"] = self.proof["signals"][0]["cost"]
+        self.save()
+        self.assertEqual(flow.rank(self.work, self.plan), "编校")
+
+    def test_known_solution_is_not_resurrected_by_next_project(self):
+        flow.rank(self.work, self.plan)
+        call(
+            "start",
+            self.work,
+            "--id",
+            "later",
+            "--direction",
+            "另一类",
+            "--product-only",
+        )
+        later = self.work / "plans/later"
+        row = deepcopy(self.doc["topics"][0])
+        row.update(name="另一叫法", opportunity="换了新的损失描述")
+        row["demand"]["checks"][1]["result"] = "gap"
+        data = deepcopy(self.doc)
+        data.update(topics=[row], trials={})
+        batch.save(later / "brief.json", data)
+        report = flow.rank(self.work, later, preview=True, explain=True)
+        self.assertFalse(report["pending"])
+        self.assertIn("同批", report["candidates"][0]["reason"])
+        self.assertEqual(report["next"], "research")
+
+    def test_completed_product_cannot_enter_as_a_manual_baseline(self):
+        leader = self.proof["checks"][1]
+        for key in ("peer", "alternative"):
+            fake = dict(peer=leader["name"], url=leader["url"], before=5)
+            if key == "alternative":
+                self.trial["alternatives"] = [fake]
+            else:
+                self.trial.update(fake)
+            self.save()
+            with self.assertRaisesRegex(ValueError, "手工补救"):
+                flow.rank(self.work, self.plan)
+            self.trial.update(
+                peer=self.proof["signals"][0]["workaround"], url=self.trial["need_url"]
+            )
+
+    def test_unknown_setup_cannot_hide_a_faster_manual_path(self):
+        second = self.proof["signals"][1]
+        self.trial["alternatives"] = [
+            dict(peer=second["workaround"], url=second["url"], before=3)
+        ]
+        self.save()
+        note = flow.rank(self.work, self.plan, preview=True, explain=True)
+        self.assertEqual(note["next"], "research")
+        self.assertIn("抵消", note["candidates"][1]["reason"])
+        self.trial["alternatives"][0]["setup"] = 9
+        self.save()
+        self.assertEqual(flow.rank(self.work, self.plan), "编校")
+
+    def test_new_solution_or_policy_stripping_stops_resume(self):
+        flow.rank(self.work, self.plan)
+        stamp = (self.plan / "decision.json").read_bytes()
+        self.proof["signals"][0]["status"] = "solved"
+        self.save()
+        with self.assertRaisesRegex(ValueError, "调研"):
+            flow.current(self.plan)
+        with self.assertRaisesRegex(ValueError, "没有合格"):
+            flow.rank(self.work, self.plan)
+        self.doc.pop("policy")
+        self.save()
+        with self.assertRaisesRegex(ValueError, "policy"):
+            flow.rank(self.work, self.plan)
+        self.assertEqual((self.plan / "decision.json").read_bytes(), stamp)
+
+    def test_placeholder_for_pending_work_is_already_bound_to_request(self):
+        self.doc["trials"] = {}
+        self.save()
+        todo = flow.rank(self.work, self.plan, preview=True)
+        self.assertEqual(list(todo), ["编校"])
+        for key in ("task", "need_url", "output", "peer", "url", "sample"):
+            self.assertEqual(todo["编校"][key], self.trial[key])

@@ -7,6 +7,7 @@ import re
 import unicodedata
 
 from batch import checked, load, need
+import scout
 from research_review import concrete, norm, reference, reuse_evidence
 
 AXES = ("object", "rule", "output")
@@ -80,7 +81,7 @@ def duplicates(a, b):
     return len(shared_axes(a, b)) >= 2
 
 
-def prior(base, names):
+def prior(base, names, *, utility=False):
     """Freeze only peer profiles, so adding a later idea cannot revoke an older choice."""
     profiles, problems = [], set()
     for key, _ in names:
@@ -92,6 +93,18 @@ def prior(base, names):
                 description = other.get("agreement", {}).get("opportunity")
                 need(useful(description), "同批已选题目的业务问题缺失，请先核实其记录")
                 problems.add(problem_token(description))
+                if utility and other.get("policy") == scout.POLICY:
+                    # A later plan must not resurrect a known solution by
+                    # changing its title or loss description. Transfer only hashes.
+                    for item in other.get("ranking", []):
+                        finding = item.get("market", {})
+                        if (
+                            item.get("name") == other["selected"]
+                            or finding.get("state") == "covered"
+                        ):
+                            task = finding.get("task")
+                            if useful(task):
+                                problems.add(problem_token("core|" + task))
     return profiles, sorted(problems)
 
 
@@ -150,6 +163,13 @@ def edition(plan, brief):
             method in (None, "4.1") and brief.get("method") == method,
             "不能更改计划的选题方法版本，请恢复原始调研格式",
         )
+        policy = stored.get("policy") if isinstance(stored, dict) else None
+        need(
+            policy in (None, scout.POLICY)
+            and brief.get("policy") == policy
+            and (policy is None or method == "4.1"),
+            "选题筛选规则与建档时不同，恢复原始 policy",
+        )
         scope = stored.get("product_only", False) if isinstance(stored, dict) else False
         need(
             type(scope) is bool
@@ -172,6 +192,7 @@ def edition(plan, brief):
                 "fixed",
                 "method",
                 "product_only",
+                "policy",
             }.intersection(brief),
             "缺少或混用了计划格式标识，按原版本恢复",
         )
@@ -198,9 +219,13 @@ def problem_token(description):
 def candidates(brief, ranked, prior_problems=()):
     fixed = brief.get("fixed")
     grouped = brief.get("method") == "4.1"
+    strict = brief.get("policy") == scout.POLICY
+    market = (
+        {card["name"]: card for card in scout.screen(brief["topics"])} if strict else {}
+    )
     if fixed:
         need(len(ranked) == 1 and ranked[0]["name"] == fixed, "指定题目范围不一致")
-    else:
+    elif not strict:
         need(len(ranked) >= COUNT, "新方向至少比较 15 项候选")
     names = set()
     problems = {}
@@ -220,7 +245,7 @@ def candidates(brief, ranked, prior_problems=()):
             )
             problems[item["name"]] = problem_token(problem)
             topics[item["name"]] = item
-    if grouped and not fixed:
+    if grouped and not fixed and not strict:
         need(len(set(problems.values())) >= COUNT, "合并同一问题后需至少 15 个独立问题")
 
     # Rebuild every hold, including during recheck. A rejected route cannot
@@ -231,6 +256,16 @@ def candidates(brief, ranked, prior_problems=()):
     for row in ranked:
         name = row["name"]
         row["hold"] = ""
+        if strict:
+            verdict = market[name]
+            row["market"] = verdict
+            if verdict["state"] != "eligible":
+                row["hold"] = (
+                    scout.LABEL[verdict["state"]]
+                    + " · "
+                    + " · ".join(verdict["reasons"])
+                )
+                continue
         if row["similar"] or row["exclude"] or row["points"] <= 0:
             continue
         if grouped:
@@ -239,6 +274,12 @@ def candidates(brief, ranked, prior_problems=()):
                 row["hold"] = "缺少实质差异或业务深度"
                 continue
             problem = problems[name]
+            if (
+                strict
+                and problem_token("core|" + market[name]["task"]) in prior_problems
+            ):
+                row["hold"] = "同批已有项目选用该任务，或已核实有现成解法"
+                continue
             if problem in prior_problems:
                 row["hold"] = "与本批已选题目的问题相同"
                 continue
@@ -248,6 +289,8 @@ def candidates(brief, ranked, prior_problems=()):
                 continue
             representatives[problem] = name
         possible.append(name)
+    if strict:
+        return possible, siblings
     if fixed:
         need(possible, "指定题目存在排除条件，请先核实需求、权限与历史差异")
     else:
@@ -390,6 +433,17 @@ def switching_estimate(trial, after, *, group_paths=()):
     return estimate
 
 
+def unknown_cost(trial, after):
+    estimate = switching_estimate(trial, after)
+    return bool(
+        estimate
+        and any(
+            alt["max_setup_to_erase_saving"] is not None
+            for alt in estimate.get("unresolved", [])
+        )
+    )
+
+
 def measured(trial, after):
     """All measures count losses for one task; smaller is better."""
     before, gain = trial["before"], trial["gain"]
@@ -431,13 +485,23 @@ def commitment(brief, selected):
             opportunity=topic["opportunity"],
             switch_if=trial["switch_if"],
         )
+        if brief.get("policy") == scout.POLICY:
+            fixed["demand"] = scout.witness(topic["demand"])
+            fixed["alternatives"] = [a.copy() for a in trial.get("alternatives", [])]
+            if trial["metric"] == "blocked":
+                fixed["blocker"] = trial["blocker"]
     return fixed
 
 
-def check_context(name, trial, sources):
+def check_context(name, trial, sources, *, record=None):
+    if record is not None:
+        scout.bind(record, trial, name)
     need(
         isinstance(trial.get("need_url"), str)
-        and sources.get(trial["need_url"]) in {"industry", "failure"},
+        and (
+            record is not None
+            or sources.get(trial["need_url"]) in {"industry", "failure"}
+        ),
         f"需求须引用已读行业操作或失败原文 {name}",
     )
     condition = trial.get("switch_if")
@@ -454,7 +518,10 @@ def check_context(name, trial, sources):
             and set(other) - {"setup"} == {"peer", "url", "before"}
             and useful(other["peer"])
             and isinstance(other["url"], str)
-            and sources.get(other["url"]) in {"industry", "failure", "github"},
+            and (
+                record is not None
+                or sources.get(other["url"]) in {"industry", "failure", "github"}
+            ),
             f"替代方案须写明同行、已读操作原文和同题基线 {name}",
         )
         value = other["before"]
@@ -518,6 +585,10 @@ def preview_notes(brief, ranked, routes, best_baseline, pending, best_batch):
     else:
         status = "revise" if brief.get("fixed") else "research"
     card = dict(next=status, pending=list(pending), recommended=best, candidates=[])
+    if brief.get("policy") == scout.POLICY:
+        cards = [r["market"] for r in ranked]
+        if not any(c["state"] == "eligible" for c in cards):
+            card["action"] = scout.next_step(cards, bool(brief.get("fixed")))
     paths = {}
     for name, (group, _, _) in routes.items():
         trial = brief["trials"][name]
@@ -536,6 +607,10 @@ def preview_notes(brief, ranked, routes, best_baseline, pending, best_batch):
         elif reason == "尚未同题对照":
             reason = "暂不试走"
         item = dict(name=name, points=row["points"], reason=reason or "可行")
+        if "market" in row:
+            item["market"] = row["market"]
+            if row["market"]["state"] != "eligible":
+                item["reason"] = row["hold"]
         # Report margin in the original units; never compare counts across tasks.
         if name in routes:
             trial = brief["trials"][name]
@@ -584,6 +659,16 @@ def preview_notes(brief, ranked, routes, best_baseline, pending, best_batch):
 
 def qualify(brief, ranked, peers, *, preview=False, explain=False, prior_problems=()):
     possible, siblings = candidates(brief, ranked, prior_problems)
+    strict = brief.get("policy") == scout.POLICY
+    records = {r["name"]: r.get("demand") for r in brief["topics"]} if strict else {}
+    if strict and not possible and not preview:
+        cards = [r["market"] for r in ranked]
+        action = (
+            scout.next_step(cards, bool(brief.get("fixed")))
+            if not any(c["state"] == "eligible" for c in cards)
+            else "核对历史、评分和排除条件。"
+        )
+        raise ValueError("没有合格方向。" + action + " 详见 shortlist --explain")
     sources = materials(brief)
     history = library(brief.get("history", [])) + library(peers)
     trials = brief.get("trials")
@@ -593,7 +678,10 @@ def qualify(brief, ranked, peers, *, preview=False, explain=False, prior_problem
     )
     missing = [n for n in possible[:SHORTLIST] if n not in trials]
     if missing and not preview:
-        raise ValueError("请补齐前三项同题对照 " + "、".join(missing))
+        raise ValueError(
+            ("请补齐入围同题对照 " if strict else "请补齐前三项同题对照 ")
+            + "、".join(missing)
+        )
     checked_profiles = []
     experiments = {}
     measured_routes = {}
@@ -643,11 +731,13 @@ def qualify(brief, ranked, peers, *, preview=False, explain=False, prior_problem
         )
         need(
             isinstance(trial.get("url"), str)
-            and sources.get(trial["url"]) in {"industry", "failure", "github"},
+            and (
+                strict or sources.get(trial["url"]) in {"industry", "failure", "github"}
+            ),
             f"对照需引用已读过的同行原文 {name}",
         )
         if brief.get("method") == "4.1":
-            check_context(name, trial, sources)
+            check_context(name, trial, sources, record=records.get(name))
         better = measured(trial, trial["after"])
         if scope := _switching_scope(trial):
             total, _ = _best_batch(trial, scope[0])
@@ -700,6 +790,8 @@ def qualify(brief, ranked, peers, *, preview=False, explain=False, prior_problem
                 and trial["before"] - trial["after"] >= trial["gain"]
             ):
                 row["hold"] = "计入一次性准备后，本批预计没有净节省"
+        elif strict and unknown_cost(trials[name], trials[name]["after"]):
+            row["hold"] = "还有可能抵消本批收益的手工路径，先核实一次性准备"
         elif group in admitted:
             row["hold"] = f"同一问题已有达标解法 {admitted[group]}"
         else:
@@ -711,8 +803,12 @@ def qualify(brief, ranked, peers, *, preview=False, explain=False, prior_problem
         return preview_notes(
             brief, ranked, measured_routes, best_baseline, pending, best_batch
         )
-    if preview and (pending or winner):
-        return {n: template(brief.get("method")) for n in pending}
+    if preview and (pending or winner or strict):
+        return {
+            n: template(brief.get("method"))
+            | (scout.trial_fields(records[n]) if strict else {})
+            for n in pending
+        }
     if brief.get("fixed"):
         need(winner, "指定题目缺乏独立优势，改进方案并复测，不能擅自换题")
     else:
@@ -818,6 +914,11 @@ def verify_result(brief, spec, review, scenes):
             row["observed"] == count,
             f"实测步骤应与回放从起点至该场景的 {count} 个操作一致",
         )
+        if brief.get("policy") == scout.POLICY:
+            need(
+                not unknown_cost(trial, count),
+                "实测后其他手工路径可能抵消收益，先复核准备量",
+            )
         estimate = switching_estimate(trial, count)
         if estimate:
             need(

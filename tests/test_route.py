@@ -49,15 +49,34 @@ class Navigation(unittest.TestCase):
             )
             plan = base / "plans/alpha"
             data = batch.load(plan / "brief.json")
+            from test_demand import attach_trial
+            from test_utility_depth import example
+
+            tasks, _ = example()
+            spec.update(tasks)
+            bench = spec["benchmarks"][0]
+            record = brief["topics"][3]
+            trial = brief["trials"]["编校"].copy()
+            trial.update(
+                task=bench["action"],
+                sample=bench["initial"],
+                object="发车时段",
+                rule="班次调整",
+                output="更新检票口",
+            )
+            attach_trial(record, trial)
+            spec["topic"] = record["name"]
             data.update(
-                topics=brief["topics"],
-                trials=brief["trials"],
+                topics=[record],
+                trials={record["name"]: trial},
                 sources=[s for s in brief["sources"] if s["kind"] != "official"],
             )
             batch.save(plan / "brief.json", data)
-            self.assertEqual(call("rank", base, "--id", "alpha")[0], 0)
+            code, out = call("rank", base, "--id", "alpha")
+            self.assertEqual(code, 0, out)
             batch.save(plan / "spec.json", dict(spec, product_only=True, features=[]))
-            self.assertEqual(call("design", base, "--id", "alpha")[0], 0)
+            code, out = call("design", base, "--id", "alpha")
+            self.assertEqual(code, 0, out)
             code, report = call("next", base, "--only", "alpha", "--json")
             self.assertEqual(code, 0)
             row = json.loads(report)[0]

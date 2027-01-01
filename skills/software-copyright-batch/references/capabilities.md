@@ -34,6 +34,8 @@
 
 ## 从一项优势扩展到约 40 项有用功能
 
+新计划沿[同一项工作](utility-depth.md)组织功能，在 `capabilities.coverage` 绑定八处关键结果。首条走正常判断，后续围绕同一对象处理异常、撤回、重试和交付后的再使用。每条流程都接上前一段的实际结果，可共用一个主窗口。
+
 按[故事地图](https://github.com/deanpeters/Product-Manager-Skills/blob/main/skills/user-story-mapping/SKILL.md)横向走完一次工作，纵向找这一步会分岔的原因。先沿接收人要用的结果倒推，再按[完整路径](https://github.com/mattpocock/skills/blob/main/skills/engineering/to-tickets/SKILL.md)做通最难的一条。再逐步补齐分岔后的任务。下面继续推演，实际产品先核对行业原文。
 
 | 把同一笔工作推进到下一刻 | 由此发现的独立任务 | 交给谁，结果应该怎样 |

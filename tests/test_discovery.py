@@ -34,6 +34,11 @@ def case_brief(base, key="alpha"):
         flow.start(base, key, "虚构的选题评测")
     plan = base / "plans" / key
     doc = batch.load(plan / "brief.json")
+    # Frozen pre-V7 fixtures must retain their own three-seat eligibility rules.
+    marker = batch.load(plan / "edition.json")
+    marker.pop("policy", None)
+    batch.save(plan / "edition.json", marker)
+    doc.pop("policy", None)
     doc["edition"] = 4
     doc["sources"] = [
         source(
@@ -151,7 +156,9 @@ class Direction(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             flow.start(self.base, "second", "方向")
         doc = batch.load(self.base / "plans/second/brief.json")
-        self.assertGreaterEqual(len(doc["topics"]), 15)
+        self.assertEqual(len(doc["topics"]), 1)
+        self.assertEqual(doc["policy"], "utility-1")
+        self.assertIn("demand", doc["topics"][0])
         self.assertEqual(doc["edition"], 4)
         self.assertEqual(doc["method"], "4.1")
         self.assertIn("opportunity", doc["topics"][0])

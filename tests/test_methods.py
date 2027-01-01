@@ -37,6 +37,43 @@ class MethodSelection(unittest.TestCase):
     def skill(self, name, body):
         self.put(f"{name}/SKILL.md", f'---\nname: "{name}"\n---\n{body}\n')
 
+    def test_decision_methods_are_stage_scoped_and_have_an_offline_guide(self):
+        discovery = methods.resolve("discover", roots=[])
+        self.assertIn("淘汰", discovery["evidence"])
+        self.assertEqual(discovery["cases"], ["求助", "同题", "旧故障"])
+        for stage, platform, key, marker in (
+            ("discover", "auto", "求助", "commands/discover.md"),
+            ("discover", "windows", "同题", "issues/12088"),
+            ("discover", "auto", "旧故障", "issues/8483"),
+            ("build", "windows", "预览", "power-rename.md"),
+            ("design", "windows", "窄窗", "issues/14164"),
+        ):
+            with self.subTest(case=key):
+                result = methods.resolve(stage, platform=platform, case=key, roots=[])
+                self.assertEqual(result["local"], [])
+                self.assertIn(marker, " ".join([result["source"], *result["related"]]))
+                self.assertTrue((SKILL / result["fallback"]).is_file())
+                self.assertTrue(result["action"] and result["evidence"])
+
+    def test_case_selection_keeps_general_ux_search_separate(self):
+        parser = argparse.ArgumentParser()
+        methods.attach(parser.add_subparsers(dest="cmd"))
+        args = parser.parse_args(
+            ["methods", "design", "--platform", "windows", "--case", "窄窗", "--json"]
+        )
+        stream = StringIO()
+        with redirect_stdout(stream):
+            self.assertEqual(methods.run(args), 0)
+        result = json.loads(stream.getvalue())
+        self.assertIn("window-fit", result["evidence"])
+        self.assertNotIn("ux", result)
+        with self.assertRaises(ValueError):
+            methods.resolve("design", platform="web", case="窄窗")
+        with self.assertRaises(ValueError):
+            methods.resolve("design", platform="windows", issue="窄窗", case="窄窗")
+        with self.assertRaises(ValueError):
+            methods.resolve("discover", case="预览")
+
     def test_standalone_reads_index_and_selects_real_section_without_workspace(self):
         self.skill("winui-app", "# WinUI App")
         folder = "winui-app/references/"

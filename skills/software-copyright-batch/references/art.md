@@ -123,6 +123,8 @@ Windows 的 `Tokens.xaml` 提供 `ScbRegionGap`、`ScbWideFrom` 和适用时的 
 
 ## 在目标平台复用
 
+新计划补齐 [coverage](utility-depth.md) 后，Windows 版 `DESIGN.md` 会把本项目的首屏、就地纠正、撤回与接收复用写成具体的交互说明。只提能力名称，不摘录业务样本和实测值。用[贴靠复核](windows-utility.md)确认实现。
+
 文件位于 `plans/<id>/art/<平台>-<内容摘要>/`。相同内容共用原目录，值变更后另存一版。脚本遇到链接、文件被改或缺失时保留原件并报错。不要直接把导出目录当作产品目录。
 
 **网页与服务。** 默认 `web`，`--platform service` 同样提供 `tokens.css`，供有网页界面的服务使用。按 [CSS 自定义属性](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Cascading_variables/Using_custom_properties)引入后，在目标组件引用。键名前加 `--scb-`，下划线改成短横线，尺寸使用 CSS 像素。

@@ -1,10 +1,12 @@
-# 软著产品设计与交付 · V6.1
+# 软著产品设计与交付 · V7.0
 
-给 Codex 一个行业方向，或一份要改进的软件。它会找出用户在哪一步反复返工，拿同一笔任务对比成熟产品，再动手做功能和界面。需要登记材料时，从交付版本整理可编辑初稿与 PDF。**默认每款软件单独交付一个中文 ZIP。**
+给 Codex 一个方向，先找**现成工具做不到、使用者还得反复手工处理**的事。优先做功能齐全的 Windows 小工具。让同一份真实任务贯穿首屏操作、例外处理、纠错、撤回和交付后的再使用。也能改进已有软件，或单独整理材料初稿。**默认每款软件单独交付一个中文 ZIP。**
 
-[开始使用](#一句话开始)　·　[使用导览](#先看怎么做)　·　[Skill 入口](skills/software-copyright-batch/SKILL.md)　·　[Windows 实测改进](docs/iteration-v61.md)　·　[安装](#安装)
+[开始使用](#一句话开始)　·　[使用导览](#先看怎么做)　·　[Skill 入口](skills/software-copyright-batch/SKILL.md)　·　[本版改进与依据](docs/iteration-v7.md)　·　[安装](#安装)
 
-![离线导览，展墙图、费用排名和总额随计价方式变化。右侧可打开三种交互示例。](docs/guide-v6.png)
+![选题评审示例。对照真实的撤回批量改名求助和微软现行操作说明，淘汰已有解法的选题。](docs/guide-v7.png)
+
+**V7.0 先淘汰同题，再比较价值。** 只需查到一条能办成的现成路径即可淘汰。不足以判断就继续找。没有合格题目时可以零立项。通过筛选的任务才按使用者现在的手工办法核对收益。新增[筛选说明](skills/software-copyright-batch/references/demand.md)、[功能完整性](skills/software-copyright-batch/references/utility-depth.md)和[桌面小工具设计](skills/software-copyright-batch/references/windows-utility.md)。
 
 **V6.1** 可以只采集目标 Windows 窗口，把预期值定位到原图，提前找出同图重复、尺寸不符和只在其他场景出现的结果。更新了 C# 源码复核和原生操作指引。[改进记录和命令](docs/iteration-v61.md)。
 
@@ -14,9 +16,9 @@
 
 已安装时，在 Codex 里告诉助手要做到哪一步。
 
-> 用 $software-copyright-batch，以小型制造车间为方向，找出最值得减少返工的一项工作。先试同行的最快办法，再做成 Windows 解压即用的工具，按实际版本整理软著内部稿。只交一个中文压缩包。
+> 用 $software-copyright-batch，以小型制造车间为方向，找出最值得减少返工的一项工作。查到现成解法就换题，做成 Windows 解压即用的工具，按实际版本整理软著内部稿。只交一个中文压缩包。
 
-> 用 $software-copyright-batch，先评估印刷后道方向。给我最值得做的一题、行业依据和会让你放弃它的条件。先不做软件。
+> 用 $software-copyright-batch，先评估印刷后道方向。只推荐仍有独立求助且已有工具无法解决的任务，列出淘汰理由。先不做软件。
 
 > 用 $software-copyright-batch，只改这个已有软件。保留数据和快捷键，解决连续录入容易选错行、改完回不到原处的问题。不要重做材料。
 
@@ -28,15 +30,15 @@
 
 ```powershell
 $flow = 'skills/software-copyright-batch/scripts/flow.py'
-$out = Join-Path $env:TEMP 'software-copyright-batch-v6'
+$out = Join-Path $env:TEMP 'software-copyright-batch-v7'
 python -B $flow preview $out --tour
 ```
 
-在浏览器打开打印出的 `使用导览-….html`，四个 HTML 放在一起。切换委托和目标平台，展开步骤看具体做法。只有把委托发给助手才会开始工作。
+在浏览器打开打印出的 `使用导览-….html`，四个 HTML 放在一起。点击“选题建议”，切换三条真实求助，对照公开说明。展开步骤看具体做法。只有把委托发给助手才会开始工作。
 
 | 可以亲手试的地方 | 看看哪个决定会改变 |
 | --- | --- |
-| 选题建议 | 做两笔时，新工具比原流程少 11 步，却和现成捷径打平。改成三笔，或者换成能复用旧模板的单位，看看结论怎样变 |
+| 选题建议 | 查批量改名、截图落盘和纯文本粘贴为什么被淘汰。仍靠手工时再展开工作量对照，检查首次设置会不会抵消收益 |
 | 只做软件 | 对照正确计价和漏扣门洞两次报价。封顶 450 元时，错误结果也能通过。取消封顶后，能看出差多少吗？ |
 | 字幕与批注 | “银沙城”和“银沙埕”只差一个字。选中争议句，切换布局、窄窗与原表，核对手记、音轨和时码是否仍指向同一处 |
 | 改稿与费用 | 先找增费最多的项目。再扣掉 2 米门洞，观察哪项变成第一，哪几条金额和依据应当保持原样 |
@@ -48,7 +50,7 @@ python -B $flow preview $out --tour
 
 | 阶段 | 助手要做出的判断 |
 | --- | --- |
-| [选题](skills/software-copyright-batch/references/product-playbook.md) | 找当事人的困难、现成工具的最快解法和已修复的旧问题。开放方向合并同类线索后比较至少 15 个独立问题，先试前三个。优势抵不过换用代价就换题。指定唯一题目则在题内换解法 |
+| [选题](skills/software-copyright-batch/references/product-playbook.md) | 先查内置、龙头、开源、插件和小工具，覆盖就淘汰。找至少两位独立当事人的近期重复手工经历，核实损失和可用输入。指定题也要排重，确认已覆盖就说明现成办法 |
 | [功能](skills/software-copyright-batch/references/capabilities.md) | 从交出去的结果倒推至少三条完整流程。用两个外表相似、结论不同的输入找出核心规则。按产品类型规划约 40 项可独立演示的能力，按钮、单位和重复入口合并计算 |
 | [界面](skills/software-copyright-batch/references/ui-playbook.md) | 对照两款成熟同行。先试信息应该怎样呈现，再用同一笔材料盲比三种布局。最难的操作先在目标平台做通，再把有效的设计带到相邻页面、弹窗和错误状态 |
 | [开发与实测](skills/software-copyright-batch/references/engineering-playbook.md) | 核实既有组件和许可，行业规则自行实现。按业务选择 Windows 桌面、本地服务或离线网页。演示区可切换、重置，与正式数据隔离。复用少量样本，确认变更、拒绝、纠错、重开和交接结果 |
@@ -58,6 +60,8 @@ python -B $flow preview $out --tour
 
 ```powershell
 python -B $flow guide new --product-only --platform windows
+python -B $flow methods discover --case 旧故障
+python -B $flow methods design --platform windows --case 窄窗
 python -B $flow methods design --platform web --issue '高密度的中文表格行高与焦点'
 ```
 
@@ -110,8 +114,8 @@ Copy-Item -LiteralPath 'skills/software-copyright-batch' -Destination $dest -Rec
 
 ## 版本与回退
 
-V6.1 沿用 `edition: 4`、`method: "4.1"` 的计划格式。保留旧版工作区和手改件，续做先查 `next`，只核历史成品用 `verify-history`。个人交付位置、工作区、身份和历史资料保存在仓库外。
+V7.0 新建计划在 `edition: 4`、`method: "4.1"` 上增加 `policy: "utility-1"`。旧项目不追填用户求助。保留旧版工作区和手改件，续做先查 `next`，只核历史成品用 `verify-history`。个人交付位置、工作区、身份和历史资料保存在仓库外。
 
-[升级前的 V6.0 分支](https://github.com/wyyqff/software-copyright-batch/tree/backup/v6.0-before-v61)可单独克隆用于恢复。回退前保存当前安装目录，按[回退步骤](docs/iteration-v5.md#回退)切换指令和脚本。旧版摘要复核见[版本边界](docs/iteration-v61.md#版本边界)。
+[升级前的 V6.1 分支](https://github.com/wyyqff/software-copyright-batch/tree/backup/v6.1-before-v7)可单独克隆用于恢复。回退前保存当前安装目录，按[回退步骤](docs/iteration-v5.md#回退)切换指令和脚本。旧版摘要复核见[版本边界](docs/iteration-v61.md#版本边界)。
 
 [维护方法](skills/software-copyright-batch/references/maintenance.md) · [V5.1 改进](docs/iteration-v51.md) · [V5 设计与借鉴](docs/iteration-v5.md) · [V4.1 复盘](docs/iteration-v41.md) · [V4 来源](docs/sources-v4.md) · [早期研读索引](docs/reading-index.md)

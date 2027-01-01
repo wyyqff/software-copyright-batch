@@ -7,6 +7,7 @@ from batch import need
 from discovery import useful
 from replay import visual_only
 from scope_review import meaningful
+from scout import POLICY
 
 
 class _Stage(NamedTuple):
@@ -16,8 +17,17 @@ class _Stage(NamedTuple):
     observed: dict
 
 
-def template():
-    return {"scope": "", "adjustment": "", "isolation": "", "outcomes": {}, "core": {}}
+def coverage_template():
+    from utility_depth import ROLES
+
+    return dict.fromkeys(ROLES, "")
+
+
+def template(policy=None):
+    plan = {"scope": "", "adjustment": "", "isolation": "", "outcomes": {}, "core": {}}
+    if policy == POLICY:
+        plan["coverage"] = coverage_template()
+    return plan
 
 
 def depth_review(spec, scenes=None) -> list[str]:
@@ -122,6 +132,10 @@ def validate(spec):
     rules = business_rules(spec)
     if rules:
         _validate_rules(rules, plan["outcomes"])
+    if "policy" in spec or "coverage" in plan:
+        import utility_depth
+
+        utility_depth.validate(spec)
 
 
 def build_order(spec):
@@ -620,4 +634,8 @@ def witnesses(spec, scenes, *, finish=None) -> dict[str, int]:
     need(acted == set(plan["outcomes"]), "部分业务流程缺少实际操作")
     missing = sorted(set(spec["features"]) - matched.keys())
     need(not missing, "以下能力尚未绑定预期结果 " + "、".join(missing))
+    if spec.get("policy") == POLICY:
+        import utility_depth
+
+        utility_depth.browser(spec, scenes, matched)
     return matched

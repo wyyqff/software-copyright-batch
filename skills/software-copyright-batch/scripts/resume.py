@@ -9,6 +9,7 @@ import diagnostics
 import flow
 import platform_review
 import route
+import scout
 from batch import checked, clean, load, need, slug
 
 
@@ -115,7 +116,16 @@ def inspect(base, plans, cases, key, standalone, *, local_only=False):
                 brief = load(checked(plan, "brief.json"))
                 if brief.get("edition") == 4:
                     trial_count = len(brief.get("trials") or {})
-                    if trial_count < (1 if brief.get("fixed") else 3):
+                    if brief.get("policy") == scout.POLICY:
+                        row["stage"] = "shortlist"
+                        check = scout.report(brief)
+                        if not check["counts"]["eligible"]:
+                            return pending(
+                                row,
+                                "shortlist",
+                                check["action"] + " 用 scout 查看各条原因。",
+                            )
+                    elif trial_count < (1 if brief.get("fixed") else 3):
                         return pending(
                             row,
                             "shortlist",
@@ -142,13 +152,19 @@ def inspect(base, plans, cases, key, standalone, *, local_only=False):
                             return pending(
                                 row,
                                 "shortlist",
-                                boundary + "指定方向未达标，保留原目标，改进题内解法",
+                                boundary
+                                + report.get(
+                                    "action", "指定方向未达标，保留原目标，改进题内解法"
+                                ),
                             )
                         if report["next"] == "research":
                             return pending(
                                 row,
                                 "shortlist",
-                                boundary + "暂无独立且达标的候选，重新调研",
+                                boundary
+                                + report.get(
+                                    "action", "暂无独立且达标的候选，重新调研"
+                                ),
                             )
                         return pending(
                             row, "rank", boundary + "已有可行对照，核实后运行 rank"
@@ -161,7 +177,7 @@ def inspect(base, plans, cases, key, standalone, *, local_only=False):
                 return pending(
                     row,
                     "visual",
-                    "定题后先用反例核实判断，再用同一份脱敏样片比较三种结构。盲比后再选方案。",
+                    "定题后先用反例核实判断，再用同一份脱敏样片比较三种结构。先用 visual --layout --blind 盲比再选方案。",
                 )
             if not spec.get("name") or not spec.get("features"):
                 return pending(row, "design", "补齐规格和布局，核对按流程定义的功能")

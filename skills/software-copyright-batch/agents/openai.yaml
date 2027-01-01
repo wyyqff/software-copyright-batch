@@ -1,7 +1,7 @@
 interface:
   display_name: "软著产品设计与交付"
-  short_description: "从行业方向选题，打磨功能与界面，整理登记材料初稿，每款软件单独交付"
+  short_description: "排除同题，找真实手工需求，开发功能齐全的 Windows 小工具并整理软著初稿"
   icon_small: "./assets/brand.svg"
   icon_large: "./assets/brand.svg"
   brand_color: "#5141D7"
-  default_prompt: "用 $software-copyright-batch 从我的方向中挑出真正值得解决的问题，完成软件和界面实测，按交付范围整理内部稿，每款一个中文 ZIP。"
+  default_prompt: "用 $software-copyright-batch 从真实求助找仍靠手工完成的任务，现有工具能解决就换题。做好功能、界面与实际交接，按交付范围整理内部稿，每款一个中文 ZIP。"
