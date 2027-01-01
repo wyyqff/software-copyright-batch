@@ -1,7 +1,7 @@
 """End-to-end choice records only. No application or real project is created."""
 
 from copy import deepcopy
-from io import StringIO
+from io import BytesIO, StringIO, TextIOWrapper
 import json
 from pathlib import Path
 import tempfile
@@ -92,6 +92,18 @@ class MarketFirst(unittest.TestCase):
         )
         self.assertNotIn(self.hit["signals"][0]["actor"], out)
         self.assertNotIn(self.hit["checks"][0]["url"], out)
+
+    def test_windows_piped_utf8_signature_with_non_utf8_console(self):
+        raw = json.dumps(
+            {"name": "批量改名", "demand": self.hit}, ensure_ascii=False
+        ).encode("utf-8-sig")
+        with (
+            TextIOWrapper(BytesIO(raw), encoding="ascii") as pipe,
+            patch("sys.stdin", pipe),
+        ):
+            code, out = call("scout", "-", "--json")
+        self.assertFalse(code, out)
+        self.assertEqual(json.loads(out)["candidates"][0]["name"], "批量改名")
 
     def test_full_pool_eliminated_even_if_renamed_or_paid(self):
         self.hit["task"] = self.proof["task"]

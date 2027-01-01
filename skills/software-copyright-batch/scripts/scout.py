@@ -53,7 +53,17 @@ def attach(commands):
 
 
 def run(args):
-    data = json.load(sys.stdin) if args.input == "-" else load(Path(args.input))
+    if args.input == "-":
+        # Windows PowerShell can prefix UTF-8 pipeline data with a BOM. Read
+        # bytes so the JSON decoder handles it regardless of the console locale.
+        stream = getattr(sys.stdin, "buffer", None)
+        data = json.loads(
+            stream.read()
+            if stream is not None
+            else sys.stdin.read().removeprefix("\ufeff")
+        )
+    else:
+        data = load(Path(args.input))
     result = report(data)
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
