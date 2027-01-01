@@ -336,6 +336,26 @@ class Sheets(unittest.TestCase):
                             )
                 page.get_by_role("radio", name="逐场对照").press("ArrowRight")
                 self.assertTrue(page.get_by_role("radio", name="标准总览").is_checked())
+                page.set_default_timeout(2500)
+                page.locator(".enter-frame:visible").first.click()
+                self.assertEqual(page.locator(".reel-index button").count(), 4)
+                self.assertTrue(
+                    page.evaluate(
+                        "document.querySelector('.reel').scrollWidth<=innerWidth"
+                    )
+                )
+                page.set_viewport_size(dict(width=1280, height=750))
+                page.locator("#reel-pin").click()
+                page.locator("#reel-next").click()
+                page.locator("#reel-peek:enabled").wait_for()
+                page.locator(".reel-screen").press("Space")
+                self.assertTrue(
+                    page.locator("#reel-scene").inner_text().startswith("参照")
+                )
+                page.locator("#reel-width").click()
+                self.assertTrue(page.locator("#reel-peek").is_disabled())
+                page.keyboard.press("Escape")
+                self.assertFalse(page.locator(".reel").is_visible())
             finally:
                 browser.close()
 

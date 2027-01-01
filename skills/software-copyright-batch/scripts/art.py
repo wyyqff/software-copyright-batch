@@ -3,13 +3,14 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import re
-from tempfile import TemporaryDirectory
 import unicodedata
+from dataclasses import dataclass
+from html import escape
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from batch import checked, digest, link, need, slug
-
 
 PLATFORMS = {"web": "网页", "windows": "Windows", "service": "服务客户端"}
 COLORS = ("surface", "on_surface", "primary", "on_primary", "error", "focus")
@@ -73,6 +74,195 @@ def validate(identity):
     need(0 < identity["size"] <= identity["line"], "字号须为正，行高不能小于字号")
 
 
+TYPE_ROLES = {
+    "title": "页面标题",
+    "heading": "分组标题",
+    "metric": "关键数值",
+    "caption": "辅助说明",
+}
+WEIGHTS = {400: "Normal", 500: "Medium", 600: "SemiBold", 700: "Bold"}
+STATE_MARKS = {
+    "selected": "●",
+    "warning": "!",
+    "success": "✓",
+    "error": "×",
+    "info": "i",
+}
+
+
+@dataclass(frozen=True)
+class Role:
+    name: str
+    values: dict
+    page: str = ""
+    index: int = 0
+
+    @property
+    def key(self):
+        return f"page-{self.index}-{self.name}" if self.index else self.name
+
+    @property
+    def resource(self):
+        return "Scb" + self.key.title().replace("-", "")
+
+    @property
+    def text(self):
+        return self.name in TYPE_ROLES
+
+    @property
+    def label(self):
+        return STATE_MARKS[self.name] + " " + self.values["label"]
+
+
+def _check_role(name, values):
+    if name in TYPE_ROLES:
+        need(
+            set(values) == {"size", "line", "weight"}
+            and all(type(number) is int for number in values.values())
+            and 0 < values["size"] <= values["line"] <= 4096
+            and values["weight"] in WEIGHTS,
+            f"{name} 须填正整数字号 size、行高 line（不小于字号）和字重 weight（400、500、600、700）",
+        )
+        return
+    need(
+        set(values) == {"ink", "fill", "label"}
+        and all(
+            isinstance(values[k], str) and re.fullmatch(r"#[a-fA-F0-9]{6}", values[k])
+            for k in ("ink", "fill")
+        ),
+        f"{name} 须填文字色 ink、底色 fill（#RRGGBB）和状态文字 label",
+    )
+    need(
+        contrast(values["ink"], values["fill"]) >= 4.5,
+        f"{name} 文字与底色对比度须达到 4.5",
+    )
+    label = values["label"]
+    need(
+        isinstance(label, str)
+        and label == label.strip()
+        and re.fullmatch(r"[\w ！？，、（）·-]{1,36}", label)
+        and any(c.isalnum() for c in label),
+        f"{name} 需给出简短可见的状态文字，不含标记、链接或控制字符",
+    )
+
+
+def validate_roles(visual):
+    """Resolve small, explicit page differences once for all three export targets."""
+    if "roles" not in visual:
+        return []
+    validate(visual.get("identity"))
+    roles, pages = visual["roles"], visual.get("pages", {})
+    need(
+        isinstance(roles, dict) and set(roles) <= {"type", "states", "pages"},
+        "visual.roles 只填写 type、states 和可选的 pages",
+    )
+    overrides = roles.get("pages", {})
+    need(
+        isinstance(pages, dict)
+        and isinstance(overrides, dict)
+        and set(overrides) <= set(pages),
+        "roles.pages 须引用 visual.pages 中的页面",
+    )
+    result, defaults = [], {}
+
+    def add(block, page="", index=0):
+        need(
+            isinstance(block, dict) and block and set(block) <= {"type", "states"},
+            "每组角色至少定义一项排版或状态",
+        )
+        for group, allowed in (("type", TYPE_ROLES), ("states", STATE_MARKS)):
+            if group not in block:
+                continue
+            entries = block[group]
+            need(
+                isinstance(entries, dict) and entries and set(entries) <= set(allowed),
+                f"roles.{group} 可选 " + "、".join(allowed),
+            )
+            for name in allowed:
+                if name not in entries:
+                    continue
+                values = entries[name]
+                need(isinstance(values, dict) and values, f"请填写 {name} 的具体样式")
+                if index:
+                    need(name in defaults, f"{name} 须先在全局定义")
+                    values = defaults[name] | values
+                    need(values != defaults[name], f"请去掉 {page} 中未变化的 {name}")
+                else:
+                    defaults[name] = values
+                _check_role(name, values)
+                result.append(Role(name, values, page, index))
+
+    add({k: v for k, v in roles.items() if k != "pages"})
+    for index, page in enumerate(pages, 1):
+        if page in overrides:
+            need(isinstance(page, str) and page.strip(), "请核对覆盖页名称")
+            add(overrides[page], page, index)
+    return result
+
+
+def role_preview(visual):
+    """Non-blind specimen. Only fixed style names and validated values enter inline CSS."""
+    roles = validate_roles(visual)
+    if not roles:
+        return ""
+    identity = visual["identity"]
+    font = escape(identity["font"])
+    css = (
+        f"background:{identity['surface']};color:{identity['on_surface']};"
+        f"font:{identity['size']}px/{identity['line']}px &quot;{font}&quot;,sans-serif;"
+        f"padding:1rem;border-radius:{identity['radius']}px;overflow-wrap:anywhere;"
+        "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));"
+        "gap:1.5rem 2rem;align-items:start;min-width:0;overflow:auto"
+    )
+    rows = [f'<section class="scb-role-preview" style="{css}" aria-label="角色试排">']
+    current = None
+    digits = "（示例数字）" if any(r.name == "metric" for r in roles) else ""
+    for role in roles:
+        if role.index != current:
+            if current is not None:
+                rows.append("</div>")
+            current = role.index
+            heading = (
+                f"局部调整　{escape(role.page)}"
+                if current
+                else "共用字阶与状态" + digits
+            )
+            rows.append(
+                '<div style="display:grid;gap:.75rem;min-width:0">'
+                f'<strong style="padding-bottom:.65rem;border-bottom:1px solid {identity["on_surface"]}33">'
+                f"{heading}</strong>"
+            )
+        v = role.values
+        if role.text:
+            sample = {
+                "title": role.page or next(iter(visual.get("pages", {})), "工作台"),
+                "heading": "分组标题",
+                "caption": "显示单位与取值范围",
+                "metric": "−1,208.50",
+            }[role.name]
+            style = (
+                f"font-size:{v['size']}px;line-height:{v['line']}px;"
+                f"font-weight:{v['weight']}"
+            )
+            if role.name == "metric":
+                style += ";font-variant-numeric:tabular-nums"
+            note = (
+                f"{TYPE_ROLES[role.name]}　{v['size']}/{v['line']}　字重 {v['weight']}"
+            )
+        else:
+            sample = role.label
+            style = f"color:{v['ink']};background:{v['fill']};padding:.25em .55em"
+            note = f"{v['ink']} / {v['fill']}　{contrast(v['ink'], v['fill']):.2f}∶1"
+        rows.append(
+            '<div style="display:flex;flex-wrap:wrap;align-items:center;'
+            'justify-content:space-between;gap:.35rem 1rem">'
+            f'<span style="{style}">{escape(sample)}</span>'
+            f'<span style="font-size:.875em;font-variant-numeric:tabular-nums">{note}</span></div>'
+        )
+    rows.append("</div></section>")
+    return "".join(rows)
+
+
 def _plain(value):
     """One literal line of design notes. Do not turn plan text into markup or refs."""
     if not value:
@@ -87,12 +277,16 @@ def _plain(value):
 _LITERAL = str.maketrans({c: chr(ord(c) + 0xFEE0) for c in r"\`<>[]{}@|*&~#!_$"})
 
 
-def _front(name, values):
+def _front(name, values, roles=()):
     header = ["---", "version: alpha", "name: " + json.dumps(name, ensure_ascii=False)]
     if values:
         header.append("colors:")
         for key in COLORS:
             header.append(f'  {key.replace("_", "-")}: "{values[key]}"')
+        for role in roles:
+            if not role.text:
+                for part in ("ink", "fill"):
+                    header.append(f'  {role.key}-{part}: "{role.values[part]}"')
         header.extend(
             [
                 "typography:",
@@ -100,6 +294,21 @@ def _front(name, values):
                 f'    fontFamily: "{values["font"]}"',
                 f"    fontSize: {values['size']}px",
                 f"    lineHeight: {values['line']}px",
+            ]
+        )
+        for role in roles:
+            if role.text:
+                header.extend(
+                    [
+                        f"  {role.key}:",
+                        f'    fontFamily: "{values["font"]}"',
+                        f"    fontSize: {role.values['size']}px",
+                        f"    lineHeight: {role.values['line']}px",
+                        f"    fontWeight: {role.values['weight']}",
+                    ]
+                )
+        header.extend(
+            [
                 "spacing:",
                 f"  gap: {values['gap']}px",
                 "rounded:",
@@ -120,6 +329,15 @@ def _front(name, values):
                 '    backgroundColor: "{colors.focus}"',
             ]
         )
+        for role in roles:
+            if not role.text:
+                header.extend(
+                    [
+                        f"  state-{role.key}:",
+                        f'    backgroundColor: "{{colors.{role.key}-fill}}"',
+                        f'    textColor: "{{colors.{role.key}-ink}}"',
+                    ]
+                )
     return "\n".join([*header, "---"])
 
 
@@ -162,6 +380,11 @@ def component_rules(visual, selected):
         kind = data.get("kind", "table")
         need(kind in PATTERNS, "请核对布局的视图类型")
         direction = PATTERNS[kind]
+        if kind == "path" and (data.get("ranges") or data.get("links")):
+            direction += (
+                " 把两种条件的完整范围画在相同标尺上。"
+                "图例说明范围与单位，假设连线用虚线单列，不能写入原始分段。"
+            )
         if kind == "detail" and "pair" in data:
             direction += " 两份依据地位相同，只突出分歧，不用正误色代替人工判断。"
         rules.append((_plain(area), direction))
@@ -185,10 +408,48 @@ def component_rules(visual, selected):
     return rules
 
 
-def _guide(spec, visual, values, platform, fit):
+def _role_notes(roles, windows):
+    yield "## 角色与页面差异"
+    yield (
+        "页面只改列出的角色，未列出项沿用共用定义。"
+        "状态需显示文字和标记，图形不可只靠颜色传达区别。"
+    )
+    if windows:
+        yield "字阶引用 TextBlock 样式。状态文字引用 Label，前景和容器背景分别引用 Ink 与 Fill。"
+    else:
+        yield "把页面类放在相应容器，子项继续用共用类名。状态文字写入元素正文，标记由样式提供。"
+    current = None
+    for role in roles:
+        if current != role.index:
+            current = role.index
+            if not current:
+                yield "### 共用定义"
+            else:
+                scope = f"ScbPage{current}" if windows else f".scb-page-{current}"
+                yield f"### {_plain(role.page)}　{scope}"
+        v = role.values
+        key = role.resource if windows else ".scb-" + role.name
+        if role.text:
+            yield (
+                f"{key}　{TYPE_ROLES[role.name]}，字号 {v['size']}，"
+                f"行高 {v['line']}，字重 {v['weight']}。"
+            )
+        else:
+            yield (
+                f"{key}　{_plain(role.label)}，文字 {v['ink']}，底色 {v['fill']}，"
+                f"对比度 {contrast(v['ink'], v['fill']):.2f}∶1。"
+            )
+
+
+def _guide(spec, visual, values, platform, fit, roles=()):
     name = _plain(spec.get("name")) or _plain(spec["topic"])
     need(name, "请核对项目名或选题")
-    lines = [_front(name, values), f"# {name}", "## Overview", PLATFORMS[platform]]
+    lines = [
+        _front(name, values, roles),
+        f"# {name}",
+        "## Overview",
+        PLATFORMS[platform],
+    ]
 
     def note(title, value):
         sentence = _plain(value)
@@ -202,10 +463,12 @@ def _guide(spec, visual, values, platform, fit):
         lines.extend(
             [
                 "现有方向尚未指定数值。以下仅整理已写明的设计决定，不生成平台样式。",
-                "在 spec.json 的 visual.identity 填入本项目实选的数值。"
-                "用 surface 与 on_surface 表示工作面和正文，primary 与 on_primary 表示主操作底色和文字，"
-                "另填 error 文字色、focus 外框色。六色写成 #RRGGBB。"
-                "font 用本机字体名，size、line、gap、radius 依次填字号、行高、组内间距和控件圆角整数。",
+                (
+                    "在 spec.json 的 visual.identity 填入本项目实选的数值。"
+                    "用 surface 与 on_surface 表示工作面和正文，primary 与 on_primary 表示主操作底色和文字，"
+                    "另填 error 文字色、focus 外框色。六色写成 #RRGGBB。"
+                    "font 用本机字体名，size、line、gap、radius 依次填字号、行高、组内间距和控件圆角整数。"
+                ),
             ]
         )
     if values or visual.get("color"):
@@ -272,6 +535,8 @@ def _guide(spec, visual, values, platform, fit):
             note(_plain(page), focus)
         if dialogs:
             note("弹窗", "、".join(_plain(label) for label in dialogs))
+    if roles:
+        lines.extend(_role_notes(roles, platform == "windows"))
     return "\n\n".join(lines) + "\n"
 
 
@@ -287,7 +552,70 @@ def css(values):
     return "\n".join([*rows, "}", ""])
 
 
-def _xaml(values, fit=None):
+def _role_css(roles):
+    """Page classes set inherited variables. Only the global roles emit selectors."""
+    groups = {}
+    rules = []
+    for role in roles:
+        scope = f".scb-page-{role.index}" if role.index else ":root"
+        declarations = groups.setdefault(scope, [])
+        name = role.name
+        prefix = f"--scb-{name}-"
+        for part in ("size", "line", "weight") if role.text else ("ink", "fill"):
+            unit = "px" if part in ("size", "line") else ""
+            declarations.append(f"  {prefix}{part}: {role.values[part]}{unit};")
+        if role.index:
+            continue
+        if role.text:
+            rules.extend(
+                [
+                    f".scb-{name} {{",
+                    f"  font: var({prefix}weight) var({prefix}size)/var({prefix}line) var(--scb-font), sans-serif;",
+                ]
+            )
+            if name == "metric":
+                rules.append("  font-variant-numeric: tabular-nums;")
+            rules.append("}")
+        else:
+            rules.extend(
+                [
+                    f".scb-{name} {{",
+                    f"  background-color: var({prefix}fill);",
+                    f"  color: var({prefix}ink);",
+                    "}",
+                    f'.scb-{name}::before {{ content: "{STATE_MARKS[name]}"; margin-inline-end: .4em; }}',
+                ]
+            )
+    blocks = [
+        scope + " {\n" + "\n".join(lines) + "\n}" for scope, lines in groups.items()
+    ]
+    return "\n".join(["", *blocks, *rules, ""])
+
+
+def _role_xaml(role):
+    key, v = role.resource, role.values
+    if not role.text:
+        return [
+            f'  <SolidColorBrush x:Key="{key}Ink" Color="{v["ink"]}"/>',
+            f'  <SolidColorBrush x:Key="{key}Fill" Color="{v["fill"]}"/>',
+            f'  <x:String x:Key="{key}Label">{escape(role.label)}</x:String>',
+        ]
+    rows = [
+        f'  <Style x:Key="{key}" TargetType="TextBlock">',
+        '    <Setter Property="FontFamily" Value="{StaticResource ScbFont}"/>',
+        f'    <Setter Property="FontSize" Value="{v["size"]}"/>',
+        f'    <Setter Property="FontWeight" Value="{WEIGHTS[v["weight"]]}"/>',
+        f'    <Setter Property="LineHeight" Value="{v["line"]}"/>',
+        '    <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>',
+    ]
+    if role.name == "metric":
+        rows.append(
+            '    <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>'
+        )
+    return [*rows, "  </Style>"]
+
+
+def _xaml(values, fit=None, roles=()):
     rows = [
         '<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"',
         '    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">',
@@ -299,6 +627,8 @@ def _xaml(values, fit=None):
     for key in METRICS:
         kind = "CornerRadius" if key == "radius" else "x:Double"
         rows.append(f'  <{kind} x:Key="Scb{key.title()}">{values[key]}</{kind}>')
+    for role in roles:
+        rows.extend(_role_xaml(role))
     if fit:
         rows.extend(fit.resources())
     return "\n".join([*rows, "</ResourceDictionary>", ""])
@@ -315,12 +645,15 @@ def render(spec, platform="web"):
     import adaptive
 
     fit = adaptive.derive(visual)
-    files = {"DESIGN.md": _guide(spec, visual, values, platform, fit)}
+    roles = validate_roles(visual)
+    files = {"DESIGN.md": _guide(spec, visual, values, platform, fit, roles)}
     if values:
         if platform == "windows":
-            files["Tokens.xaml"] = _xaml(values, fit)
+            files["Tokens.xaml"] = _xaml(values, fit, roles)
         else:
             files["tokens.css"] = css(values) + ("\n" + fit.css() if fit else "")
+            if roles:
+                files["tokens.css"] += _role_css(roles)
     return files
 
 

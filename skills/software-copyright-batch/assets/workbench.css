@@ -920,6 +920,43 @@
 .path-point:hover::before {
   background: var(--accent);
 }
+/* Reserve the same strip in both conditions, including an inactive layer. */
+.path-legend {
+  display: flex;
+  flex: 0 0 4.75em;
+  flex-wrap: wrap;
+  align-content: safe center;
+  gap: 3px 16px;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 7px 15px;
+  color: var(--body);
+  border-top: 1px solid var(--divider);
+}
+.path-legend span {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.path-legend span::before {
+  content: "";
+  flex: none;
+  width: 20px;
+  border-top: 2px solid var(--accent);
+}
+.path-legend .path-area::before {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--mark);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--mark) 11%, transparent);
+}
+.path-legend .path-link::before {
+  border-top: 2px dashed var(--mark);
+}
 .path-reading {
   background: var(--soft);
   font-variant-numeric: tabular-nums;
@@ -957,6 +994,11 @@
 }
 @media (forced-colors: active) {
   .path-plane svg {
+    stroke: CanvasText;
+  }
+  .path-plane .path-range,
+  .path-plane .path-assumption {
+    fill: none;
     stroke: CanvasText;
   }
 }

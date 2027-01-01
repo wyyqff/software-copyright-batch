@@ -247,6 +247,10 @@ def validate(value, *, modern=False):
         import art
 
         art.validate(value["identity"])
+    if "roles" in value:
+        import art
+
+        art.validate_roles(value)
     _distinct((o.get("tradeoff") for o in options), "各线框的使用得失")
     choice = value.get("choice")
     need(type(choice) is int and 1 <= choice <= 3, "choice 需为选中线框序号 1 至 3")

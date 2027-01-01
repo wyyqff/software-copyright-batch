@@ -1,6 +1,7 @@
 """Offline advice on source quality, topic choice and testable product plans."""
 
 import argparse
+from collections import Counter
 import ipaddress
 import json
 import re
@@ -350,6 +351,59 @@ def subject_terms(values):
     return found - common
 
 
+def trial_mismatches(brief, ranking):
+    """Suggest a reciprocal mix-up, including contenders that lost their trials.
+
+    Compare existing words only. A shared industry, a lone keyword or an
+    ambiguous match cannot establish that two trial keys were interchanged.
+    """
+    topics = {item["name"]: item for item in brief["topics"]}
+    trials = brief.get("trials", {})
+    fields = ("object", "rule", "output", "task", "sample")
+    labels, records = {}, {}
+    for row in ranking:
+        name = row["name"]
+        trial = trials.get(name)
+        if (
+            row.get("exclude")
+            or row.get("similar")
+            or row["points"] <= 0
+            or not isinstance(trial, dict)
+            or not all(
+                isinstance(trial.get(k), str) and trial[k].strip() for k in fields
+            )
+        ):
+            continue
+        topic = topics[name]
+        labels[name] = subject_terms([name, topic["opportunity"], topic["reason"]])
+        records[name] = [subject_terms([trial[k]]) for k in fields]
+
+    # Use only terms distinctive to one topic. The two strongest matches must
+    # point to one another, with support from more than one trial field.
+    frequencies = Counter(term for terms in labels.values() for term in terms)
+    terms = {term for term, n in frequencies.items() if n == 1}
+    guesses = {}
+    for name, parts in records.items():
+        body = set.union(*parts) & terms
+        if body & labels[name]:
+            continue
+        scores = {other: len(body & label) for other, label in labels.items()}
+        match = max(scores, key=scores.get)
+        score = scores[match]
+        if score < 2 or list(scores.values()).count(score) != 1:
+            continue
+        hits = body & labels[match]
+        if sum(bool(hits & part) for part in parts) < 2:
+            continue
+        if norm(topics[name]["opportunity"]) != norm(topics[match]["opportunity"]):
+            guesses[name] = match
+    emitted = set()
+    for name, other in guesses.items():
+        if name not in emitted and guesses.get(other) == name:
+            emitted.add(other)
+            yield [name, other]
+
+
 def outcome_review(spec, trial, add):
     """Look beyond the task and sample fields copied automatically at rank."""
     outcomes = spec.get("capabilities", {}).get("outcomes", {})
@@ -446,6 +500,13 @@ def choice_review(brief, decision, spec, notes, valid, add):
             f"不计该项后「{second}」可追平或超过首选，复核该项评分依据。",
         )
     if spec.get("method") == "4.1":
+        for left, right in trial_mismatches(brief, decision["ranking"]):
+            add(
+                "R27",
+                f"{left} / {right}",
+                "两项试验更像在验证对方的问题。核对原题名、样本和操作依据，"
+                "确认 trials 索引是否互换。术语相近时保留原判断。",
+            )
         outcome_review(spec, brief["trials"][winner], add)
         for paths in repeated_paths(spec["features"]):
             add(

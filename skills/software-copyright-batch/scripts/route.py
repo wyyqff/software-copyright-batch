@@ -124,12 +124,12 @@ STEPS = {
     ),
     "select": Step(
         "research-review",
-        "拿同一笔输入比较现成做法和候选办法，算到接收方可用为止。",
+        "算清同一批任务最省事的现成方法。只给建议可直接算，不建档。涉及功能深度或布局时，分别查 references/capabilities.md 和 references/visual-plan.md。",
         "给出可复核的改善目标。没有优势时说明换题或改解法的依据。",
     ),
     "choose": Step(
         "research-review",
-        "找一件经常返工的事，用相同输入比较成熟工具和候选做法。计入首次设置、操作和接手人补救。",
+        "查失败记录和后续修复。用同一批输入对照现有工具的最快路径，计入准备、操作和接手人返工。",
         "能够说出谁会因此换工具、能省下什么、哪条新事实会让这项优势消失。",
         "flow.py next $W --only {id} --json",
     ),
@@ -164,7 +164,7 @@ STEPS = {
     "design": Step(
         "capabilities",
         "从接收方要用的结果倒推工作流程。找一笔只改一个条件就要改判的样本，先比较两种表达，再盲比三种布局。",
-        "每项能力有独立结果。宽窄窗口都能看出什么变了、什么应保留、下一步怎么办。",
+        "关键条件能分别改变实际结果。宽窄窗口都能辨认当前对象、相关变化和下一步操作。",
         "flow.py design $W --id {id}",
     ),
     "scan": Step(
@@ -208,7 +208,7 @@ STEPS = {
         "lifecycle",
         "审阅并获准执行离线网页后，保留原图，再回放场景。",
         "probe.json 与当前版本相符，宽窄窗口实图齐全。",
-        "flow.py probe $W --id {id}",
+        "flow.py probe $W --id {id}{design}",
     ),
     "diagnose": Step(
         "ui-review",
@@ -254,7 +254,7 @@ STEPS = {
         "lifecycle",
         "按预期业务结果准备场景。只回放已审阅且获准运行的离线网页，记录宽窄窗口和失败后的纠正过程。",
         "同版手册与实图一致。核过排版、操作、异常和恢复，未确认的事实留空。",
-        "flow.py probe $W --id {id}",
+        "flow.py probe $W --id {id}{design}",
     ),
     "proof": Step(
         "manual-review",
@@ -466,6 +466,21 @@ def describe(intent, platform="auto", *, product_only=False):
                 f"flow.py methods design --platform {platform}",
             ),
         ]
+        if "web-draft" in by_stage:
+            by_stage["web-draft"]["options"] = [
+                option(
+                    "先核对联动和可能只回显输入的场景，不启动软件",
+                    "flow.py probe $W --id $id --plan-only",
+                ),
+                option(
+                    "要附设计说明时，采图用此命令代替普通回放",
+                    "flow.py probe $W --id $id --design",
+                ),
+                option(
+                    "按业务结果找原图，对照前后状态与窄窗",
+                    "flow.py visual $W --id $id",
+                ),
+            ]
         if platform != "auto":
             by_stage["product"]["options"].append(
                 option(

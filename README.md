@@ -1,17 +1,12 @@
-# 软著产品设计与交付 · V5.1
+# 软著产品设计与交付 · V6.0
 
 给 Codex 一个行业方向，或一份要改进的软件。它会找出用户在哪一步反复返工，拿同一笔任务对比成熟产品，再动手做功能和界面。需要登记材料时，从交付版本整理可编辑初稿与 PDF。**默认每款软件单独交付一个中文 ZIP。**
 
-[开始使用](#一句话开始)　·　[导览截图](docs/guide-v5.png)　·　[Skill 入口](skills/software-copyright-batch/SKILL.md)　·　[V5.1 改进](docs/iteration-v51.md)　·　[V5 设计与借鉴](docs/iteration-v5.md)　·　[安装](#安装)
+[开始使用](#一句话开始)　·　[使用导览](#先看怎么做)　·　[Skill 入口](skills/software-copyright-batch/SKILL.md)　·　[V6 改进与依据](docs/iteration-v6.md)　·　[安装](#安装)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/studio-v5-dark.png">
-  <img src="docs/studio-v5.png" alt="同一条字幕、争议字、采访手记和音轨标记同步选中，左侧可换三种工作区布局" width="100%">
-</picture>
+![离线导览，展墙图、费用排名和总额随计价方式变化。右侧可打开三种交互示例。](docs/guide-v6.png)
 
-*内置评审页，使用虚构字幕。选一句话，换布局，看看还能不能找到对应的批注与复听位置。*
-
-**V5.1** 可以在布局比选中直接画出有断点的路径。网页实测可核对下载的 GPX 和分段 ZIP，附设计说明时可在采图前发现软件全称与版本不一致。[查看示例与适用范围](docs/iteration-v51.md)。
+**V6.0** 把选题、功能和界面放到同一笔业务里看。一个现成的捷径能否抵消换工具的好处？拿掉一条关键规则，验收结果会不会照样通过？改了展墙计价方式，用户能否一眼看出增费最多的项目换成了运输？[查看这三个例子](docs/iteration-v6.md)。
 
 ## 一句话开始
 
@@ -27,21 +22,23 @@
 
 ## 先看怎么做
 
-下载仓库后，在仓库根目录用 PowerShell 运行。导览只需 Python 3.10+，离线生成一页中文说明和两个交互示例，不读取项目。
+下载仓库后，在仓库根目录用 PowerShell 运行。导览只需 Python 3.10+，离线生成一页中文说明和三个交互示例，不读取项目。
 
 ```powershell
 $flow = 'skills/software-copyright-batch/scripts/flow.py'
-$out = Join-Path $env:TEMP 'software-copyright-batch-v5'
+$out = Join-Path $env:TEMP 'software-copyright-batch-v6'
 python -B $flow preview $out --tour
 ```
 
-在浏览器打开打印出的 `使用导览-….html`，三个 HTML 放在一起。切换委托和目标平台，展开步骤看具体做法。只有把委托发给助手才会开始工作。
+在浏览器打开打印出的 `使用导览-….html`，四个 HTML 放在一起。切换委托和目标平台，展开步骤看具体做法。只有把委托发给助手才会开始工作。
 
 | 可以亲手试的地方 | 看看哪个决定会改变 |
 | --- | --- |
-| 选题建议 | 旧方法每笔 6 步，新工具每笔 4 步，首次设置 8 步。做 4 笔才持平。若每笔还要额外复核一次呢？ |
+| 选题建议 | 做两笔时，新工具比原流程少 11 步，却和现成捷径打平。改成三笔，或者换成能复用旧模板的单位，看看结论怎样变 |
+| 只做软件 | 对照正确计价和漏扣门洞两次报价。封顶 450 元时，错误结果也能通过。取消封顶后，能看出差多少吗？ |
 | 字幕与批注 | “银沙城”和“银沙埕”只差一个字。选中争议句，切换布局、窄窗与原表，核对手记、音轨和时码是否仍指向同一处 |
 | 改稿与费用 | 先找增费最多的项目。再扣掉 2 米门洞，观察哪项变成第一，哪几条金额和依据应当保持原样 |
+| 笔迹与留白 | 选 A3，依次试“抬笔留空”和“连接两端”。保持画面比例，分清真实笔迹、留白范围和拟接线，找出受影响的两端 |
 
 有自己的设计时可[直接对照两三张脱敏截图](skills/software-copyright-batch/references/visual-plan.md)，也可读一份已有布局。等尺寸图支持拖动分界线和方向键对照。实图含有的文字仍可见，生成的页面留在本机。
 
@@ -111,8 +108,8 @@ Copy-Item -LiteralPath 'skills/software-copyright-batch' -Destination $dest -Rec
 
 ## 版本与回退
 
-V5.1 沿用 `edition: 4`、`method: "4.1"` 的计划格式。保留旧版工作区和手改件，续做先查 `next`，只核历史成品用 `verify-history`。个人交付位置、工作区、身份和历史资料保存在仓库外。
+V6.0 沿用 `edition: 4`、`method: "4.1"` 的计划格式。保留旧版工作区和手改件，续做先查 `next`，只核历史成品用 `verify-history`。个人交付位置、工作区、身份和历史资料保存在仓库外。
 
-[升级前的 V4.1 分支](https://github.com/wyyqff/software-copyright-batch/tree/backup/v4.1-before-v5)可单独克隆用于恢复。回退前保存当前安装目录，按[回退步骤](docs/iteration-v5.md#回退)切换指令和脚本。
+[升级前的 V5.1 分支](https://github.com/wyyqff/software-copyright-batch/tree/backup/v5.1-before-v6)可单独克隆用于恢复。回退前保存当前安装目录，按[回退步骤](docs/iteration-v5.md#回退)切换指令和脚本。
 
-[维护方法](skills/software-copyright-batch/references/maintenance.md) · [V4.1 复盘](docs/iteration-v41.md) · [V4 来源](docs/sources-v4.md) · [早期研读索引](docs/reading-index.md)
+[维护方法](skills/software-copyright-batch/references/maintenance.md) · [V5.1 改进](docs/iteration-v51.md) · [V5 设计与借鉴](docs/iteration-v5.md) · [V4.1 复盘](docs/iteration-v41.md) · [V4 来源](docs/sources-v4.md) · [早期研读索引](docs/reading-index.md)

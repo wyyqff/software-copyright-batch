@@ -239,6 +239,20 @@ class Lifecycle(unittest.TestCase):
             runner.assert_not_called()
         self.assertEqual(proof.read_bytes(), before)
 
+    def test_probe_plan_is_read_only_even_with_old_evidence(self):
+        self.setup_project()
+        proof = self.case / "probe.json"
+        original = proof.read_bytes()
+        with patch.object(flow, "replay", side_effect=AssertionError("no browser")):
+            brief = flow.probe(self.base, self.plan, self.case, plan_only=True)
+            self.assertIs(brief["run"], False)
+            self.assertEqual(brief["features"], 8)
+            self.assertGreater(brief["scenes"], 0)
+            self.assertGreater(brief["checks"], 0)
+            with self.assertRaisesRegex(ValueError, "title|标题"):
+                flow.probe(self.base, self.plan, self.case, plan_only=True, design=True)
+        self.assertEqual(original, proof.read_bytes())
+
     def test_validate_probe_before_requesting_visual_review(self):
         self.setup_project()
         (self.case / "review.json").unlink()

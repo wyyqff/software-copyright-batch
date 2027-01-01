@@ -116,8 +116,15 @@ def comparison(row):
     threshold = ""
     if estimate := item.get("switching"):
         first, limit = estimate["first_saving_use"], estimate["max_after_setup"]
-        if observed < before and first:
+        last = estimate.get("last_saving_use")
+        if estimate.get("saving_window_incomplete"):
+            threshold = "部分备选办法的准备量待核，节省区间未定。"
+        elif first and last:
+            threshold = f"在第 {first} 至 {last} 笔之间才有净节省。"
+        elif observed < before and first:
             threshold = f"照此估算，第 {first} 笔起净省步骤。"
+        if estimate.get("unresolved"):
+            threshold += "以下按已核实路径估算。"
         if limit is not None:
             threshold += (
                 f"本批 {estimate['uses']} 笔，首次准备最多 {limit} 步才有节省。"
@@ -146,12 +153,14 @@ def outcome(row):
     }[item["metric"]]
     met = before - observed >= item["gain"]
     if extra := item.get("switching"):
-        met = met and extra["net_saved"] > 0
+        met = met and extra.get("best_net_saved", extra["net_saved"]) > 0
         result = (
             f"单笔 {result}　含准备，预计 {extra['uses']} 笔 "
-            f"{extra['before_total']} → {extra['after_total']} 步"
+            f"{extra.get('best_total', extra['before_total'])} → {extra['after_total']} 步"
         )
     verdict = "达到目标" if met else "未达标"
+    if met and (item.get("switching") or {}).get("unresolved"):
+        verdict = "已核实路径达标，备选待查"
     return (
         f'<div class="outcome"><strong>{result}</strong><span>{verdict}</span>'
         f'<a href="{quote(item["image"])}" target="_blank" rel="noopener noreferrer">'

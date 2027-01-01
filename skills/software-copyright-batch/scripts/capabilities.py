@@ -20,6 +20,17 @@ def template():
     return {"scope": "", "adjustment": "", "isolation": "", "outcomes": {}, "core": {}}
 
 
+def depth_review(spec, scenes=None) -> list[str]:
+    """Advisory only. Never change historical capability counts or replay gates."""
+    from depth import review
+
+    try:
+        return review(spec, scenes)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        # A draft may be inspected before check_plan. Its actual validator owns errors.
+        return ["请先核对规格和场景字段，当前草稿不足以判断条件是否独立生效。"]
+
+
 def _text(value):
     return isinstance(value, str) and value.strip().casefold() not in {
         "",

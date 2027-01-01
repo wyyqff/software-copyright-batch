@@ -59,13 +59,14 @@ def topbar(label, *, badge="", extra=""):
 
 
 def document(title, content, *, css="", body_class="", stills=False, script_file=None):
-    """Only these two shipped, static scripts can be enabled, by their content hashes."""
+    """Only these shipped, static scripts can be enabled, by their content hashes."""
     safe = e(title)
     images = "data:" if stills else "'self' file:"
     script_policy = ""
     if script_file:
         need(
-            (script_file, stills) in {("inspect.js", True), ("tour.js", False)},
+            (script_file, stills)
+            in {("inspect.js", True), ("tour.js", False), ("reel.js", False)},
             "评审页脚本不适用于此类页面",
         )
         script = asset(script_file).replace("\r\n", "\n")

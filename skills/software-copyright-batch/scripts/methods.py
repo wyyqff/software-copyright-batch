@@ -27,8 +27,8 @@ CHECK = ("verification-before-completion", "The Gate Function")
 ROUTES = {
     "discover": Route(
         (("prioritize-assumptions", "Instructions"),),
-        "先试最可能推翻选题的假设。找同行最快操作，用同一输入比较一次实际交接。",
-        "保留基线、试验结果与放弃条件。已被同行解决时重选，指定题只换解法。",
+        "先试最可能推翻选题的假设。在实际批量下找同行最快做法，算到接手人能用为止。",
+        "计入首次准备。找出会扭转结论的未知量，先核实这一项。已被同行解决时重选，指定题只换解法。",
         GITHUB
         + "phuryn/pm-skills/blob/main/pm-product-discovery/skills/prioritize-assumptions/SKILL.md",
         "product-playbook",
@@ -40,14 +40,14 @@ ROUTES = {
                 "Process: plan, review against the brief, build, critique",
             ),
         ),
-        "拿同一笔长名称样本比较工作区。先看选中关系和纠错入口，再定字体、间距和颜色。",
+        "先用一笔难例比较两种表达，再换布局。检查改动后用户能否看出影响范围、原选中对象和纠错入口。",
         "在 spec.visual 指出哪种布局减少了对象切换，并说明窄窗保留哪些信息。",
         GITHUB + "anthropics/skills/blob/main/skills/frontend-design/SKILL.md",
         "ui-playbook",
     ),
     "build": Route(
         (("test-driven-development", "Red-Green-Refactor"),),
-        "为最难的一条业务规则先写独立算例，观察预期失败，修正后重跑正常与边界输入。",
+        "先算一笔让关键规则独立生效的例子，固定其他条件，跨过临界值，核对一条下游明细。",
         "记录失败原因与修正后的下游值。异常输入不得覆盖已保存结果。",
         SUPER + "test-driven-development/SKILL.md",
         "engineering-playbook",

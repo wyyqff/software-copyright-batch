@@ -1,11 +1,12 @@
 """Content-aware views for the same redacted rows. Never infer a data type from a label."""
 
+import math
+import re
 from dataclasses import dataclass
 from decimal import Decimal
 from difflib import SequenceMatcher
 from html import escape as e
-import math
-import re
+from itertools import pairwise
 
 from batch import need
 
@@ -22,6 +23,7 @@ OPTIONS = {
     "list": {"tones"},
     "detail": {"pair"},
     "bars": {"unit"},
+    "path": {"unit", "ranges", "links"},
     "timeline": {"start", "end", "peaks"},
 }
 LINKED = {"list", "compare", "bars", "timeline", "path"}
@@ -93,6 +95,58 @@ def scenario(specimen):
         )
         targets[0][pos] = value
     return result
+
+
+def _check_layers(view, data, paired):
+    """An overlay can refer to a real point or a supplied centre, never arbitrary SVG."""
+    keys = {row[0] for row in data}
+    unit = view.get("unit", "")
+    need(isinstance(unit, str) and len(unit) <= 14, "请核对路径的平面单位")
+    if "ranges" in view:
+        need(unit.strip(), "有范围时须填写横纵坐标和半径共用的平面单位 unit")
+
+    def coordinate(value):
+        return isinstance(value, str) and COORDINATE.fullmatch(value)
+
+    def point(value):
+        return isinstance(value, str) and value in keys
+
+    for group, fields in (("ranges", {"center", "radius"}), ("links", {"from", "to"})):
+        if group not in view:
+            continue
+        items = view[group]
+        need(isinstance(items, list) and items, f"{group} 应逐项列出，未使用时请省略")
+        for item in items:
+            need(
+                isinstance(item, dict)
+                and set(item) - {"when"} == fields | {"label"}
+                and isinstance(item["label"], str)
+                and item["label"].strip()
+                and len(item["label"]) <= 48,
+                f"请核对 {group} 的字段和简短图例 label",
+            )
+            if "when" in item:
+                need(
+                    paired and type(item["when"]) is int and item["when"] in (1, 2),
+                    "仅在已有 change 的两种条件中可用 when，取整数 1 或 2",
+                )
+            if group == "links":
+                a, b = item["from"], item["to"]
+                need(
+                    point(a) and point(b) and a != b, "假设连线需引用两个不同的现有点号"
+                )
+            else:
+                centre, radius = item["center"], item["radius"]
+                need(
+                    point(centre)
+                    or (
+                        isinstance(centre, list)
+                        and len(centre) == 2
+                        and all(coordinate(n) for n in centre)
+                    ),
+                    "圆心 center 应引用点号或填写两个平面坐标",
+                )
+                need(coordinate(radius) and Decimal(radius) > 0, "半径应为正十进制文本")
 
 
 def validate(specimen):
@@ -194,11 +248,12 @@ def _validate(specimen, other):
                 and all(row[0] == row[0].strip() for row in data),
                 f"{area} 路径点的首列标识须唯一且没有首尾空白",
             )
+            _check_layers(item, data, "change" in specimen)
         if kind == "timeline":
             need(len(head) == 2, f"{area} 应提供时码和事件名两列")
             stops = [seconds(row[0]) for row in data]
             need(
-                all(b > a for a, b in zip(stops, stops[1:])),
+                all(b > a for a, b in pairwise(stops)),
                 f"{area} 时码需按时间递增，不同轨道同一时码请分别展示",
             )
             if "start" in item:
@@ -252,9 +307,19 @@ class Context:
         return min(0, *values), max(0, *values)
 
     def extent(self, area):
-        domain = self.panels[area][1:] + self.changed.get(area, [])[1:]
-        x = [Decimal(r[1]) for r in domain]
-        y = [Decimal(r[2]) for r in domain]
+        x, y = [], []
+        for revised, source in ((False, self.panels), (True, self.changed)):
+            if area not in source:
+                continue
+            rows = source[area][1:]
+            coords = _coordinates(rows)
+            x.extend(p[0] for p in coords.values())
+            y.extend(p[1] for p in coords.values())
+            for circle in _active(self.views.get(area, {}), "ranges", revised):
+                cx, cy = _centre(circle, coords)
+                r = Decimal(circle["radius"])
+                x.extend((cx - r, cx + r))
+                y.extend((cy - r, cy + r))
         return min(x), min(y), max(x), max(y)
 
     def ref(self, row):
@@ -283,7 +348,15 @@ def context(specimen, locator):
         data = panels["主区"][1:]
         if 1 < len(data) <= 40:
             ids = {row[0]: i for i, row in enumerate(data)}
-    return Context(panels, views, ids, locator, scenario(specimen))
+    changed = scenario(specimen)
+    for area, view in views.items():
+        if view["kind"] == "path" and any(
+            "when" in item for k in ("ranges", "links") for item in view.get(k, [])
+        ):
+            # The consequence may change in a neighbouring panel only.
+            # Keep two independently identifiable paths with the same coordinates.
+            changed.setdefault(area, panels[area].copy())
+    return Context(panels, views, ids, locator, changed)
 
 
 def binding(ctx):
@@ -433,8 +506,24 @@ def bars(ctx, head, rows, view):
     return "".join(out)
 
 
-def path_shape(rows, extent, width, height, rim):
-    """Fit both scenarios on a common Cartesian plane without folding gap edges."""
+def _coordinates(rows):
+    return {r[0]: (Decimal(r[1]), Decimal(r[2])) for r in rows}
+
+
+def _centre(circle, coords):
+    anchor = circle["center"]
+    if isinstance(anchor, str):
+        return coords[anchor]
+    return Decimal(anchor[0]), Decimal(anchor[1])
+
+
+def _active(view, group, revised):
+    for item in view.get(group, []):
+        if "when" not in item or item["when"] == (2 if revised else 1):
+            yield item
+
+
+def _projection(extent, width, height, rim):
     x0, y0, x1, y1 = extent
     scale = (
         min(
@@ -445,20 +534,78 @@ def path_shape(rows, extent, width, height, rim):
         if x1 != x0 or y1 != y0
         else 1
     )
+
+    def project(x, y):
+        # Subtract before conversion so a short span at a large offset is not lost.
+        return (
+            width / 2 + float(x - (x0 + x1) / 2) * scale,
+            height / 2 - float(y - (y0 + y1) / 2) * scale,
+        )
+
+    return project, scale
+
+
+def path_shape(rows, extent, width, height, rim):
+    """Fit both scenarios on a common Cartesian plane without folding gap edges."""
+    project, _ = _projection(extent, width, height, rim)
     points = []
     strokes = []
     for i, row in enumerate(rows):
-        # Subtract before conversion so a short span at a large offset is not lost.
-        x = width / 2 + float(Decimal(row[1]) - (x0 + x1) / 2) * scale
-        y = height / 2 - float(Decimal(row[2]) - (y0 + y1) / 2) * scale
+        x, y = project(Decimal(row[1]), Decimal(row[2]))
         start = i == 0 or row[3:] != rows[i - 1][3:]
         points.append((x, y, start))
         strokes.append(f"{'M' if start else 'L'}{x:.4f} {y:.4f}")
     return "".join(strokes), points
 
 
+def path_layers(
+    view, rows, extent, width, height, rim, *, revised=False, compact=False
+):
+    """SVG underlay in exactly the same frame as the supplied path. No extra edges."""
+    if not (view.get("ranges") or view.get("links")):
+        return ""
+    coords = _coordinates(rows)
+    project, scale = _projection(extent, width, height, rim)
+    ink = "var(--stripe)" if compact else "var(--mark)"
+    circle_width, link_width, dash = (0.8, 1, "2 2") if compact else (1.5, 2, "6 5")
+    items = []
+    for item in _active(view, "ranges", revised):
+        x, y = project(*_centre(item, coords))
+        radius = float(Decimal(item["radius"])) * scale
+        items.append(
+            f'<circle class="path-range" cx="{x:.4f}" cy="{y:.4f}" r="{radius:.9g}" '
+            f'stroke="{ink}" fill="{ink}" fill-opacity=".11" stroke-width="{circle_width}" '
+            'vector-effect="non-scaling-stroke"/>'
+        )
+    for item in _active(view, "links", revised):
+        a, b = project(*coords[item["from"]]), project(*coords[item["to"]])
+        items.append(
+            f'<line class="path-assumption" x1="{a[0]:.4f}" y1="{a[1]:.4f}" '
+            f'x2="{b[0]:.4f}" y2="{b[1]:.4f}" stroke-width="{link_width}" '
+            f'stroke="{ink}" stroke-dasharray="{dash}" vector-effect="non-scaling-stroke"/>'
+        )
+    return "".join(items)
+
+
+def _path_legend(view, revised):
+    if not (view.get("ranges") or view.get("links")):
+        return ""
+    parts = ['<span class="path-original">实线 · 原路径</span>']
+    for item in _active(view, "ranges", revised):
+        anchor = item["center"]
+        centre = "、".join(anchor) if isinstance(anchor, list) else anchor
+        text = f"{item['label']} · 圆心 {centre} · 半径 {item['radius']} {view['unit']}"
+        parts.append(f'<span class="path-area">{e(text)}</span>')
+    for item in _active(view, "links", revised):
+        text = f"假设 · {item['label']} · {item['from']} 与 {item['to']}"
+        parts.append(f'<span class="path-link">{e(text)}</span>')
+    return '<div class="path-legend">' + "".join(parts) + "</div>"
+
+
 def path(ctx, head, rows, view):
     strokes, points = path_shape(rows, view["extent"], 600, 360, 16)
+    revised = view.get("revised", False)
+    overlay = path_layers(view, rows, view["extent"], 600, 360, 16, revised=revised)
     markers = []
     keys = []
     details = []
@@ -479,14 +626,17 @@ def path(ctx, head, rows, view):
             details.append(f"<span{ctx.attrs(row)}>{caption}</span>")
     count = sum(start for _, _, start in points)
     heading = f"{e(head[1])} →　{e(head[2])} ↑"
+    if view.get("unit"):
+        heading += f"（{e(view['unit'])}）"
     readout = "".join(details)
     return (
         '<div class="path-view">'
         f'<div class="path-axis"><span>{heading}</span><b>等比例 · {count} 段</b></div>'
         '<div class="path-field"><div class="path-plane" aria-hidden="true">'
         '<svg viewBox="0 0 600 360" preserveAspectRatio="xMidYMid meet">'
-        f'<path d="{strokes}" vector-effect="non-scaling-stroke"/></svg>'
+        f'{overlay}<path d="{strokes}" vector-effect="non-scaling-stroke"/></svg>'
         f"{''.join(markers)}</div></div>"
+        f"{_path_legend(view, revised)}"
         f'<div class="path-reading">{readout}</div>'
         f'<div class="path-keys">{"".join(keys)}</div></div>'
     )
@@ -524,7 +674,7 @@ def timeline(ctx, head, rows, view):
     # The shared legend keeps close timestamps distinguishable even when their
     # labels cannot fit above the waveform without inventing time gaps.
     text = max(len(row[0]) for row in rows)
-    gap = min((b - a for a, b in zip(ticks, ticks[1:])), default=100)
+    gap = min((b - a for a, b in pairwise(ticks)), default=100)
     width = max(280, (text * 8 + 24) * 100 / max(gap, 0.001))
     crowded = width > 1600
     # Short captions can sit on the actual mark. In a dense view the index
@@ -570,7 +720,13 @@ def panel(ctx, area, table):
     if kind == "bars":
         item = {**item, "scale": ctx.scale(area)}
     if kind == "path":
-        item = {**item, "extent": ctx.extent(area)}
+        extent = ctx.extent(area)
+
+        def draw(rows):
+            view = {**item, "extent": extent, "revised": rows is ctx.changed.get(area)}
+            return path(ctx, rows[0], rows[1:], view)
+
+        return alternatives(ctx, area, draw)
     return alternatives(
         ctx, area, lambda rows: RENDER[kind](ctx, rows[0], rows[1:], item)
     )

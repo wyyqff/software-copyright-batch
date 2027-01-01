@@ -1,0 +1,303 @@
+/* The contact sheet works without scripting. The filmstrip is a local detail view. */
+.reel[hidden],
+.reel [hidden],
+#reel-open[hidden],
+.reel:not([open]) {
+  display: none;
+}
+.jobs {
+  color: var(--sub);
+  font-size: 13px;
+  line-height: 1.65;
+  margin: -3px 0 12px;
+}
+.gallery:has(#story:checked) .jobs {
+  display: none;
+}
+.gallery .tools {
+  flex-wrap: wrap;
+}
+#reel-open {
+  background: var(--brand);
+  color: var(--paper);
+  border-color: transparent;
+}
+.enter-frame {
+  font-size: 12px;
+  min-height: 30px;
+  padding: 4px 9px;
+  margin-left: auto;
+}
+.views .phase + .enter-frame {
+  margin-left: 0;
+}
+body:has(.reel[open]) {
+  overflow: hidden;
+}
+.reel {
+  --index: clamp(210px, 19vw, 314px);
+  width: min(97vw, 1960px);
+  max-width: none;
+  height: 94dvh;
+  max-height: none;
+  margin: auto;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 0;
+  box-shadow: 0 24px 90px #02071544;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.reel::backdrop {
+  background: #101631ac;
+}
+.reel-bar,
+.reel-title,
+.reel-controls,
+.reel-tools,
+.reel-data {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  min-width: 0;
+}
+.reel-bar,
+.reel-controls {
+  justify-content: space-between;
+}
+.reel-bar {
+  border-bottom: 1px solid var(--line);
+  padding: 12px 18px;
+}
+.reel-title {
+  color: var(--brand);
+}
+#reel-label {
+  color: var(--ink);
+  font-size: 17px;
+}
+#reel-number {
+  font: 13px var(--mono);
+  color: var(--sub);
+}
+#reel-close {
+  border: 0;
+  box-shadow: none;
+}
+.reel :is(button[aria-pressed="true"], #reel-peek:not(:disabled)) {
+  background: var(--wash);
+  color: var(--brand);
+  border-color: var(--brand);
+}
+.reel button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+.reel-body {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: var(--index) minmax(0, 1fr);
+}
+.reel-index {
+  padding: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-right: 1px solid var(--line);
+  scrollbar-width: thin;
+}
+.reel-index button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  border: 0;
+  padding: 11px;
+  border-radius: 8px;
+  margin: 0 0 4px;
+  color: var(--body);
+  background: transparent;
+}
+.reel-index b {
+  font: 600 13px var(--mono);
+  color: var(--muted);
+}
+.reel-index .pinned b::after {
+  content: "参照";
+  display: block;
+  color: var(--brand);
+  font-size: 11px;
+  margin-top: 6px;
+}
+.reel-index small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 3px;
+  color: var(--sub);
+  font-size: 12px;
+}
+.reel-index button:hover {
+  background: var(--soft);
+}
+.reel-index button[aria-current="true"] {
+  background: var(--wash);
+  color: var(--brand);
+  font-weight: 650;
+}
+.reel-stage {
+  display: grid;
+  gap: 12px;
+  grid-template-rows: auto minmax(160px, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+  background: var(--soft);
+  padding: 16px clamp(12px, 2vw, 28px);
+  overflow: auto;
+}
+.reel-data {
+  max-height: 15vh;
+  overflow: auto;
+}
+.reel-data span,
+.reel-status {
+  font-size: 13px;
+  color: var(--sub);
+}
+.reel-screen {
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background-color: var(--floor);
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 10px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.reel-image {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+.reel .frame {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.reel-screen.full {
+  display: block;
+}
+.full .reel-image {
+  width: max-content;
+  height: max-content;
+  margin: auto;
+}
+.full .frame {
+  position: static;
+  width: auto;
+  height: auto;
+  max-width: none;
+}
+.full .frame.reference {
+  position: absolute;
+}
+.reel .reference,
+.reel .show-reference .frame {
+  visibility: hidden;
+}
+.reel .show-reference .reference {
+  visibility: visible;
+}
+.reel-status {
+  margin-top: -3px;
+}
+@media (max-width: 820px) {
+  .reel {
+    height: 98dvh;
+    width: 98vw;
+  }
+  .reel-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .reel-bar {
+    padding: 9px 12px;
+  }
+  .reel-index {
+    display: flex;
+    padding: 7px 10px;
+    gap: 6px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .reel-index button {
+    flex: none;
+    margin: 0;
+    width: auto;
+    max-width: 158px;
+    gap: 5px;
+    padding: 7px;
+  }
+  .reel-index button span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .reel-index .pinned b::after {
+    display: inline;
+    margin-left: 3px;
+  }
+  .reel-index small {
+    display: none;
+  }
+  .reel-stage {
+    gap: 10px;
+    padding: 10px;
+  }
+  .reel .btn {
+    padding: 6px 8px;
+    font-size: 13px;
+  }
+  .reel .group {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 480px) {
+  .reel-controls .group {
+    width: 100%;
+  }
+  .reel-controls button {
+    flex: 1;
+    justify-content: center;
+  }
+  .reel-tools {
+    gap: 5px;
+  }
+  .views h2 {
+    font-size: 14px;
+  }
+  .views .phase {
+    margin-left: 0;
+  }
+}
+@media print {
+  .reel,
+  .gallery .enter-frame,
+  #reel-open {
+    display: none !important;
+  }
+}

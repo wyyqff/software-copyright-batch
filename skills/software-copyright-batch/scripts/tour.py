@@ -1,4 +1,4 @@
-"""Offline reader for the Skill's real task guide and the two bundled specimens."""
+"""Offline reader for the Skill's real task guide and the bundled specimens."""
 
 from html import escape as e
 import json
@@ -178,6 +178,120 @@ def request(key, platform):
     )
 
 
+def exhibit(key):
+    """Illustrate the existing wall adjustment, not another software project."""
+    specimen = json.loads(ui.asset("changes.json"))["specimen"]
+    amounts = {row[0]: int(row[1]) for row in specimen["panels"]["差额"][1:]}
+    change = specimen["change"]
+    charges = []
+    panels = []
+    controls = []
+    for i, label in enumerate(change["labels"]):
+        if i:
+            for zone, row, field, value in change["cells"]:
+                if zone == "差额" and field == "金额变化":
+                    amounts[row] = int(value)
+        charges.append(amounts["E-04"])
+        leader = max(amounts, key=amounts.get)
+        controls.append(
+            f'<label><input type="radio" name="wall-{key}" value="{i}"'
+            + (" checked" if not i else "")
+            + f">{e(label)}</label>"
+        )
+        panels.append(
+            f'<div class="calculation" data-bill="{i}">'
+            f"<span>展墙增费</span><b>+{amounts['E-04']:,} 元</b>"
+            f"<span>增费最多</span><b>{e(leader)}　+{amounts[leader]:,} 元</b>"
+            f"<span>增减合计</span><b>{sum(amounts.values()):+,} 元</b></div>"
+        )
+    if key == "product":
+        return capped_wall(*charges, amounts["T-21"])
+    return f"""
+<section class="lesson">
+ <div class="lesson-head">
+  <h2>扣除门洞后，哪项增费最多？</h2>
+  <small>展陈改稿 · 虚构演示</small>
+ </div>
+ <div class="wall-board">
+  <div class="wall-drawing">
+   <svg viewBox="0 0 380 196" role="img" aria-label="九米展墙含两米门洞，原报价按六米。虚线框标出门洞。">
+    <defs>
+      <pattern id="{key}-hatch" width="7" height="7" patternUnits="userSpaceOnUse"
+        patternTransform="rotate(35)"><path stroke="#fbbd6b" stroke-width="2" d="M1 0V7"/></pattern>
+    </defs>
+    <g stroke="#8398c1" fill="none">
+     <path d="M28 38V16M352 38V16M28 24H157M223 24H352M24 28l8-8M348 28l8-8"/>
+     <path d="M17 150H362M208 155V178M280 155V178M208 170H224M264 170H280M205 173l6-6M277 173l6-6"/>
+    </g>
+    <g fill="#e1e7fa" text-anchor="middle" font-size="13">
+      <text x="190" y="28">9 m</text><text x="244" y="174">2 m</text>
+    </g>
+    <g stroke="#99f5de" stroke-width="1.6">
+      <path d="M28 150V46H352V150H280V75H208V150Z" fill="#50d7ce33"/>
+      <path d="M64 46V150M100 46V150M136 46V150M172 46V150M316 46V150M208 46V75M244 46V75M280 46V75" opacity=".4"/>
+    </g>
+    <path class="charge" d="M208 75H280V150H208Z" fill="url(#{key}-hatch)"/>
+    <path d="M208 75H280V150H208Z" fill="none" stroke="#ffc273" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <path d="M47 87h40m-40 10h83m-83 8h62" stroke="#9ce7df" stroke-width="3"/>
+    <text x="47" y="127" font-size="14" fill="#e2fff8">入口展墙　E-04</text>
+   </svg>
+  </div>
+  <div class="wall-values" aria-live="polite">{"".join(panels)}</div>
+ </div>
+ <div class="wall-choice">
+  <fieldset class="segment"><legend class="sr">切换计价依据</legend>{"".join(controls)}</fieldset>
+  <span>原价按 6 米，增减每米 450 元。</span>
+ </div>
+ <p class="lesson-note">改动门洞的计价方式，核对展墙、排序和总额。运输费应始终增加 {amounts["T-21"]} 元。</p>
+</section>"""
+
+
+def capped_wall(full, adjusted, freight):
+    """Hold the inputs still. Change only the cap hiding a missed deduction."""
+    states = []
+    for i, cap in enumerate((adjusted, None)):
+
+        def billed(charge):
+            return min(cap, charge) if cap is not None else charge
+
+        rows = []
+        for title, charge in (("正确扣除门洞", adjusted), ("漏扣门洞", full)):
+            paid = billed(charge)
+            rows.append(
+                f'<div class="fee-row"><span>{title}</span>'
+                f'<div class="fee-rail" aria-hidden="true">'
+                f'<i style="width:{charge / full:.3%}"></i>'
+                f'<b style="width:{paid / full:.3%}"></b></div>'
+                f"<strong>{paid:,} 元</strong></div>"
+            )
+        delta = billed(full) - billed(adjusted)
+        insight = (
+            f"相差 {delta:,} 元。只改上限，就能发现漏扣的 2 米门洞。"
+            if delta
+            else "两次结果相同。上限挡住了错误，试试取消封顶。"
+        )
+        states.append(
+            f'<div class="fee-pair" data-bill="{i}">{"".join(rows)}'
+            f'<p class="lesson-note">{insight}</p></div>'
+        )
+    return f"""
+<section class="lesson cap-demo">
+ <div class="lesson-head"><h2>金额算对了，规则就生效了吗？</h2><small>功能验收 · 虚构对照</small></div>
+ <div class="wall-choice">
+  <fieldset class="segment"><legend class="sr">改变展墙增费上限</legend>
+   <label><input type="radio" name="cap" value="0" checked>封顶 {adjusted:,} 元</label>
+   <label><input type="radio" name="cap" value="1">取消封顶</label>
+  </fieldset>
+  <span>新增 3 米，门洞 2 米，每米 450 元</span>
+ </div>
+ <div class="fee-chart" aria-live="polite">
+  <div class="fee-key">展墙增费 <span>实计金额</span><span>被上限截去</span></div>
+  {"".join(states)}
+ </div>
+ <p class="lesson-note">运输费始终增加 {freight:,} 元。抽查这项，确认展墙的计价规则没有影响其他项目。</p>
+</section>"""
+
+
 def manual():
     choices = []
     pages = []
@@ -210,8 +324,10 @@ def manual():
                 )
                 platforms = f'<fieldset class="segment"><legend class="sr">目标平台</legend>{labels}</fieldset>'
             detail = "".join(request(key, p) for p in variants)
+            if key in {"new", "product"}:
+                detail = exhibit(key) + detail
             if key == "assess":
-                detail += adoption()
+                detail = adoption() + detail
             pages.append(
                 f'<article class="chapter" id="chapter-{key}"><div class="chapter-title"><h1>{title}</h1>{platforms}</div>{detail}</article>'
             )
@@ -232,21 +348,31 @@ def adoption():
 
     options = []
     figures = []
-    samples = [(2, 4, "2 笔"), (4, 4, "4 笔"), (5, 4, "5 笔"), (5, 5, "5 笔，逐笔复核")]
-    scale = max(max(6 * uses, 8 + per * uses) for uses, per, _ in samples)
+    samples = [
+        (2, 4, "2 笔"),
+        (3, 4, "3 笔"),
+        (5, 4, "5 笔，已有模板"),
+        (5, 5, "5 笔，逐笔复核"),
+    ]
+    # Last case reuses the previous setup example. The first compares a
+    # slower per-item shortcut requiring no initial mapping.
+    scale = max(
+        max(6 * uses + 15, 8 * uses, 8 + per * uses) for uses, per, _ in samples
+    )
     for i, (uses, per, label) in enumerate(samples):
         trial = {
             "metric": "steps",
             "before": 6,
+            "alternatives": [{"before": 8, "setup": 0}],
             "switching": {
                 "uses": uses,
-                "before_setup": 0,
+                "before_setup": 15 if i < 2 else 0,
                 "after_setup": 8,
                 "basis": "虚构教学示例，字段映射仅在本批复用",
             },
         }
         calc = switching_estimate(trial, per)
-        saved = calc["net_saved"]
+        saved = calc["best_net_saved"]
         verdict = (
             f"省 {saved} 步"
             if saved > 0
@@ -254,7 +380,11 @@ def adoption():
             if saved == 0
             else f"多 {abs(saved)} 步"
         )
-        if per > 4:
+        if not i:
+            cue = f"与原流程比省了 {calc['net_saved']} 步。现成捷径同样只需 {calc['best_total']} 步，这一批先用捷径。"
+        elif i == 1:
+            cue = f"只增加一笔，新工具用 {calc['after_total']} 步，首次胜过最快的现成做法。"
+        elif per > 4:
             cue = f"每笔多核对一步。按同样的条件，到第 {calc['first_saving_use']} 笔才会省步骤。"
         elif saved > 0:
             cue = "这批可以省两步。若接手人还要复核每一笔呢？"
@@ -266,7 +396,8 @@ def adoption():
         )
         bars = []
         for caption, amount, setup, each in (
-            ("原做法", calc["before_total"], 0, 6),
+            ("原流程", calc["before_total"], trial["switching"]["before_setup"], 6),
+            ("现成捷径", 8 * uses, 0, 8),
             ("新工具", calc["after_total"], 8, per),
         ):
             formula = (f"{setup} + " if setup else "") + f"{each} × {uses}"
@@ -283,7 +414,7 @@ def adoption():
     return (
         f'<section class="adoption"><div class="lesson-head"><h2>每笔少两步，值得换吗？</h2>'
         "<small>选题推演 · 虚构例子</small></div>"
-        "<p>原做法每笔 6 步。新工具每笔 4 步，第一次要先花 8 步设置字段。</p>"
+        "<p>原流程每笔 6 步，捷径每笔 8 步。新工具需设置 8 步，再逐笔处理。前两组原流程需设置 15 步，后两组原流程可复用模板，免去这笔设置。</p>"
         f'<fieldset class="segment"><legend class="sr">选择这批的工作量</legend>{"".join(options)}</fieldset>'
         f'<div aria-live="polite">{"".join(figures)}</div></section>'
     )
@@ -310,16 +441,22 @@ def wave_mark():
     )
 
 
-def fees():
-    rows = json.loads(ui.asset("changes.json"))["specimen"]["panels"]["差额"][1:]
+def fees(changed=False):
+    data = json.loads(ui.asset("changes.json"))["specimen"]
+    rows = data["panels"]["差额"][1:]
     scale = max(abs(int(row[1])) for row in rows)
+    if changed:
+        updates = {
+            key: v for area, key, _, v in data["change"]["cells"] if area == "差额"
+        }
+        rows = [(key, updates.get(key, value)) for key, value in rows]
     return "".join(
         f'<div><span>{e(key)}</span><i><b style="width:{abs(int(v)) / scale * 50:.1f}%" class="{"plus" if int(v) > 0 else "minus"}"></b></i><strong>{e(v)}</strong></div>'
-        for key, v in rows[:4]
+        for key, v in rows
     )
 
 
-def examples(cap, changes):
+def examples(cap, changes, path):
     pictures = (
         (
             cap,
@@ -331,7 +468,18 @@ def examples(cap, changes):
             changes,
             "改稿与费用",
             "先找增费最多的一项。扣除门洞后，换成哪一项？",
-            f'<div class="fees" aria-hidden="true">{fees()}</div>',
+            f'<div class="fees initial" aria-hidden="true">{fees()}</div>'
+            f'<div class="fees revised" aria-hidden="true">{fees(True)}</div>',
+        ),
+        (
+            path,
+            "笔迹与留白",
+            "保留同一张图，换一种接续方式。哪段连线会划过留白区？",
+            '<div class="pen" aria-hidden="true"><svg viewBox="0 0 268 115">'
+            '<circle cx="134" cy="58" r="29" fill="#ea974023" stroke="#ad6415" stroke-width="1.7"/>'
+            '<path d="M95 58H173" stroke="#a85215" stroke-width="2" stroke-dasharray="5 4"/>'
+            '<path d="M23 94 62 31 95 58 M173 58 212 19 251 97" fill="none" stroke="#3f435f" stroke-width="3" stroke-linejoin="round"/>'
+            '<g fill="#fff" stroke="#3f435f" stroke-width="2.5"><circle cx="95" cy="58" r="4"/><circle cx="173" cy="58" r="4"/></g></svg></div>',
         ),
     )
     cards = "".join(
@@ -339,20 +487,22 @@ def examples(cap, changes):
         f"<div><h3>{title}{icon('arrow-up-right', 17)}</h3><p>{copy}</p></div></a>"
         for path, title, copy, pic in pictures
     )
-    return f'<aside class="examples"><h2>交互评审示例</h2>{cards}<small>两组虚构数据，仅用于演示布局和取舍。</small></aside>'
+    return f'<aside class="examples"><h2>交互评审示例</h2>{cards}<small>三组虚构数据，仅用于演示布局和取舍。</small></aside>'
 
 
 def render(folder, blind):
     from visual_report import preview, publish
 
     target = local_folder(Path.cwd() / folder)
-    cap, changes = (preview(target, key, blind) for key in ("captions", "changes"))
+    cap, changes, path = (
+        preview(target, key, blind) for key in ("captions", "changes", "path")
+    )
     nav, content, rules = manual()
     extra = f'<span class="id-tag">{icon("lock-keyhole", 15)}离线导览</span><span class="sep"></span>'
-    head = ui.topbar("软著产品设计与交付", badge="V5.1", extra=extra)
+    head = ui.topbar("软著产品设计与交付", badge="V6.0", extra=extra)
     main = (
         f'<main class="tour"><nav aria-label="选择本次委托">{nav}</nav><div class="content">'
-        f'<div class="routes">{content}</div>{examples(cap, changes)}</div></main>'
+        f'<div class="routes">{content}</div>{examples(cap, changes, path)}</div></main>'
     )
     html = ui.document(
         "软著产品设计与交付 · 使用导览",

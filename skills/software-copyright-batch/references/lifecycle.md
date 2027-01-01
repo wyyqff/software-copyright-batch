@@ -95,6 +95,8 @@ python -B scripts/flow.py diagnose $W --id alpha --trusted
 python -B scripts/flow.py checklist $W --id alpha --init
 ```
 
+场景多、复用旧计划或怀疑某个规则没有测到时，先运行 `flow probe $W --id alpha --plan-only`。它会读取清单、核对输入文件及场景，返回 `run: false`、能力数、场景数、断言数、窗口数和最多四条重点提示。可同时加 `--design` 核对标题。此命令不启动软件，不覆盖截图和回执，不计为实测。若两条规则会互相掩盖，用[已有场景的一对结果](capabilities.md)拆开比较。普通回放也会给出提示，无须每次都预检。
+
 计划附设计说明或合订时，采图改用 `flow probe $W --id alpha --design`。它先读取入口，按交付规则核对第一个 `<title>` 是否为软件全称、空格和版本。页面内可保留简称。标题不一致会在启动浏览器或改写旧截图之前停止，修正入口后再采集。已有单项实测且不改入口时无需重复采图，最终交付仍独立核对。
 
 `probe` 在 1440×900 和 1024×576 两个逻辑窗口回放所有状态，后者模拟 150% 像素比。旧 V3 计划沿用六组。`diagnose` 另测初始窄屏和阅读设置，结合[界面](ui-review.md)、[手册](manual-review.md)与研究。浏览器模拟无法证明原生系统缩放。按产品目标另测关键窗口，修复问题再更新图片。

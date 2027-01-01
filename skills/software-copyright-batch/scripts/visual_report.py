@@ -1,4 +1,4 @@
-"""Offline layout studio and real screenshot review. No scripts or remote requests."""
+"""Offline layout studio and real screenshot review. Local images, no remote requests."""
 
 from hashlib import sha256
 from html import escape as e
@@ -83,7 +83,20 @@ def miniature(ctx, area, w, h, kind, source=None):
             f'<circle cx="{x:.3f}" cy="{y:.3f}" r="1.25" fill="var(--stripe)"/>'
             for x, y, _ in nodes
         )
-        return f'<path d="{strokes}" fill="none" stroke="var(--stripe)" stroke-width="1.3"/>{dots}'
+        overlay = views.path_layers(
+            item,
+            rows,
+            ctx.extent(area),
+            w,
+            h,
+            3,
+            revised=source is ctx.changed.get(area),
+            compact=True,
+        )
+        return (
+            overlay
+            + f'<path d="{strokes}" fill="none" stroke="var(--stripe)" stroke-width="1.3"/>{dots}'
+        )
     if kind == "timeline":
         peaks = item.get("peaks", [])
         count = max(1, min(len(peaks), int((w - 6) / 1.45)))
@@ -460,7 +473,50 @@ def platform_labels(case, scope):
     )
 
 
-def pictures(base, case, rows, states):
+def reel():
+    """Read original images lazily. No field values, input steps or selectors."""
+    return f"""
+<dialog class="reel" aria-labelledby="reel-label">
+ <div class="reel-bar">
+   <div class="reel-title">{icon("panels-top-left")}<h2 id="reel-label">逐帧核对</h2><span id="reel-number"></span></div>
+   <div class="reel-tools">
+    <button id="reel-width" class="btn" type="button"></button>
+    <button id="reel-scale" class="btn" type="button" aria-pressed="false">{icon("maximize-2", 16)}原尺寸</button>
+    <button id="reel-close" class="btn" type="button" aria-label="关闭逐帧核对" autofocus>{icon("x", 18)}</button>
+   </div>
+ </div>
+ <div class="reel-body">
+  <div class="reel-index" role="group" aria-label="选择要检查的画面"></div>
+  <div class="reel-stage">
+   <div class="reel-data"><strong id="reel-scene"></strong><span id="reel-summary"></span></div>
+   <div class="reel-screen" tabindex="0" role="region" aria-label="截图，可滚动查看原尺寸">
+    <div class="reel-image"></div>
+   </div>
+   <div class="reel-controls">
+     <div class="group"><button id="reel-back" type="button" class="btn">上一幕</button>
+     <button id="reel-next" type="button" class="btn">下一幕</button></div>
+     <div class="group"><button id="reel-pin" type="button" class="btn">{icon("layers", 16)}设为参照</button>
+     <button id="reel-peek" type="button" aria-pressed="false" class="btn" disabled>切到参照</button></div>
+   </div>
+   <p class="reel-status" role="status"></p>
+  </div>
+ </div>
+</dialog>"""
+
+
+def scene_hints(scenes):
+    """Business names are useful navigation. Never echo actions or assertion values."""
+    result = []
+    for scene in scenes:
+        items = list(dict.fromkeys(scene.get("features", [])))
+        summary = "、".join(items)
+        if not summary and scene.get("visual_only"):
+            summary = "界面状态"
+        result.append(summary)
+    return result
+
+
+def pictures(base, case, rows, states, hints):
     prefix = case.relative_to(base).as_posix()
     out = []
     for i, (title, paths) in enumerate(rows, 1):
@@ -482,15 +538,18 @@ def pictures(base, case, rows, states):
             )
         label = states.get(paths[0][1].removeprefix("images/"))
         tag = " data-phase" if label else ""
+        hint = (
+            f'<p class="jobs">{e(hints[i - 1])}</p>' if hints and hints[i - 1] else ""
+        )
         caption = f'<span class="phase">{e(label)}</span>' if label else ""
         out.append(
-            f'<section id="scene-{i}"{tag}><h2><b>{i:02}</b><span>{e(title)}</span>{caption}</h2>'
+            f'<section id="scene-{i}"{tag}><h2><b>{i:02}</b><span>{e(title)}</span>{caption}</h2>{hint}'
             f'<div class="{layout}">{"".join(figures)}</div></section>'
         )
     return "".join(out)
 
 
-def gallery(base, case, rows, platform, states=None):
+def gallery(base, case, rows, platform, states=None, hints=None):
     """A contact sheet and a scene index over the exact same verified files."""
     modes = (
         [("single", "逐场查看", "eye"), ("wide", "全部总览", "layout-grid")]
@@ -517,6 +576,7 @@ def gallery(base, case, rows, platform, states=None):
             f'<input id="story" type="checkbox">{icon("eye", 17)}隐去说明</label>'
         )
         control = f'<div class="group">{control}{story}</div>'
+    start = f'<button type="button" id="reel-open" class="btn" hidden>{icon("scan", 16)}逐帧核对</button>'
     nav = []
     for i, (title, paths) in enumerate(rows, 1):
         tag = " data-phase" if paths[0][1].removeprefix("images/") in states else ""
@@ -524,10 +584,10 @@ def gallery(base, case, rows, platform, states=None):
             f'<a href="#scene-{i}"{tag}><b>{i:02}</b><span>{e(title)}</span></a>'
         )
     return (
-        f'<div class="tools"><fieldset class="segment"><legend class="sr">查看方式</legend>{"".join(items)}</fieldset>{control}</div>'
+        f'<div class="tools"><fieldset class="segment"><legend class="sr">查看方式</legend>{"".join(items)}</fieldset>{control}{start}</div>'
         f'<p class="story-hint">看完四张图，能说出改了哪一项、哪里被拒绝、纠正后从哪继续吗？再打开说明核对。</p>'
         f'<div class="contact"><nav aria-label="实图索引"><h2>场景目录</h2>{"".join(nav)}</nav>'
-        f'<div class="views">{pictures(base, case, rows, states)}</div></div>'
+        f'<div class="views">{pictures(base, case, rows, states, hints)}</div></div>{reel()}'
     )
 
 
@@ -577,7 +637,7 @@ def identity_proof(plan):
     card = (
         f'<details class="tradeoffs palette"><summary>{icon("palette")}项目用色与排版{icon("chevron-down", 16)}</summary>'
         f"<div><ul>{swatches}</ul><p>{note}</p><p>{'　'.join(order)}</p>"
-        f"{space}<small>试排使用本机可用字体。色彩比值只对应指定的四组纯色，成品的主题、缩放与控件状态另核。</small></div></details>"
+        f"{space}<small>试排使用本机可用字体。色彩比值只对应指定的四组纯色，成品的主题、缩放与控件状态另核。</small>{art.role_preview(plan)}</div></details>"
     )
     control = (
         f'<label class="tool" title="切换当前样片的项目样式与中性样式">'
@@ -645,7 +705,7 @@ def preview(folder, sample, blind, *, source=None, images=None, task=None):
         visual = data.get("visual", data)
     else:
         sample = sample or "captions"
-        need(sample in {"captions", "changes"}, "未知的预览样片")
+        need(sample in {"captions", "changes", "path"}, "未知的预览样片")
         visual = json.loads(ui.asset(f"{sample}.json"))
     raw, _ = layout_page(
         visual,
@@ -697,7 +757,8 @@ def sheet(base, plan, case, layout, platform, *, blind=False):
         order, observed = visual_plan._evidence(scenes)
         states = state_labels(observed, order)
     name = cfg["name"]
-    body = gallery(base, case, rows, platform, states)
+    hints = None if platform else scene_hints(scenes)
+    body = gallery(base, case, rows, platform, states, hints)
 
     tag = flow.hash_data(evidence)[:12]
     top = ui.topbar(
@@ -713,7 +774,8 @@ def sheet(base, plan, case, layout, platform, *, blind=False):
     page = ui.document(
         "界面核对 · " + name,
         top + content,
-        css=ui.asset("gallery.css"),
+        css=ui.asset("gallery.css") + ui.asset("reel.css"),
         body_class="screens",
+        script_file="reel.js",
     )
     return publish(base, f"界面核对-{plan.name}", page)

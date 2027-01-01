@@ -34,6 +34,62 @@ python -B scripts/flow.py art $W --id alpha --platform windows
 - 颜色用不透明六位十六进制。按 [WCAG 普通文本](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)核对正文与工作面、错误文字与工作面、主操作文字与底色，三组至少 4.5∶1。按[非文字对比](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)核对焦点外框与相邻工作面，至少 3∶1。按[相对亮度](https://www.w3.org/WAI/WCAG22/Techniques/general/G18.html)原值判断，显示时才舍入。焦点框若紧贴其他颜色，须另看实际背景、选中态和控件边界。
 - `font` 填单个本机字体名，限 100 个字符内的文字、数字、空格、短横线和下划线。`size / line / gap / radius` 为字号、行高、组内间距和控件圆角半径，均用 0 至 4096 的整数。字号大于零，行高不小于字号。字号与间距仍须用目标设备的中文长句和缩放验证。
 
+## 让同一套字阶在不同任务里各有侧重
+
+先在主工作区选一行正文、一项需要读准的数字和一次容易漏看的警告。参照 [Impeccable 的操作界面建议](https://github.com/pbakaus/impeccable/blob/main/skill/reference/operate.md)让高频阅读的字号接近，给真正影响判断的量留出层次。按 [UI UX Pro Max 的全局规范和页面差异做法](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill#readme)，先定义共用角色，再仅为用途不同的页面覆盖必要值。
+
+例如校对展陈费用时，工作台要让待复核的差额先被看见，交接页则要让接收方看清项目名称和依据。可在已有 `visual.identity` 的 `visual` 内加以下可选的 `roles` 对象。例中 `visual.pages` 依次列出“核价工作台”“导出核验”。只需要强调一项时，保留对应的 `type` 或 `states` 即可。
+
+```json
+{
+  "type": {
+    "title": {"size": 24, "line": 32, "weight": 700},
+    "heading": {"size": 17, "line": 24, "weight": 600},
+    "metric": {"size": 26, "line": 34, "weight": 600},
+    "caption": {"size": 14, "line": 21, "weight": 400}
+  },
+  "states": {
+    "warning": {"ink": "#804408", "fill": "#FFF3DB", "label": "需要核对"},
+    "success": {"ink": "#145A47", "fill": "#E7F7F0", "label": "已完成"}
+  },
+  "pages": {
+    "导出核验": {
+      "type": {"metric": {"size": 20, "line": 28}},
+      "states": {"warning": {"label": "复核明细", "fill": "#FFF9E9"}}
+    }
+  }
+}
+```
+
+- 共用字阶可设 `title` 页面标题、`heading` 分组标题、`metric` 关键数值、`caption` 辅助说明。均沿用 `identity.font`。字号和行高用正整数，行高不小于字号，字重选 400、500、600 或 700。关键数值启用等宽数字，字体支持情况须在目标设备确认。
+- 状态可设 `selected / warning / success / error / info`。每项给出 `ink` 文字色、`fill` 底色和不超过 36 字的短标签。每对纯色按未舍入的 4.5∶1 校验。依据 [WCAG 用色原则](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html)，状态同时用标记和文字表达。标签写当前实际状态，具体对象、待改值和改正办法紧随其后。
+- `pages` 只引用已列出的页面和已定义的角色。局部修改与共用值合并后再检查。例如只把字放大到超过继承的行高，导出会要求一起修正行高。未改动的角色沿用共用定义。页面序号按 `visual.pages` 的顺序生成，页面增删或重排后请按新版 `DESIGN.md` 核对接入点。
+
+**网页。** 引入 `tokens.css`。像下例一样在页面根容器放 `.scb-page-2`，字号和配色由子项继承。状态标记来自样式，实际文字写入正文。动态更新时让辅助技术也能读到新文字。
+
+```html
+<section class="scb-page-2">
+  <h2 class="scb-heading">本次增费</h2>
+  <p class="scb-metric">450.00 元</p>
+  <p class="scb-warning" role="status">复核明细　门洞宽度已扣除，请确认墙面长度。</p>
+</section>
+```
+
+**Windows。** 合并 `Tokens.xaml` 后，`TextBlock` 引用对应样式。选中页面明确引用该页的覆盖项，其余项使用共用资源。状态由 `Label`、`Ink`、`Fill` 一起使用。参考 [WinUI 资源字典](https://learn.microsoft.com/en-us/windows/apps/develop/platform/xaml/xaml-resource-dictionary)和[行高策略](https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.linestackingstrategy)。
+
+```xml
+<StackPanel>
+  <TextBlock Style="{StaticResource ScbHeading}" Text="本次增费"/>
+  <TextBlock Style="{StaticResource ScbPage2Metric}" Text="450.00 元"/>
+  <Border Background="{StaticResource ScbPage2WarningFill}">
+    <TextBlock Foreground="{StaticResource ScbPage2WarningInk}"
+               Text="{StaticResource ScbPage2WarningLabel}"/>
+  </Border>
+</StackPanel>
+```
+
+**实物对照。** 非盲选评审页展示共用角色和每页差异，示范数字仅用于检查负号、小数点和等宽数字。把相同的真实任务放进主页面与最弱的一页，各看一次长标题、最大数值、错误和恢复。弹窗、菜单和通知可能渲染到容器之外，检查是否丢失局部主题或被遮住。[Ant Design 的主题说明](https://ant.design/docs/react/customize-theme/)列出了静态消息和对话框的上下文差异。样式文件和试排图不能证明成品已使用这些值。
+
 ## 用同一笔材料试排
 
 在有 `identity` 和已完成取舍的 `visual --layout` 评审页，切换右上角“项目样式”。先看主操作底色是否压过了待核内容，再看长句、金额、负号和编号的断行。下方“项目用色与排版”列出本项目的六色、实际指定的数值和四组对比度。盲评不带这组样式或结论。

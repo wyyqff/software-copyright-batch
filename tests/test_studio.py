@@ -129,11 +129,16 @@ class ReviewStudio(unittest.TestCase):
             page = guide.read_text("utf-8")
             self.assertEqual(set(tour.PROMPTS), set(route.GOALS) | {"product"})
             self.assertIn("第 9 笔", page)
+            self.assertIn("相差 900 元", page)
+            self.assertIn("两次结果相同", page)
             links = {
                 folder / unquote(link)
                 for link in re.findall(r'<a class="example" href="([^"]+)"', page)
             }
-            self.assertEqual(len(links), 2)
+            self.assertEqual(len(links), 3)
+            self.assertTrue(
+                any('class="path-range"' in p.read_text("utf-8") for p in links)
+            )
             self.assertEqual(set(folder.iterdir()), links | {guide})
             self.assertTrue(all(p.suffix == ".html" and p.is_file() for p in links))
 

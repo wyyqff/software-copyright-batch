@@ -661,7 +661,23 @@ def inputs(base, plan, case):
     return cfg, root, scenes, files, fingerprint
 
 
-def probe(base, plan, case, *, design=False):
+def probe_brief(spec, scenes):
+    """Summarise a checked plan, without echoing values, selectors or uploaded data."""
+    import capabilities
+
+    modern = spec.get("edition") == 4
+    notes = capabilities.depth_review(spec, scenes) if modern else []
+    return {
+        "run": False,
+        "scenes": len(scenes),
+        "features": len(spec["features"]),
+        "checks": sum(len(s["checks"]) for s in scenes),
+        "windows": len(windows(edition=spec.get("edition", 3))),
+        "advice": notes,
+    }
+
+
+def probe(base, plan, case, *, design=False, plan_only=False):
     need(case.is_dir(), "请先 prepare")
     cfg, root, scenes, files, stamp = inputs(base, plan, case)
     if design:
@@ -670,6 +686,11 @@ def probe(base, plan, case, *, design=False):
 
         entry = checked(root, cfg["entry"])
         scope_review.entry_title(entry.read_text(encoding="utf-8-sig"), cfg)
+    brief = probe_brief(load(checked(plan, "spec.json")), scenes)
+    if plan_only:
+        return brief
+    for line in brief["advice"]:
+        print("实测建议", line)
     save(case / "probe.json", dict(stamp=None, status="pending"))
     evidence = replay(root, cfg["entry"], scenes, case, **replay_args(plan, scenes))
     need(inputs(base, plan, case)[-1] == stamp, "测试期间输入变化")
@@ -990,7 +1011,7 @@ def main():
         epilog="""从这一行开始
   首次使用       guide [new|upgrade|materials|…]     查看委托范围与每步结果
   继续原工作     next 工作区 --only 项目代号        只读查一项的下一步
-  先看界面       preview 输出目录 --tour            中文导览与两份交互示例
+  先看界面       preview 输出目录 --tour            中文导览与三份交互示例
 
 按目的查命令
   借鉴成熟方法   methods
@@ -1018,12 +1039,12 @@ def main():
     )
     source = preview.add_mutually_exclusive_group()
     source.add_argument(
-        "--tour", action="store_true", help="生成使用导览，附两份独立评审示例"
+        "--tour", action="store_true", help="生成使用导览，附三份独立评审示例"
     )
     source.add_argument(
         "--sample",
-        choices=("captions", "changes"),
-        help="虚构样片。默认字幕与音轨，changes 看改稿与费用",
+        choices=("captions", "changes", "path"),
+        help="虚构样片。默认字幕与音轨，changes 看改稿费用，path 看分段与范围",
     )
     source.add_argument(
         "--input",
@@ -1204,6 +1225,11 @@ def main():
                 "--history", type=Path, help="只读导入已授权的产品特征数组"
             )
         if cmd == "probe":
+            sub.add_argument(
+                "--plan-only",
+                action="store_true",
+                help="只读预检场景、结果和对照关系，不启动软件或写入回执",
+            )
             sub.add_argument(
                 "--design", action="store_true", help="采图前按设计交付规则核对网页标题"
             )
@@ -1414,7 +1440,12 @@ def main():
                             import capabilities
 
                             print(capabilities.build_order(spec))
-                        warnings = research_review.review(base, key)["findings"]
+                        warnings = list(research_review.review(base, key)["findings"])
+                        if spec.get("method") == "4.1":
+                            warnings.extend(
+                                {"code": "深度", "where": "能力规划", "advice": note}
+                                for note in capabilities.depth_review(spec)
+                            )
                         for flag in warnings:
                             print(flag["code"], flag["where"], flag["advice"])
                     next_step = (
@@ -1428,6 +1459,10 @@ def main():
                     prepare(base, plan, args.root)
                 message = "填写 project.json 和 scenes.json"
             elif args.cmd == "probe":
+                if args.plan_only:
+                    brief = probe(base, plan, case, design=args.design, plan_only=True)
+                    print(json.dumps(brief, ensure_ascii=False, indent=2))
+                    return 0
                 with batch.writer(plan):
                     message = probe(base, plan, case, design=args.design)
             elif args.cmd == "checklist":

@@ -274,17 +274,63 @@ def _switching_scope(trial):
     return uses, old, new
 
 
-def step_target(trial, before=None):
+def _batch_costs(trial):
+    """Keep every path's own setup and unit cost. Index 0 is the incumbent."""
+    yield trial["before"], trial["switching"]["before_setup"]
+    for other in trial.get("alternatives", []):
+        yield other["before"], other.get("setup")
+
+
+def _best_batch(trial, uses):
+    return min(
+        (setup + uses * unit, index)
+        for index, (unit, setup) in enumerate(_batch_costs(trial))
+        if setup is not None
+    )
+
+
+def _saving_window(paths, new, after):
+    """Intersect strict savings in positive integer batch sizes, not just today's winner."""
+    first, last = 1, None
+    for unit, setup in paths:
+        if setup is None:
+            continue
+        # new + n * after < setup + n * unit. Ties at either end are excluded.
+        if unit > after:
+            first = max(first, (new - setup) // (unit - after) + 1)
+        elif unit < after:
+            cap = (setup - new - 1) // (after - unit)
+            last = cap if last is None else min(last, cap)
+        elif new >= setup:
+            return None, None, False
+    if last is not None and first > last:
+        return None, None, False
+    # If the new path beats a rival's unit cost alone at the first candidate,
+    # the gap can only increase. Otherwise an unknown setup could change it.
+    incomplete = any(
+        setup is None and first * unit <= new + first * after for unit, setup in paths
+    )
+    return first, last, incomplete
+
+
+def step_target(trial, before=None, *, batch_limit=None):
     """Keep the per-item goal and require a strict saving over the evidenced batch."""
-    gain = trial["gain"]
+    base = trial["before"] if before is None else before
+    target = base - trial["gain"]
     scope = _switching_scope(trial)
     if scope:
         uses, old, new = scope
-        gain = max(gain, (new - old) // uses + 1)
-    return (trial["before"] if before is None else before) - gain
+        best, _ = _best_batch(trial, uses)
+        # Siblings share their declared baseline setup and batch size. The
+        # separate bound may come from another, fully priced alternative.
+        best = min(best, old + uses * base)
+        if batch_limit is not None:
+            best = min(best, batch_limit)
+        target = min(target, (best - new - 1) // uses)
+    return target
 
 
-def switching_estimate(trial, after):
+def switching_estimate(trial, after, *, group_paths=()):
     """Project a per-item count. One-time setup is outside that count on both paths."""
     scope = _switching_scope(trial)
     if not scope:
@@ -292,21 +338,56 @@ def switching_estimate(trial, after):
     uses, old, new = scope
     before_total = old + uses * trial["before"]
     after_total = new + uses * after
-    saving = trial["before"] - after
-    if saving > 0:
-        first = max(1, (new - old) // saving + 1)
-    else:
-        first = 1 if old + saving > new else None
-    setup_limit = before_total - uses * after - 1
-    return dict(
+    paths = group_paths or tuple(_batch_costs(trial))
+    first, last, incomplete = _saving_window(paths, new, after)
+    best, index = _best_batch(trial, uses)
+    setup_limit = min(
+        setup + uses * (unit - after) - 1 for unit, setup in paths if setup is not None
+    )
+    estimate = dict(
         estimated=True,
         uses=uses,
         before_total=before_total,
         after_total=after_total,
         net_saved=before_total - after_total,
-        first_saving_use=first,
+        first_saving_use=None if incomplete else first,
         max_after_setup=setup_limit if setup_limit >= 0 else None,
     )
+    if len(paths) > 1:
+        estimate.update(
+            last_saving_use=None if incomplete else last,
+            saving_window_incomplete=incomplete,
+        )
+    if incomplete:
+        estimate.update(known_first_saving_use=first, known_last_saving_use=last)
+    if trial.get("alternatives"):
+        unresolved = []
+        for i, other in enumerate(trial["alternatives"], 1):
+            if "setup" in other:
+                continue
+            per_batch = uses * other["before"]
+            # The unknown setup is non-negative. Only investigate it when
+            # it can change which path wins, never impute a zero setup.
+            if per_batch >= best:
+                continue
+            unresolved.append(
+                dict(
+                    alternative=i,
+                    max_setup_to_beat_best=best - per_batch - 1,
+                    max_setup_to_erase_saving=(
+                        after_total - per_batch
+                        if per_batch <= after_total < best
+                        else None
+                    ),
+                )
+            )
+        estimate.update(
+            best_total=best,
+            best_alternative=index or None,
+            best_net_saved=best - after_total,
+            unresolved=unresolved,
+        )
+    return estimate
 
 
 def measured(trial, after):
@@ -339,6 +420,10 @@ def commitment(brief, selected):
     fixed = agreement(trial)
     if "switching" in trial:
         fixed["switching"] = trial["switching"].copy()
+        # Legacy agreements did not carry alternatives. Freeze the comparison
+        # only when a plan opts into explicitly priced alternative setups.
+        if any("setup" in other for other in trial.get("alternatives", [])):
+            fixed["alternatives"] = [other.copy() for other in trial["alternatives"]]
     if brief.get("method") == "4.1":
         topic = next(t for t in brief["topics"] if t["name"] == selected)
         fixed.update(
@@ -366,7 +451,7 @@ def check_context(name, trial, sources):
     for other in alternatives:
         need(
             isinstance(other, dict)
-            and set(other) == {"peer", "url", "before"}
+            and set(other) - {"setup"} == {"peer", "url", "before"}
             and useful(other["peer"])
             and isinstance(other["url"], str)
             and sources.get(other["url"]) in {"industry", "failure", "github"},
@@ -380,10 +465,19 @@ def check_context(name, trial, sources):
             and (trial["metric"] != "blocked" or value <= 1),
             f"替代方案基线须符合同题指标的整数范围 {name}",
         )
-        need(
-            trial["before"] <= value,
-            f"请改用损失最小的可行替代方案作为基线后重新比较 {name}",
-        )
+        if "setup" in other:
+            need(
+                trial["metric"] == "steps"
+                and "switching" in trial
+                and type(other["setup"]) is int
+                and other["setup"] >= 0,
+                f"替代方案 setup 仅用于 switching 整批对照，填非负整数步数 {name}",
+            )
+        if "switching" not in trial:
+            need(
+                type(trial["before"]) is int and trial["before"] <= value,
+                f"请改用损失最小的可行替代方案作为基线后重新比较 {name}",
+            )
 
 
 def similar_problems(brief, focus):
@@ -411,9 +505,9 @@ def similar_problems(brief, focus):
                 yield [name, nearest]
 
 
-def preview_notes(brief, ranked, routes, best_baseline, pending):
+def preview_notes(brief, ranked, routes, best_baseline, pending, best_batch):
     """Explain the actual shortlist. No extra ranking or copy of raw samples."""
-    from research_review import eligible, pivotal_scores
+    from research_review import eligible, pivotal_scores, trial_mismatches
 
     tested = eligible({"ranking": ranked})
     best = tested[0] if tested and not pending else None
@@ -424,7 +518,13 @@ def preview_notes(brief, ranked, routes, best_baseline, pending):
     else:
         status = "revise" if brief.get("fixed") else "research"
     card = dict(next=status, pending=list(pending), recommended=best, candidates=[])
+    paths = {}
+    for name, (group, _, _) in routes.items():
+        trial = brief["trials"][name]
+        if "switching" in trial:
+            paths.setdefault(group, []).extend(_batch_costs(trial))
     if brief.get("method") == "4.1":
+        card["trial_mismatches"] = list(trial_mismatches(brief, ranked))
         card["similar_problems"] = list(
             similar_problems(brief, [*pending, *tested[:SHORTLIST]])
         )
@@ -444,18 +544,28 @@ def preview_notes(brief, ranked, routes, best_baseline, pending):
                 margin=trial["before"] - trial["after"] - trial["gain"],
             )
             if "switching" in trial:
-                item["switching"] = switching_estimate(trial, trial["after"])
+                item["switching"] = switching_estimate(
+                    trial, trial["after"], group_paths=paths[routes[name][0]]
+                )
             if brief.get("method") == "4.1":
                 group, _, overlap = routes[name]
                 strongest = best_baseline[group]
-                limit = step_target(trial, strongest)
+                whole = best_batch.get(group)
+                limit = step_target(trial, strongest, batch_limit=whole)
                 item.update(
                     alternatives=len(trial.get("alternatives", [])),
                     best_before=strongest,
                     target=limit,
                     attainable=limit >= (1 if trial["metric"] == "steps" else 0),
                 )
-                if strongest != trial["before"]:
+                if whole is not None:
+                    comparison = item["switching"]
+                    local = comparison.get("best_total", comparison["before_total"])
+                    if whole < local:
+                        item["group_best_total"] = whole
+                if strongest != trial["before"] or (
+                    whole is not None and whole < item["switching"]["before_total"]
+                ):
                     # Never turn this arithmetic into an observed experiment.
                     item["recompare"] = True
                 if overlap:
@@ -488,6 +598,7 @@ def qualify(brief, ranked, peers, *, preview=False, explain=False, prior_problem
     experiments = {}
     measured_routes = {}
     best_baseline = {}
+    best_batch = {}
     for row in ranked:
         name = row["name"]
         group = siblings.get(name, name)
@@ -535,9 +646,12 @@ def qualify(brief, ranked, peers, *, preview=False, explain=False, prior_problem
             and sources.get(trial["url"]) in {"industry", "failure", "github"},
             f"对照需引用已读过的同行原文 {name}",
         )
-        better = measured(trial, trial["after"])
         if brief.get("method") == "4.1":
             check_context(name, trial, sources)
+        better = measured(trial, trial["after"])
+        if scope := _switching_scope(trial):
+            total, _ = _best_batch(trial, scope[0])
+            best_batch[group] = min(total, best_batch.get(group, total))
         # Keep signs, case-sensitive units and decimals. Sharing a sample is fine.
         key = tuple(agreement(trial).values()) + (trial["after"], trial["evidence"])
         previous = experiments.setdefault(key, name)
@@ -570,6 +684,12 @@ def qualify(brief, ranked, peers, *, preview=False, explain=False, prior_problem
             row["hold"] = "与历史作品的核心业务重复"
         elif trials[name]["before"] > best_baseline[group]:
             row["hold"] = "同题已有损失更低的基线，需按更强的可行方法复核"
+        elif group in best_batch and (
+            trials[name]["switching"]["before_setup"]
+            + trials[name]["switching"]["uses"] * trials[name]["before"]
+            > best_batch[group]
+        ):
+            row["hold"] = "同批已有总步数更少的现成方法，请以该法为基线重新比较"
         elif trials[name]["gain"] != trials[group]["gain"]:
             row["hold"] = "同题预设目标不同，只参考同行基线，不能直接递补"
         elif not better:
@@ -588,7 +708,9 @@ def qualify(brief, ranked, peers, *, preview=False, explain=False, prior_problem
             winner = winner or row
     pending = missing or skipped[:1]
     if preview and explain:
-        return preview_notes(brief, ranked, measured_routes, best_baseline, pending)
+        return preview_notes(
+            brief, ranked, measured_routes, best_baseline, pending, best_batch
+        )
     if preview and (pending or winner):
         return {n: template(brief.get("method")) for n in pending}
     if brief.get("fixed"):
@@ -701,7 +823,7 @@ def verify_result(brief, spec, review, scenes):
             need(
                 reached,
                 f"单笔实测 {count} 步，按原定 {estimate['uses']} 笔和一次性准备预计"
-                f"由 {estimate['before_total']} 步变为 {estimate['after_total']} 步，"
+                f"由已核实的最短路径 {estimate.get('best_total', estimate['before_total'])} 步变为 {estimate['after_total']} 步，"
                 "须同时达到单笔目标且本批有净节省",
             )
             return estimate
