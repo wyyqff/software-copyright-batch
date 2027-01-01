@@ -51,7 +51,7 @@
   },
   {
     "id": 11,
-    "prompt": "软件已写好，用本机 software-copyright-materials 2.5 接着预审项目并保留真实确认状态。",
+    "prompt": "软件已写好，制作软著内部交接包，同时用本机 software-copyright-materials 2.5 接着预审项目并保留真实确认状态。",
     "should_trigger": true
   },
   {

@@ -19,6 +19,7 @@ DEPENDENCIES = {
     "draft": ("python", "pillow"),
     "word": ("python", "pillow", "officecli"),
     "native": ("python", "pillow", "officecli", "word"),
+    "delivery": ("python", "pillow", "officecli", "word", "pdf"),
     "web": ("python", "pillow", "playwright", "chrome"),
     "materials": ("python", "officecli", "upstream"),
     "bundle": ("python", "pillow", "playwright", "chrome", "officecli", "word", "pdf"),
@@ -166,7 +167,7 @@ def print_check(path, smoke):
     pdf = package("pypdf", (6, 14), (7, 0))
     tools = f"pypdfium2 {pdfium}、pypdf {pdf}"
     if not smoke:
-        return check("detected", f"{tools}，用 --require bundle 实测打印与回读")
+        return check("detected", f"{tools}，用 --require delivery 实测打印与回读")
     raw = combine(export([path]), "临时环境检查", [("排版验证", 1)])
     with reviewed_pdf(raw, 1) as (doc, _):
         with inspect_page(doc, 0) as (_, text, width, height):
@@ -192,10 +193,11 @@ def aggregate(rows, names):
 
 
 def diagnose(required, smoke=False, skill=None):
-    bundle = "bundle" in required
-    web = bundle or smoke or "web" in required
-    page = bundle or smoke or "native" in required
-    doc = page or "word" in required or "materials" in required
+    requested = {dep for mode in required for dep in DEPENDENCIES[mode]}
+    web = smoke or "chrome" in requested
+    page = smoke or "word" in requested
+    doc = smoke or "officecli" in requested
+    pdf = "pdf" in requested
     py = platform.python_version()
     rows = {
         "python": check("ready", py)
@@ -204,16 +206,20 @@ def diagnose(required, smoke=False, skill=None):
         "pillow": attempt(
             pillow, "请在本解释器核对 Pillow 版本及图片编解码支持，要求 10.3 至 14 之前"
         ),
-        "playwright": attempt(
-            playwright, "请核对 requirements-web.txt，要求 Playwright 1.49 至 2 之前"
-        ),
     }
-    if web and rows["playwright"]["status"] != "ready":
-        rows["chrome"] = check("blocked", "Playwright 未就绪，无法实测 Chrome")
+    if pdf and not web:
+        rows["playwright"] = check("skipped", "独立打印交付无需 Playwright")
+        rows["chrome"] = check("skipped", "如需网页回放，请同时指定 web")
     else:
-        rows["chrome"] = attempt(
-            lambda: browser(web), "检查桌面 Chrome 安装和本地页面运行权限"
+        rows["playwright"] = attempt(
+            playwright, "请核对 requirements-web.txt，要求 Playwright 1.49 至 2 之前"
         )
+        if web and rows["playwright"]["status"] != "ready":
+            rows["chrome"] = check("blocked", "Playwright 未就绪，无法实测 Chrome")
+        else:
+            rows["chrome"] = attempt(
+                lambda: browser(web), "检查桌面 Chrome 安装和本地页面运行权限"
+            )
 
     def documents(path):
         rows["officecli"] = attempt(
@@ -227,12 +233,12 @@ def diagnose(required, smoke=False, skill=None):
                 "检查 Windows 桌面 Word 授权与首次启动状态，可先使用 word 模式",
             )
 
-        if bundle and rows["word"]["status"] != "ready":
-            rows["pdf"] = check("blocked", "尚未通过 Word 实测，暂不进行合订试印")
+        if pdf and rows["word"]["status"] != "ready":
+            rows["pdf"] = check("blocked", "尚未通过 Word 实测，暂不进行 PDF 试印")
         else:
             rows["pdf"] = attempt(
-                lambda: print_check(path, bundle),
-                "请检查 requirements-bundle.txt、PowerShell 和桌面 Word 的 PDF 导出与中文字体",
+                lambda: print_check(path, pdf),
+                "请检查 pypdf、pypdfium2、PowerShell 和桌面 Word 的 PDF 导出与中文字体",
             )
 
     if doc:
@@ -268,7 +274,7 @@ def main(argv=None):
         "--require",
         choices=DEPENDENCIES,
         nargs="+",
-        help="必须实测通过的能力，默认 draft",
+        help="默认 draft。桌面独立交付用 delivery，网页独立交付用 web delivery，合订用 bundle",
     )
     cli.add_argument(
         "--smoke",

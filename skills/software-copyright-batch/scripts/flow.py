@@ -16,8 +16,9 @@ import zipfile
 import batch
 import dashboard
 import diagnostics
+import discovery
 from batch import clean, checked, digest, load, save, need, slug, link
-from replay import check_plan, replay, SIZES, samples, sample_bytes
+from replay import check_plan, replay, SIZES as SIZES, samples, sample_bytes, windows
 from preflight import audit_bundle
 
 TOPIC = [20, 20, 15, 15, 10, 10, 10]
@@ -49,13 +50,20 @@ def folder(base, name):
     return path
 
 
-def start(base, key, direction):
+def start(base, key, direction, *, edition=4, catalog=None, fixed=None):
     plan = folder(folder(base, "plans"), slug(key))
     need(
         direction.strip() and not plan.exists(),
         "已有工作计划或缺少方向，续做请用 status",
     )
+    need(edition in (3, 4), "未知的选题格式")
+    modern = edition == 4
+    if fixed is not None:
+        need(modern and discovery.useful(clean(fixed)), "指定题目需要明确的短名称")
+    past = discovery.library(load(catalog)) if catalog is not None else []
     plan.mkdir(parents=True)
+    if modern:
+        save(plan / "edition.json", dict(edition=4, fixed=fixed) if fixed else 4)
     save(
         plan / "brief.json",
         dict(
@@ -63,11 +71,23 @@ def start(base, key, direction):
             reviewed_on=date.today().isoformat(),
             sources=[
                 dict(kind=k, url="", finding="")
+                | (
+                    dict(
+                        access="",
+                        checked_on="",
+                        **({"use": ""} if k == "github" else {}),
+                    )
+                    if modern
+                    else {}
+                )
                 for k in ["official", "failure", "github", "industry"]
             ],
             topics=[
-                dict(name="", reason="", scores=[0] * 7, exclude="") for _ in range(10)
+                dict(name=fixed or "", reason="", scores=[0] * 7, exclude="")
+                for _ in range(1 if fixed else discovery.COUNT if modern else 10)
             ],
+            **(dict(edition=4, history=past, trials={}) if modern else {}),
+            **(dict(fixed=fixed) if fixed else {}),
         ),
     )
     print(plan / "brief.json")
@@ -113,7 +133,8 @@ def ranked_inputs(brief, ranking):
     """Recompute intrinsic scores only. Peer matches belong to the earlier day."""
     rows = brief["topics"]
     need(
-        isinstance(rows, list) and len(rows) == len(ranking) >= 10,
+        isinstance(rows, list)
+        and len(rows) == len(ranking) >= (1 if brief.get("fixed") else 10),
         "候选条目缺失，请重新 rank",
     )
     names = set()
@@ -138,10 +159,11 @@ def ranked_inputs(brief, ranking):
         )
 
 
-def rank(base, plan):
+def rank(base, plan, *, preview=False):
     import fieldbook
 
     brief = load(checked(plan, "brief.json"))
+    modern = discovery.edition(plan, brief) == 4
     checked_date = date.fromisoformat(brief["reviewed_on"])
     need(0 <= (date.today() - checked_date).days <= 7, "请重新联网核查并更新调研日期")
     need(brief["direction"].strip(), "研究方向不能为空")
@@ -191,8 +213,14 @@ def rank(base, plan):
         matches = [
             key
             for key, old in records
-            if difflib.SequenceMatcher(None, old.casefold(), name.casefold()).ratio()
-            >= 0.82
+            if (
+                discovery.related(name, old)
+                if modern
+                else difflib.SequenceMatcher(
+                    None, old.casefold(), name.casefold()
+                ).ratio()
+                >= 0.82
+            )
         ]
         points, exclude = points_and_exclusion(item)
         ranking.append(
@@ -203,29 +231,73 @@ def rank(base, plan):
                 exclude=exclude,
             )
         )
-    need(len(names) >= 10, "至少十个候选")
     ranking.sort(key=lambda x: -x["points"])
+    extra = {}
+    if modern:
+        if preview:
+            eligible = discovery.candidates(brief, ranking)
+            missing = [k for k in eligible if k not in brief["trials"]]
+            return {k: discovery.template() for k in missing[: discovery.SHORTLIST]}
+        peers = discovery.prior(base, records)
+        profile = discovery.qualify(brief, ranking, peers)
+        extra = dict(edition=4, peers=peers, profile=profile, titles=dict(records))
+    else:
+        need(not preview, "旧计划沿用原 rank，不能补造历史对照")
+        need(len(names) >= 10, "至少十个候选")
     viable = [
-        r for r in ranking if not r["similar"] and not r["exclude"] and r["points"] > 0
+        r
+        for r in ranking
+        if not r["similar"]
+        and not r["exclude"]
+        and not r.get("hold")
+        and r["points"] > 0
     ]
     need(viable, "没有合适的独立选题，请补充调研")
     result = dict(
-        selected=viable[0]["name"], ranking=ranking, brief=digest(plan / "brief.json")
+        selected=viable[0]["name"],
+        ranking=ranking,
+        brief=digest(plan / "brief.json"),
+        **extra,
     )
-    if (plan / "decision.json").exists() and (
-        base / "batch" / "cases" / plan.name
-    ).exists():
+    spec_path = plan / "spec.json"
+    built = (base / "batch" / "cases" / plan.name).exists()
+    if modern:
+        result["agreement"] = discovery.agreement(brief["trials"][result["selected"]])
+        # Design precedes implementation. prepare may only run after development.
+        if not built and spec_path.exists():
+            built = bool(load(checked(plan, "spec.json")).get("features"))
+    if built and (modern or (plan / "decision.json").exists()):
+        previous = load(checked(plan, "decision.json"))
         need(
-            load(plan / "decision.json")["selected"] == result["selected"],
+            previous["selected"] == result["selected"],
             "已建项目不能静默更换选题，请使用新 ID",
         )
+        if modern:
+            # An older V4 decision can only be upgraded from its original brief.
+            need(
+                previous["agreement"] == result["agreement"]
+                if "agreement" in previous
+                else previous["brief"] == result["brief"],
+                "原同题约定或基线无法核对，请恢复原始调研。确需纠正时保留证据并另建计划",
+            )
     save(plan / "decision.json", result)
-    spec_path = plan / "spec.json"
     if not spec_path.exists():
+        design = {}
+        if modern:
+            import capabilities
+            import visual_plan
+
+            design = dict(
+                edition=4,
+                capabilities=capabilities.template(),
+                visual=visual_plan.template(),
+            )
+        primary = brief["trials"][result["selected"]] if modern else {}
         save(
             spec_path,
             dict(
                 topic=result["selected"],
+                **design,
                 name="",
                 version="",
                 users="",
@@ -237,8 +309,15 @@ def rank(base, plan):
                 license_review="",
                 features=[],
                 benchmarks=[
-                    dict(flow="", initial="", action="", expected="", failure="")
-                    for _ in range(3)
+                    dict(
+                        flow="",
+                        initial=primary.get("sample", "") if not i else "",
+                        action=primary.get("task", "") if not i else "",
+                        expected="",
+                        failure="",
+                        **({"failure_ref": ""} if modern else {}),
+                    )
+                    for i in range(3)
                 ],
             ),
         )
@@ -261,15 +340,29 @@ def current(plan):
     need(isinstance(ranking, list) and ranking, "选题记录缺少候选顺序，请重新 rank")
     brief = load(checked(plan, "brief.json"))
     ranked_inputs(brief, ranking)
+    need(
+        decision.get("edition", 3) == discovery.edition(plan, brief),
+        "选题格式不一致，请重新 rank",
+    )
+    if brief.get("edition") == 4:
+        discovery.recheck(brief, decision)
     selected = next(
         (
             r["name"]
             for r in ranking
-            if not r["similar"] and not r["exclude"] and r["points"] > 0
+            if not r["similar"]
+            and not r["exclude"]
+            and not r.get("hold")
+            and r["points"] > 0
         ),
         None,
     )
     need(decision["selected"] == selected, "选题与排名记录不一致，请重新 rank")
+    if brief.get("edition") == 4 and "agreement" in decision:
+        need(
+            decision["agreement"] == discovery.agreement(brief["trials"][selected]),
+            "选题约定与同题基线不一致，请核对原始调研",
+        )
     checked_date = date.fromisoformat(brief["reviewed_on"])
     need(
         0 <= (date.today() - checked_date).days <= 7,
@@ -278,9 +371,25 @@ def current(plan):
     return decision["selected"]
 
 
-def validate_spec(base, plan):
+def validate_spec(base, plan, *, derive=False):
     spec = load(checked(plan, "spec.json"))
     need(spec["topic"] == current(plan), "规格未对应已选题目")
+    edition = load(checked(plan, "decision.json")).get("edition", 3)
+    need(spec.get("edition", 3) == edition, "规格版本须与选题格式一致")
+    if edition == 4:
+        import capabilities
+        import visual_plan
+
+        if derive:
+            spec["features"] = capabilities.features(spec.get("capabilities"))
+        capabilities.validate(spec)
+        visual_plan.validate(spec.get("visual"))
+        trial = load(checked(plan, "brief.json"))["trials"][spec["topic"]]
+        first = spec["benchmarks"][0]
+        need(
+            first["initial"] == trial["sample"] and first["action"] == trial["task"],
+            "第一条流程应沿用同题对照的样本和任务",
+        )
     keys = (
         "users",
         "data",
@@ -372,7 +481,11 @@ def inputs(base, plan, case):
     keys = set([cfg["entry"], *cfg["source"], *cfg["runtime"]])
     files = {k: digest(checked(root, k)) for k in sorted(keys)}
     scenes = load(checked(case, "scenes.json"))
-    check_plan(scenes, spec["features"])
+    check_plan(scenes, spec["features"], edition=spec.get("edition", 3))
+    if spec.get("edition") == 4:
+        import capabilities
+
+        capabilities.check(spec, scenes)
     if "benchmarks" in spec:
         need(
             {t["flow"] for t in spec["benchmarks"]} == {t["flow"] for t in scenes},
@@ -387,6 +500,11 @@ def inputs(base, plan, case):
             scenes,
             batch.script_digest("replay.py"),
             batch.script_digest("export_checks.py"),
+            *(
+                [batch.script_digest(k + ".py") for k in ("recovery", "scope_review")]
+                if spec.get("edition") == 4
+                else []
+            ),
         ]
     )
     return cfg, root, scenes, files, fingerprint
@@ -396,14 +514,20 @@ def probe(base, plan, case):
     need(case.is_dir(), "请先 prepare")
     save(case / "probe.json", dict(stamp=None, status="pending"))
     cfg, root, scenes, files, stamp = inputs(base, plan, case)
-    evidence = replay(root, cfg["entry"], scenes, case)
+    evidence = replay(root, cfg["entry"], scenes, case, **profile_args(plan))
     need(inputs(base, plan, case)[-1] == stamp, "测试期间输入变化")
     evidence.update(stamp=stamp, files=files)
     save(case / "probe.json", evidence)
     return f"通过 {len(evidence['replay'])} 次场景回放，复核图片后在 review.json 填入 {digest(case / 'probe.json')}"
 
 
-def check_probe(case, scenes, stamp, files=None):
+def profile_args(plan):
+    if plan and load(checked(plan, "decision.json")).get("edition") == 4:
+        return {"edition": 4}
+    return {}
+
+
+def check_probe(case, scenes, stamp, files=None, *, edition=3):
     proof = load(checked(case, "probe.json"))
     need(
         proof.get("status") != "pending" and stamp and stamp == proof.get("stamp"),
@@ -413,14 +537,10 @@ def check_probe(case, scenes, stamp, files=None):
         need(proof.get("files") == files, "实测文件范围已变，请重新 probe")
     expected = {
         ("images/" if w == 1440 else f"screens/{w}-") + item["file"]
-        for w, _, _ in SIZES
+        for w, _, _ in windows(edition)
         for item in scenes
     }
-    expected_runs = [
-        dict(scene=item["file"], viewport=list(size), checks=len(item["checks"]))
-        for size in SIZES
-        for item in scenes
-    ]
+    expected_runs = run_counts(scenes, edition=edition)
     need(
         set(proof["proof"]) == expected and proof["replay"] == expected_runs,
         "回放证据不全，请重新 probe",
@@ -441,8 +561,9 @@ def check_probe(case, scenes, stamp, files=None):
     return proof
 
 
-def review(case, cfg, scenes, stamp, files=None):
-    proof = check_probe(case, scenes, stamp, files)
+def review(case, cfg, scenes, stamp, files=None, *, plan=None):
+    profile = profile_args(plan)
+    proof = check_probe(case, scenes, stamp, files, **profile)
     need(cfg.get("handoff", "").strip(), "请填写交付阅读提示 handoff")
     audit = load(checked(case, "review.json"))
     need(audit["probe"] == digest(case / "probe.json"), "请复核最新回放图片")
@@ -471,13 +592,18 @@ def review(case, cfg, scenes, stamp, files=None):
         cfg["checks"]["tested_build_sha256"] == proof["files"][cfg["entry"]],
         "入口未更新实测摘要",
     )
+    if profile:
+        import product_review
+
+        product_review.check(plan, case, audit, scenes)
+        product_review.check_actions(plan, case, stamp, audit)
     return proof["proof"]
 
 
-def run_counts(scenes):
+def run_counts(scenes, *, edition=3):
     return [
         dict(scene=s["file"], viewport=list(size), checks=len(s["checks"]))
-        for size in SIZES
+        for size in windows(edition)
         for s in scenes
     ]
 
@@ -512,7 +638,7 @@ def _release(base, plan, case, mode):
 def build_checked(base, plan, case, mode, receipt, old):
     before = snapshot(case)
     cfg, root, scenes, files, stamp = inputs(base, plan, case)
-    evidence = review(case, cfg, scenes, stamp, files)
+    evidence = review(case, cfg, scenes, stamp, files, plan=plan)
     out = folder(folder(base, "outputs"), KIND[mode])
     name = bundle_name(cfg, plan)
     target = out / name
@@ -546,13 +672,30 @@ def build_checked(base, plan, case, mode, receipt, old):
                 with z.open(prefix + key) as src, path.open("xb") as dst:
                     shutil.copyfileobj(src, dst)
                 need(digest(path) == want, f"解压后不匹配 {key}")
-        final = replay(copy, cfg["entry"], scenes)
-    need(final["replay"] == run_counts(scenes), "解压后未完整回放全部场景")
+        replay_options = profile_args(plan)
+        examples = samples(scenes)
+        if examples:
+            recorded = load(checked(case, "probe.json"))["samples"]
+            supplied = {}
+            for key, step in examples.items():
+                filename = step["sample"]["name"]
+                data = checked(case, "samples/" + filename).read_bytes()
+                need(
+                    hashlib.sha256(data).hexdigest() == recorded[filename],
+                    "解压时交接样例已变更",
+                )
+                supplied[key] = sample_bytes(data, step)
+            replay_options["supplied"] = supplied
+        final = replay(copy, cfg["entry"], scenes, **replay_options)
+    need(
+        final["replay"] == run_counts(scenes, **profile_args(plan)),
+        "解压后未完整回放全部场景",
+    )
     need(
         inputs(base, plan, case)[-1] == stamp and before == snapshot(case),
         "复测时输入变化",
     )
-    review(case, cfg, scenes, stamp)
+    review(case, cfg, scenes, stamp, plan=plan)
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as td:
         staged = Path(td) / name
@@ -594,9 +737,9 @@ def inspect_project(base, plan, case, mode):
     if not (case / "probe.json").is_file():
         return "pending", "待执行实机回放（probe）"
     if not (case / "review.json").is_file():
-        check_probe(case, scenes, stamp, files)
+        check_probe(case, scenes, stamp, files, **profile_args(plan))
         return "pending", "复核最新截图和手册（review.json）"
-    evidence = review(case, cfg, scenes, stamp, files)
+    evidence = review(case, cfg, scenes, stamp, files, plan=plan)
     receipt = plan / f"release-{mode}.json"
     if receipt.exists():
         row = load(checked(plan, receipt.name))
@@ -619,7 +762,10 @@ def inspect_project(base, plan, case, mode):
             and row.get("evidence") == snapshot(case),
             "证据已更新或旧版缺少快照，请重新 run",
         )
-        need(row["unpacked"] == run_counts(scenes), "缺少完整的解压回放记录")
+        need(
+            row["unpacked"] == run_counts(scenes, **profile_args(plan)),
+            "缺少完整的解压回放记录",
+        )
         batch.verify(target)
         need(
             row["audit"] == audit_bundle(target, cfg, files, mode, evidence),
@@ -651,6 +797,23 @@ def materials(case, skill):
         return "waiting", "原版流程等待真实确认，未替签或代报"
 
 
+def case_pool(base, standalone=False):
+    return folder(base if standalone else folder(base, "batch"), "cases")
+
+
+def platform_spec(base, plan):
+    """A raw case may predate this workflow. A ranked plan cannot opt out."""
+    if not plan.is_dir():
+        return None, {}
+    file = checked(plan, "spec.json")
+    spec = load(file)
+    if spec.get("edition") == 4 or any(
+        (plan / k).exists() for k in ("edition.json", "decision.json", "brief.json")
+    ):
+        spec = validate_spec(base, plan)
+    return file, spec
+
+
 def main():
     parser = argparse.ArgumentParser(description="选题、验证与分项目交付")
     commands = parser.add_subparsers(dest="cmd", required=True)
@@ -661,27 +824,82 @@ def main():
     screen.add_argument(
         "--planned", action="store_true", help="预判从方向生成软件及材料的风险"
     )
+    progress_cmd = commands.add_parser(
+        "next", help="只读检查混合批次，按项目指明下一步，不运行程序或更新记录"
+    )
+    progress_cmd.add_argument("work", type=Path)
+    progress_cmd.add_argument("--only", nargs="+", help="只读指定 ID")
+    progress_cmd.add_argument(
+        "--standalone", action="store_true", help="读取独立 cases 目录"
+    )
+    progress_cmd.add_argument("--json", action="store_true", help="输出逐项记录")
+    progress_cmd.add_argument(
+        "--require-ready",
+        action="store_true",
+        help="任何一款尚无可复核的独立包时返回非零",
+    )
     archive = commands.add_parser(
         "verify-history", help="只读核对已交副本与可信历史回执，永不执行软件"
     )
     archive.add_argument("archive", type=Path)
     archive.add_argument("--receipt", required=True, type=Path)
+    catalog = commands.add_parser("catalog", help="从已交付的 V4 回执导出脱敏业务特征")
+    catalog.add_argument("work", type=Path)
+    catalog.add_argument("--only", nargs="+", required=True)
+    catalog.add_argument("--history", type=Path, help="合并已有的授权历史")
+    catalog.add_argument("--out", type=Path, help="新 JSON 路径，不指定则只输出")
     bundle_actions = ("bundle", "verify-bundle")
-    batch_actions = ("run", "status", "assess", *bundle_actions)
-    for cmd in [
-        "start",
-        "rank",
-        "prepare",
-        "probe",
-        "diagnose",
-        *batch_actions,
-        "materials",
-    ]:
-        sub = commands.add_parser(cmd)
+    separate = ("deliver", "verify-delivery")
+    batch_actions = ("run", "status", "assess", *bundle_actions, *separate)
+    operations = {
+        "start": "新方向建立选题记录，可带已授权的历史特征",
+        "shortlist": "只读列出最多三项待对照候选，指定单题时只列该项",
+        "rank": "按需求、历史差异和同题改进目标选择题目",
+        "design": "核对三份布局、全量能力与验收流程，生成能力清单",
+        "prepare": "对已实现的项目创建独立核验工作区",
+        "probe": "运行已审阅的离线 HTML 并采集实测依据",
+        "diagnose": "复核选题、界面及手册，须允许实机执行",
+        "visual": "离线比选规划线框，或并排核对本次实测截图",
+        "checklist": "根据现有证据列出未填复核项和重复线索",
+        "run": "生成网页项目的内部包并解压回放",
+        "status": "查看网页项目进度，可生成本地验收报告",
+        "deliver": "每款生成一个含 PDF 和可编辑稿的独立中文 ZIP",
+        "verify-delivery": "核对独立 ZIP 及当前证据，不启动应用",
+        "materials": "明确要求时对接已审查的原版材料流程",
+        "assess": "评估增强交付或指定合订的可行性",
+        "bundle": "仅应明确委托为同一接收人合订",
+        "verify-bundle": "核对合订副本，可另启用解压实测",
+    }
+    for cmd, description in operations.items():
+        sub = commands.add_parser(cmd, help=description, description=description)
         sub.add_argument("work", type=Path)
+        if cmd == "visual":
+            sub.add_argument(
+                "--layout", action="store_true", help="只比较 V4 规格中的三种布局"
+            )
+            sub.add_argument(
+                "--platform", action="store_true", help="显示当前桌面或服务实图"
+            )
+        if cmd in (*separate, "checklist", "visual"):
+            sub.add_argument(
+                "--standalone",
+                action="store_true",
+                help="直接使用 batch.py init 的工作区（含 cases/，隐含 --platform）",
+            )
         if cmd in batch_actions:
             sub.add_argument("--only", nargs="+")
-            if cmd not in bundle_actions:
+            if cmd in separate:
+                sub.add_argument(
+                    "--platform",
+                    action="store_true",
+                    help="按桌面或本地服务实测记录核对",
+                )
+                sub.add_argument(
+                    "--design", action="store_true", help="额外核对并附设计说明"
+                )
+                if cmd == "verify-delivery":
+                    sub.add_argument("--copy", type=Path, help="核对单个实际交付副本")
+            elif cmd not in bundle_actions:
                 sub.add_argument("--mode", choices=KIND, default="native")
         else:
             sub.add_argument("--id", required=True)
@@ -723,6 +941,25 @@ def main():
             )
         if cmd == "start":
             sub.add_argument("--direction", required=True)
+            sub.add_argument(
+                "--fixed", help="仅在用户已指定唯一题目时填写该短题名，仍做同题验收"
+            )
+            sub.add_argument(
+                "--history", type=Path, help="只读导入已授权的产品特征数组"
+            )
+        if cmd == "checklist":
+            sub.add_argument(
+                "--platform", action="store_true", help="起草桌面或本地服务的空白实录"
+            )
+            sub.add_argument(
+                "--peer",
+                action="append",
+                default=[],
+                help="同一授权范围内的对照项目 ID，可重复",
+            )
+            sub.add_argument(
+                "--init", action="store_true", help="仅首次创建未评审的 review.json"
+            )
         if cmd == "diagnose":
             sub.add_argument(
                 "--trusted",
@@ -744,18 +981,35 @@ def main():
 
         return assessment.screen(args.record, args.planned)
     base = args.work.resolve()
+    if args.cmd == "next":
+        import resume
+
+        return resume.run(base, args)
     if args.cmd == "start":
-        return start(base, args.id, args.direction)
+        return start(
+            base, args.id, args.direction, catalog=args.history, fixed=args.fixed
+        )
     plans = folder(base, "plans")
-    cases = folder(folder(base, "batch"), "cases")
+    if getattr(args, "standalone", False):
+        args.platform = True
+    cases = case_pool(base, getattr(args, "standalone", False))
+    pool = cases if getattr(args, "platform", False) else plans
     ids = ([args.id] if hasattr(args, "id") else args.only) or sorted(
-        p.name for p in plans.iterdir() if p.is_dir()
+        p.name for p in pool.iterdir() if p.is_dir()
     )
     need(ids and len(ids) == len(set(ids)), "项目为空或重复")
+    if args.cmd == "catalog":
+        import delivery
+
+        return delivery.catalog(base, ids, args.history, args.out)
     if args.cmd == "assess":
         import assessment
 
         return assessment.run(base, ids, args)
+    if args.cmd in separate:
+        import delivery
+
+        return delivery.run(base, ids, args)
     if args.cmd in bundle_actions:
         import portfolio
 
@@ -765,6 +1019,20 @@ def main():
         try:
             plan = folder(plans, slug(key))
             case = folder(cases, key)
+            if args.cmd == "visual":
+                import visual_report
+
+                print(visual_report.sheet(base, plan, case, args.layout, args.platform))
+                return 0
+            if args.cmd == "checklist" and args.platform:
+                import product_review
+
+                spec_file, _ = platform_spec(base, plan)
+                result = product_review.platform_checklist(
+                    case, spec_file, args.peer, args.init
+                )
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+                return 0
             need(plan.is_dir(), "先运行 start")
             if args.cmd == "materials":
                 with batch.writer(plan):
@@ -779,9 +1047,39 @@ def main():
                     )
                 print(key, status, message)
                 return 3 if status == "waiting" else 0
+            if args.cmd == "shortlist":
+                print(
+                    json.dumps(
+                        rank(base, plan, preview=True), ensure_ascii=False, indent=2
+                    )
+                )
+                return 0
             if args.cmd == "rank":
                 with batch.writer(plans), batch.writer(plan):
                     message = rank(base, plan)
+            elif args.cmd == "design":
+                with batch.writer(plans), batch.writer(plan):
+                    original = digest(checked(plan, "spec.json"))
+                    spec = validate_spec(base, plan, derive=True)
+                    need(
+                        original == digest(checked(plan, "spec.json")),
+                        "设计期间规格已变更，请重查",
+                    )
+                    if spec.get("edition") == 4 and spec != load(plan / "spec.json"):
+                        save(plan / "spec.json", spec)
+                    warnings = []
+                    if spec.get("edition") == 4:
+                        import research_review
+
+                        warnings = research_review.review(base, key)["findings"]
+                        for flag in warnings:
+                            print(flag["code"], flag["where"], flag["advice"])
+                    next_step = (
+                        f"先核实以上 {len(warnings)} 条建议，再开发首条流程"
+                        if warnings
+                        else "本次无结构建议，下一步先开发和实测核心流程"
+                    )
+                    message = f"结构核对完成，{len(spec['features'])} 项结果。{next_step}。尚未验收软件。"
             elif args.cmd == "prepare":
                 with batch.writer(plans), batch.writer(plan):
                     prepare(base, plan, args.root)
@@ -789,6 +1087,23 @@ def main():
             elif args.cmd == "probe":
                 with batch.writer(plan):
                     message = probe(base, plan, case)
+            elif args.cmd == "checklist":
+                import product_review
+
+                need(profile_args(plan), "原工作区仍按旧版 review.json 核对")
+                _, _, scenes, files, stamp = inputs(base, plan, case)
+                check_probe(case, scenes, stamp, files, **profile_args(plan))
+                result = product_review.checklist(
+                    plan,
+                    case,
+                    load(checked(plan, "spec.json")),
+                    scenes,
+                    args.peer,
+                    args.init,
+                    stamp,
+                )
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+                return 0
             elif args.cmd == "diagnose":
                 with batch.writer(plan):
                     message = diagnostics.run(base, plan, case, inputs)

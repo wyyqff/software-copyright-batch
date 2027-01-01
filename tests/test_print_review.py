@@ -81,6 +81,52 @@ class PrintChecks(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "插图"):
                 pr.match_images(chunks, counts, names)
 
+    @unittest.skipUnless(
+        os.getenv("SCB_TEST_PRINT") == "1", "需 Word、OfficeCLI 与 PDF 依赖"
+    )
+    def test_manual_real_ink_must_match_its_chapter_instead_of_just_image_count(self):
+        from PIL import Image
+        from documents import make_doc
+
+        title = "核图夹具 V1.0"
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            rows = [("title", title + " 操作手册", None)]
+            sections = []
+            for n, (label, color) in enumerate(
+                [("进入", "#1b4f67"), ("离开", "#8e361e")]
+            ):
+                name = root / (label + ".png")
+                canvas = Image.new("RGB", (960, 540), "#fcfcfe")
+                canvas.paste(color, (30, 30, 290, 510))
+                canvas.paste(color, (320, 75, 880, 115))
+                canvas.save(name)
+                photo = (name, name.name, *canvas.size)
+                content = "核对本节的合成观测值。"
+                sections.append((label, content, photo))
+                rows.extend(
+                    [
+                        ("head", f"{pr.ordinal(n + 1)}、{label}", None),
+                        ("step", content, None),
+                        ("image", label, photo),
+                    ]
+                )
+            target = root / "测试核图.docx"
+            pages = make_doc(target, title, 1, rows, True, False)
+            raw = pr.export([target])[0]
+            current = pr.audit_manual(raw, title, sections, pages)
+            self.assertEqual(len(current["images"]), 2)
+            swapped = [
+                (label, content, sections[1 - i][2])
+                for i, (label, content, _) in enumerate(sections)
+            ]
+            with self.assertRaisesRegex(ValueError, "原图|图像|错图"):
+                pr.audit_manual(raw, title, swapped, pages)
+            with self.assertRaisesRegex(ValueError, "原图|图像|错图"):
+                pr.audit_manual(
+                    raw, title, [sections[0], (*sections[1][:2], sections[0][2])], pages
+                )
+
     def test_short_last_page_must_be_flagged(self):
         self.assertEqual(pr.density([55, 55, 49]), [3])
         self.assertEqual(pr.density([52, 55, 50]), [])

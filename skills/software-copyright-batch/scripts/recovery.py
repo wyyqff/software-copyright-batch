@@ -28,22 +28,39 @@ def matches(change, actual):
     return wanted == actual
 
 
+def at_export(page, item):
+    observed = read(page, item)
+    return item.get("recent") if observed is None else observed
+
+
 class Monitor:
-    def __init__(self, transitions):
+    def __init__(self, transitions, candidates=None):
         self.items = [dict(item) for item in transitions]
-        self.done = set()
+        # Candidate observations are local to a single browser context.
+        self.pending = {
+            slot: [dict(item) for item in options]
+            for slot, options in (candidates or {}).items()
+        }
 
     def snapshot(self, page, slot):
         for item in self.items:
             if item["slot"] == slot:
-                observed = read(page, item)
-                if observed is None:
-                    observed = item.get("recent")
+                observed = at_export(page, item)
                 need(
                     matches(item, observed),
                     "恢复断言与导出前业务结果不一致。选择能在导出前核对的实际值，不能用导入提示代替",
                 )
                 item["stored"] = observed
+        if slot in self.pending:
+            # Other fields may also change, e.g. a message or import counter.
+            # Bind a real business field to its value at the instant of export.
+            for item in self.pending.pop(slot):
+                observed = at_export(page, item)
+                if matches(item, observed):
+                    self.items.append(dict(item, stored=observed))
+                    break
+            else:
+                raise ValueError(f"交接样例 {slot} 的恢复结果与导出前业务值不符")
 
     def before_upload(self, page, scene, slot):
         for item in self.items:
@@ -76,12 +93,17 @@ class Monitor:
                     item.get("read") and item["stored"] == read(page, item),
                     "未复原本次导出的结果",
                 )
-                self.done.add(where)
-            if "stored" not in item and any(
-                q["selector"] == item["selector"] and item["field"] in q
-                for q in scene["checks"]
-            ):
-                item["recent"] = read(page, item)
+                item["done"] = True
+        for options in (self.items, *self.pending.values()):
+            for item in options:
+                if "stored" not in item and any(
+                    q["selector"] == item["selector"] and item["field"] in q
+                    for q in scene["checks"]
+                ):
+                    item["recent"] = read(page, item)
 
     def finish(self):
-        need(len(self.items) == len(self.done), "未执行全部恢复核对")
+        need(
+            not self.pending and all(item.get("done") for item in self.items),
+            "未执行全部恢复核对",
+        )

@@ -37,7 +37,14 @@ def fingerprint(plan, case, stamp):
         evidence=evidence,
         tools={
             k: script_digest(k + ".py")
-            for k in ("diagnostics", "research_review", "ui_review", "manual_review")
+            for k in (
+                "diagnostics",
+                "research_review",
+                "ui_review",
+                "manual_review",
+                "scope_review",
+                "visual_plan",
+            )
         },
         reviewed_on=date.today().isoformat(),
     )
@@ -92,13 +99,17 @@ def run(base, plan, case, get_inputs):
     )
 
 
-def read_current(plan, case, stamp):
-    """Only show advice bound to this day's software, evidence and rules."""
+def read_current(plan, case, stamp, *, frozen=False):
+    """Fresh when displayed. Signed-off local findings survive later peer additions."""
     try:
         row = load(checked(plan, FILE))
-        if row.get("complete") is True and row["stamp"] == fingerprint(
-            plan, case, stamp
-        ):
+        expected = fingerprint(plan, case, stamp)
+        if frozen:
+            # The caller first checks the exact digest of the original diagnostic report.
+            # Recheck local software and evidence, not the calendar or unrelated peers.
+            for key in ("history", "reviewed_on"):
+                expected[key] = row["stamp"][key]
+        if row.get("complete") is True and row["stamp"] == expected:
             groups = {k: row["notes"][k] for k in GROUPS}
             if all(
                 isinstance(v, list) and all(isinstance(x, str) for x in v)

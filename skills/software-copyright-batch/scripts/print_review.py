@@ -218,7 +218,68 @@ def match_images(chunks, counts, names):
     return pages
 
 
-def audit_manual(raw, title, sections, pages):
+def _signature(im):
+    """Resampling and Office JPEG compression need not be byte-identical."""
+    from PIL import Image
+
+    need(0 < im.width * im.height <= 40_000_000, "手册原图尺寸异常")
+    if im.mode in ("RGBA", "LA", "PA") or "transparency" in im.info:
+        with im.convert("RGBA") as layer:
+            opaque = Image.new("RGB", im.size, "white")
+            opaque.paste(layer, mask=layer.getchannel("A"))
+    else:
+        opaque = im.convert("RGB")
+    with opaque:
+        return im.width / im.height, opaque.resize((160, 100), Image.Resampling.LANCZOS)
+
+
+def _reference_images(sections, originals):
+    from PIL import Image
+
+    if originals is None:
+        # print_pair supplies native (path, archive name, width, height) entries.
+        originals = (shot[0].read_bytes() for _, _, shot in sections if shot)
+    for data in originals:
+        with Image.open(BytesIO(data)) as source:
+            yield _signature(source)
+
+
+def _check_capture(page, bounds, signatures, pos, number):
+    """Compare the *rendered* area, including a possible covering shape, not just the XObject."""
+    from PIL import ImageChops, ImageStat
+
+    left, bottom, right, top = bounds
+    width, height = page.get_size()
+    need(pos < len(signatures), f"手册第 {number} 页图像多于原图")
+    aspect, wanted = signatures[pos]
+    location = f"手册第 {number} 页第 {pos + 1} 幅图像"
+    ratio = (right - left) / (top - bottom)
+    need(abs(ratio / aspect - 1) < 0.035, f"{location} 与原图比例不符")
+    bitmap = page.render(scale=2.0, crop=(left, bottom, width - right, height - top))
+    try:
+        with bitmap.to_pil() as source:
+            _, actual = _signature(source)
+    finally:
+        bitmap.close()
+
+    def distance(ref):
+        with ImageChops.difference(ref, actual) as delta:
+            return sum(ImageStat.Stat(delta).mean) / 3
+
+    with actual:
+        score = distance(wanted)
+        need(score <= 12, f"{location} 与原图差异较大，请检查遮挡、错图或裁切")
+        # For similar interface states only reject a clear match to a different
+        # chapter. Small differences in antialiasing are not a filing criterion.
+        for i, (shape, other) in enumerate(signatures):
+            if i != pos and abs(ratio / shape - 1) < 0.035 and score > 0.1:
+                need(
+                    distance(other) + max(0.1, score * 0.20) >= score,
+                    f"{location} 更接近第 {i + 1} 幅原图，请检查章节顺序",
+                )
+
+
+def audit_manual(raw, title, sections, pages, *, originals=None):
     expected = [title + " 操作手册"]
     headings = []
     for i, (name, content, shot) in enumerate(sections, 1):
@@ -228,6 +289,9 @@ def audit_manual(raw, title, sections, pages):
             headings.append(label)
     counts = []
     chunks = []
+    signatures = list(_reference_images(sections, originals))
+    need(len(signatures) == len(headings), "手册原图与章节数量不一致")
+    position = 0
     with reviewed_pdf(raw, pages) as (book, pdf):
         for i in range(pages):
             with inspect_page(book, i) as (page, text, w, h):
@@ -237,12 +301,18 @@ def audit_manual(raw, title, sections, pages):
                 chunks.append(body)
                 images = list(page.get_objects(filter=[pdf.raw.FPDF_PAGEOBJ_IMAGE]))
                 counts.append(len(images))
-                for obj in images:
-                    l, b, r, t = obj.get_bounds()
+                for obj in sorted(
+                    images, key=lambda o: (-o.get_bounds()[3], o.get_bounds()[0])
+                ):
+                    left, bottom, right, top = obj.get_bounds()
                     need(
-                        48 < l < r < w - 48 and 45 < b < t < h - 50,
+                        48 < left < right < w - 48 and 45 < bottom < top < h - 50,
                         f"手册第 {i + 1} 页截图超出页边距",
                     )
+                    _check_capture(
+                        page, (left, bottom, right, top), signatures, position, i + 1
+                    )
+                    position += 1
     same_text("".join(chunks), "".join(expected), "操作手册全文")
     return dict(pages=pages, images=match_images(chunks, counts, headings))
 

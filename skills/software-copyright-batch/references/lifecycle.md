@@ -1,99 +1,98 @@
-# 从新方向到内部交接
+# 操作规程
 
-以下是助手执行的本地任务。命令里的路径按环境替换。在已安装技能目录调用脚本，或使用绝对路径。`$W` 为批次根，只保留同一授权范围内的历史。不同委托人或接收范围使用不同根目录。`$app` 为独立产品目录。不要用产品目录或公共仓库做工作区。配置信息一律 UTF-8。一次只启动一个写入同一项目的流程。
+由助手执行下列动作。脚本负责可复算的检查，由助手联网、阅读、产品设计、开发和实机观察。命令在本技能目录运行，`python` 代表同一个已核实的 Python 3.10+ 解释器。Windows 可优先使用 Codex 根目录下已验证的 `tools/software-copyright-batch/Scripts/python.exe`。除用户指定项目外，产品、批次和临时测试分别使用独立的非公开目录。所有 JSON 使用 UTF-8。一个工作区只处理一个授权范围。
 
-## 环境和选题
+## 一　研究和设计
 
-如有已验证的独立环境，Windows 下优先使用用户 Codex 根目录中 `tools/software-copyright-batch/Scripts/python.exe`，没有再用本机解释器。先检查 Python 3.10+、Pillow，本地 HTML 自动回放还需 Python Playwright 和桌面 Chrome。用同一解释器运行 `python -c "import PIL, playwright.sync_api"`。检查 `officecli --version` 是否为 1.0.151，核页需本机 Microsoft Word。接原版前读取其 SKILL.md 和对应参考，不自动安装全局组件。按[环境自检](environment.md)选择本次可用模式。离线包脚本不负责联网。执行者要用网络工具读取当期材料要求、行业实例、项目实现和失败案例。检索不到的登录内容记录为未核实。
+`$W` 是批次根，`$app` 是软件目录，`$P` 是计划，`$C` 是项目核查记录。`alpha` 为例，实际 ID 用小写字母、数字、短横线和下划线，以字母或数字开头。只为获准的新项目建档。已有项目直接看[程序清单](commands.md)。
 
 ```powershell
 $W = 'D:/制作批次'
 $app = 'D:/产品/工具甲'
-# 先按本次能力实测，若启用材料工具则追加 --skill 和已核实路径
-python scripts/flow.py screen --planned
-python scripts/doctor.py --require web native
-# 需合订时改用 --require bundle，包含浏览器和真实分页
-python scripts/flow.py start $W --id alpha --direction '印刷制作'
-# 助手联网调研并写入 plans/alpha/brief.json
-python scripts/flow.py rank $W --id alpha
+$P = Join-Path $W 'plans/alpha'
+$C = Join-Path $W 'batch/cases/alpha'
+python -B scripts/flow.py screen --planned
+python -B scripts/flow.py start $W --id alpha --direction '行业方向'
+# 联网阅读原文，补齐 $P/brief.json 中 sources、topics
+python -B scripts/flow.py shortlist $W --id alpha
+# 将前三项真实的试走和取舍按原名填入 brief.json 的 trials
+python -B scripts/flow.py rank $W --id alpha
+# 补全 $P/spec.json，随后核对规划
+python -B scripts/flow.py design $W --id alpha
+python -B scripts/flow.py visual $W --id alpha --layout
 ```
 
-`start` 生成可编辑的 `brief.json`。按检索日填写 `reviewed_on`（YYYY-MM-DD），`sources` 每项填 `kind`、原文 `url` 和 `finding`。至少包括 official（政府或登记机构）、failure（具体故障或补正）、github（项目或代码链接）、industry（行业使用实例）。脚本只检查格式、类别和不超过七天的时间窗口，事实需要助手阅读原文。每批仍应查询当天的变更。
+- 开工先按[方法清单](methods.md)和[登记分流](registration.md)核查。选题、开放方向和明确指定的区别见[同题对照](research-review.md)。`start` 可附 `--fixed "用户指定的唯一题目"` 或 `--history "已授权特征.json"`。`shortlist` 输出未填模板，不改资料。`rank` 生成决策和首次规格。不要改写 `edition.json`、回执或测试摘要来规避核查。
+- `spec.json` 的 `topic` 沿用决策，`name/version` 填真实软件全称和版本，`users/data` 写使用场景和数据关系，`design/layout` 写视觉取舍和页面差异，`architecture/difference/license_review` 写平台、独有价值和实际授权。按[能力设计](capabilities.md)填 `benchmarks/capabilities`，按[视觉设计](visual-plan.md)填 `visual`。`design` 才从已验证的结果派生 `features`，不会实现功能。按提示逐项追查，尤其是不同编号的同一类字段。
+- 选型服从业务。Windows 单机工具优先解压即用，多表事务、并发或共享协作按需求选择本地数据库与服务，纯静态页面须能满足实际存储、恢复和离线运行。按[产品验收](design-review.md)做最难的路径，再展开其余任务。先用一笔样本算出正确结果和失败结果，写能发现错误的测试，再实现并验证。有实际需求才扩展测试量。
 
-`topics` 至少十个。分别填 `name`、`reason` 和 `scores`。七个整数依次为需求 20、差异 20、验证 15、业务深度 15、可行 10、体验 10、可追溯 10。有无法获取的设备、未解决的权利障碍等情况，在 `exclude` 写清原因。非空的排除理由或需求、验证、可行三项任一为 0 都会跳过该题。`decision.json` 按总分优先，再按输入顺序择优。与其他 ID 已选题名的字符相似度达到 0.82 时跳过，不能借改名重复制作。该阈值是内部初筛。人工阅读其他项目的需求、布局、规则与实现，发现重复则在开发前修订候选并重评。
+## 二　选择实测路线
 
-`rank` 自动提供空白 `spec.json`，已有规格不覆盖。确认选题后，把下表内容写成有依据的决定，避免模板套话。
-
-| 字段 | 内容 |
-| --- | --- |
-| topic / name / version | decision.selected 原文、软件全称、真实版本，三个字符串 |
-| users / data | 使用人和具体场合、核心字段、计量口径与保存机制 |
-| design / layout | 行业视觉取舍、各主要页面布局与交互差别 |
-| architecture / difference / license_review | 技术设计、与历史项目的实质区别、引用及分发情况 |
-| features | 至少八项独立的业务能力名称数组。与其他项目的名称集合交并比达到 0.8 时需复核 |
-| benchmarks | 至少三条不同的业务流程。每项用 flow、initial、action、expected、failure 表示流程名、起点、操作、可复算结果、失败条件 |
-
-旧规格可暂时没有 benchmarks。新项目在开发前填好。按[选题复核](research-review.md)运行 `python scripts/research_review.py $W --id alpha --init`，助手核实并补齐 research-notes.json。去掉 `--init` 复查并处理发现。
-
-## 开发、测试与材料
-
-按 [设计与验收](design-review.md) 编码。应用代码位于 `$app`，外部测试夹具与日志单独存放。运行产品测试并修复。已知正式项目名称与范围时允许直接走 [已有项目](commands.md)，不虚构十个候选。
+分类实测[环境](environment.md)，先查可用条件再承诺输出。网页打印用 `python -B scripts/doctor.py --require web delivery`，桌面或服务打印用 `--require delivery`。某个组件缺失只限制相应分支，不能把未核页的文件当成已核印刷件。
 
 ```powershell
-python scripts/flow.py prepare $W --id alpha --root $app
-$C = Join-Path $W 'batch/cases/alpha'
-# 在 $C/project.json 填入 entry、runtime、source、selection，另写 scenes.json
-python scripts/flow.py probe $W --id alpha
+python -B scripts/flow.py prepare $W --id alpha --root $app
 ```
 
-`prepare` 仅初次执行。`project.json` 按[程序清单及手册字段](commands.md)填写，额外加 `handoff` 字符串，用普通中文讲清启动方式、必要依赖、保存和备份。入口 HTML 也要列入源码。`probe` 用本机 Chrome 无痕会话离线打开真实入口，适合无需服务器的静态应用。每个尺寸重开上下文，同一尺寸顺序执行场景，允许前后步骤共享状态。先审查产品、操作和本地文件权限，浏览器隔离不能代替运行不受信任代码的沙箱。
+`prepare` 只对已完成并已测试的软件建档，读取程序候选。助手核对 `$C/inventory.json` 并填写[项目清单](commands.md)中的 `project.json`，主动增加单行 `handoff`，写实际启动办法、依赖、演示切换及保存位置。`entry`、`source`、`selection`、`runtime` 按真实入口、运行源码、选段顺序与依赖如实填写。应用目录与工作区互不包含。禁止使用个人库、账号和真实客户数据。准备好截图和材料后再运行最终核对命令。
 
-`scenes.json` 为数组。每条场景一幅 PNG，手册章节中的图片必须按相同顺序出现。flow 的名称集合与 benchmarks 一致，需覆盖至少三条命名业务流程和规格中的全部功能。以下为一条结构示例。
+**桌面与服务。** 直接转到[平台实测](platform-review.md)。用原生程序、实际服务和隔离样本测，`batch.py build` 对 `$W/batch` 执行。已有独立 `batch.py init` 工作区用 `--standalone`，无需再套一层 `batch/`。不得把离线网页的通过记录用于桌面版。
+
+**自包含离线 HTML。** 已审阅且获准执行时，在 `$C/scenes.json` 编排真实操作。每个场景有 `file / flow / features / steps / checks`。流程名与规格一致，功能断言直接标明 `feature`。以下只示范单项结构，全量要求见[能力与状态](capabilities.md)。
 
 ```json
 [
   {
-    "file": "01.png",
-    "flow": "核对报价",
-    "features": ["材料核算"],
-    "steps": [
-      {"action":"fill","selector":"#quantity","value":"12"},
-      {"action":"click","selector":"#calculate"}
-    ],
-    "checks": [{"selector":"#result","text":"24.00"}],
+    "file": "01.png", "flow": "核对报价", "features": ["材料核算"],
+    "steps": [{"action":"fill","selector":"#qty","value":"12"},{"action":"click","selector":"#calculate"}],
+    "checks": [{"selector":"#result","text":"24.00","feature":"材料核算"}],
     "fit": ["#calculate"]
   }
 ]
 ```
 
-`click/check/uncheck/hover/wait` 用 selector。`fill/select/press` 另加 value。`reload` 不用选择器。`download` 触发下载并检查 suffix 和可选 UTF-8 子串 contains，文件检查后清除。checks 每条用 selector 和 text（可见全文）、contains、value 或 count 之一。还可以用 `key` 的 value 模拟 Tab 等键，每条断言可改用 `focused`、`unclipped`、`unobstructed`（取 true）、`accessible_name`（文本）或[导出复核](export-review.md)中的状态断言。单个场景不允许只断言 count 为 0。fit 可选，检查需要完整显示的控件，勿将有意滚动的画布放入。播放时检查字体、图片、页面横向溢出和浏览器错误。脚本将刷新同名测试图，人工原图请另存。
-
-桌面软件、需要服务的网页和其他非静态程序，沿用上述选题和设计。`prepare` 后以 `$W/batch` 为工作区，按 [已有应用命令](commands.md) 用对应驱动实测、截屏、生成、解压再运行，明确没有运行静态回放。原版适配器接受同样的项目工作区。
-
-## 合并辅助检查
-
-补完手册和场景后，在信任并有权运行该软件和步骤的前提下执行 `python scripts/flow.py diagnose $W --id alpha --trusted`。它使用本机 Chrome，合并选题、[界面](ui-review.md)、[手册](manual-review.md)三项诊断。只把建议保存到 plans 下的 diagnostics.json，不进 ZIP。工具执行不完整时需修复。检查完成但有提醒时逐条核实，避免把经验建议当作强制性要求。只有当天且软件、场景、证据和诊断器版本相符，工作台才展示建议。历史对比是运行当时的快照，其他项目有变化时重新诊断。
-
-按[自主复核表](self-review.md)确认从选题到业务交接是否成立。源码、场景、规格、调研变化后从受影响步骤重来，实机回放、辅助检查和审核摘要也要更新。只改手册则重新诊断并复核材料。
-
-## 两个独立的输出
-
-1. 指定上游时，软件定稿先执行 `python scripts/flow.py materials $W --id alpha --skill "上游安装目录/SKILL.md"`。首次运行调用真实上游采集项目证据。在 `$C/软件著作权申请资料/草稿` 阅读证据，按 [原版接口](materials-bridge.md) 填写 `$C/business.json`。本地核对包使用独立的项目事实和自研排版流程。完成该包后再次执行同一 materials 命令生成上游业务稿，保留任何原版等待标记。若只要求正式流程，直接依原版分阶段推进。不要自动写确认记录。生成业务稿前如更改了代码，用 materials_bridge.py collect 重新采集。上游确认后同一命令会尝试恢复，返回码 3 表示等待，不能算成功生成正式件。
-2. 自动内部包用 `probe.json` 中的入口摘要填 `checks.tested_build_sha256`。补齐业务、申请信息、操作手册和开发记录。每章依据一幅 images 原图，图名与场景一一对应。目检 `images` 和 `screens`。写 `$C/review.json`，包含 `probe`、`material`（分别为 probe.json、project.json 文件字节的小写 SHA-256），`vision`（七个整数，次序见设计验收），`issues`（未解决产品缺陷数组），以及非空文字 `first_pass`、`second_pass`、`regression`、`manual_review`、`privacy`、`policy_limit`。使用真实发现、处理过程、复验结果和限制。测试通过后仍需独立核对手册与业务。摘要和得分不能证明事实或资格。
+- `click/check/uncheck/hover/wait` 用 `selector`。`fill/select/press` 另填 `value`。`key` 用 `value` 发按键，`reload` 不带选择器。下载、文件回读和恢复参见[导出复核](export-review.md)。结果用完整可见的 `text` 或 `value`，其他辅助项可用 `contains/count/focused/unclipped/unobstructed/accessible_name` 等。`fit` 仅列需要完整显示的控件。
+- 按[功能规则](capabilities.md)复用少量场景核对全量结果。两个短序列分别测有效联动、拒绝与纠正，以及演示重置后的正式区读回。纯界面证据可用 `visual_only: true`、`features: []`，仍需可见断言和实图。预先保留不可替换的原图，`probe` 会刷新测试图。
 
 ```powershell
-python scripts/flow.py run $W --only alpha --mode native
-python scripts/flow.py status $W --only alpha --mode native --report --require-ready
+python -B scripts/flow.py probe $W --id alpha
+python -B scripts/flow.py visual $W --id alpha
+# 看 images 和 screens，核对 probe.json，再完成手册、字段和 checks
+python -B scripts/flow.py diagnose $W --id alpha --trusted
+python -B scripts/flow.py checklist $W --id alpha --init
 ```
 
-`run` 首先校验依据，再用 batch 引擎在 `batch` 下生成候选包，重读 ZIP 的程序文件、手册、字段、源程序、图文和页数。对 Word 核对稿追踪页眉、页码、正文、图片、修订和署名信息。把完整软件解压至含中文与空格的新目录，重放与打包前相同的六组窗口和场景后才将压缩包放进 `outputs/交付`。预览 Word 前后页及手册，不通过则修复再跑。`--mode word` 只进 `outputs/待核页`，`--mode draft` 只进 `outputs/草稿包`。这三档都是核对稿。
+`probe` 在 1440×900 和 1024×576 两个逻辑窗口回放所有状态，后者模拟 150% 像素比。旧 V3 计划沿用六组。`diagnose` 另测初始窄屏和阅读设置，结合[界面](ui-review.md)、[手册](manual-review.md)与研究。浏览器模拟无法证明原生系统缩放。按产品目标另测关键窗口，修复问题再更新图片。
 
-要求同一接收范围的多项合成一个包时，按[合订与研读](bundle.md)完成 `assess → bundle → verify-bundle`。已有独立应用不要倒填虚构的立项记录。
+## 三　先看证据，再做材料
 
-### 工作台与续跑
+按[内部材料流程](materials-draft.md)撰写。入口实际摘要填 `checks.tested_build_sha256`，每章的 `image` 与场景顺序完全一致，`evidence` 指向功能所在的运行源码文件。检查业务数字、状态、字段、权属空白和页眉。明确要求原版时另按[独立桥接](materials-bridge.md)做采集和原版确认，绝不从内部验收推导真实确认。
 
-零写查验用 `assess` 不加 `--report`。`status --report` 输出本机的 `验收工作台-模式.html` 和同名 JSON。已复测表示当前回执、材料和包通过一致性复核。待完成会指出下一步。需修复的项目不提供下载。只核对本次指定的 ID，运行状态与原版材料的确认记录分列。报告是离线快照，查看前重新生成。打包和照片文件仍在工作区，不能只发 HTML。`--require-ready` 在存在待完成项目时也返回非零。即使技术复测通过，也必须另核实际适用的申请声明。
+`checklist --init` 仅首次创建 `review.json`。增加 `--peer beta` 可复核同一授权范围内的其他项目，可重复提供。批量时主动列出允许对照的同批已备好项目，按[重复复核](reuse-review.md)判定。去掉 `--init` 只输出当前模板和发现，保留原文件，逐项核实后更新有变化的结论。
 
-执行同项目写入或状态判定时使用系统文件锁。出现占用时等待当前进程结束后重新核对，勿手改回执或删除锁文件。中断后重跑，只有待提交记录与已有内容相符才自动恢复。由旧版本升级时保留原目录，更新调研、重新 probe、diagnose、人工复核和 run。请勿用旧指纹冒充新一轮测试。
+| 助手复核项 | 依据 |
+| --- | --- |
+| `probe / material / diagnostics` | 脚本带出本次回放、项目清单和诊断的摘要，原文变化时回到相应步骤 |
+| `vision / issues` | 依[双轮目检](design-review.md)填写七个分项与未解决问题。先修复阻断问题，再打分。空数组只表示确无遗留问题 |
+| `first_pass / second_pass / regression / manual_review / privacy / policy_limit` | 两轮观察、修复后复现、图文相符性、隐私和声明边界。禁止直接回填“通过” |
+| `visual / advantage / reuse` | [逐页与状态](visual-plan.md)、[同题实测](research-review.md)及复用候选处理。必须先看实图，再写结论 |
+| `resolutions` | 对每项诊断写处置与复测或不适用依据。R08 另填 `reuse` 为 `not_used / removed / licensed`，复用需说明授权范围和履约依据 |
 
-混合技术栈时，静态项目用 flow.py run --only 指定对应 ID，桌面与服务项目用 batch.py build --only 分开构建。纯静态批次中，`run/status` 可省略 `--only` 处理所有已登记项目。`last-run.json` 只记录最近一次调用的范围，合并统计时改读各项回执。`assess --counts-only` 只汇总当前范围，非零退出检查 blocked 项，`plans/项目ID/release-模式.json` 记录成功回执。旧包不会自动删除，失败后不得将其作为新版派发。修改源码、资源、测试、规格和调研后重新运行相应步骤，再 probe 和复审。只改手册也要重新核对 material。改动已确认的上游资料要遵守原版重新确认流程。
+## 四　打包、复核和续跑
+
+换会话、查询进度或混合批次中断时，先用 `python -B scripts/flow.py next $W --only alpha beta`，选择全部获授权项目时可省略 `--only`。只有原生独立目录时改用 `next $B --standalone`。`--json` 输出逐项状态、阶段、原因和上游状态。只读，不建锁、不启动程序、不修补回执。`pending` 按提示补足，`blocked` 先修该项。`ready` 表示当前独立材料包和技术依据一致。`--require-ready` 要求所选项目全部达到此状态。原版确认、接收人环境与登记判断须另外核实。
+
+```powershell
+python -B scripts/flow.py run $W --only alpha --mode native
+python -B scripts/flow.py status $W --only alpha --mode native --report --require-ready
+python -B scripts/flow.py deliver $W --only alpha
+python -B scripts/flow.py verify-delivery $W --only alpha
+```
+
+`run` 读取实际归档并在含中文和空格的目录解压后重新回放。`status --report` 是本地验收工作台，可核每项任务对应的章节、两组图、源码文件和同题结果。`outputs/交付` 是内部中转包。`word` 只生成待核页稿，`draft` 只生成底稿。仅 `native` 核页后才进入默认印刷交付。需要[设计说明和额外证据](bundle.md)时，网页项目在 `deliver` 与 `verify-delivery` 两处都加 `--design`。
+
+**最终只取 `outputs/独立交付/<软件全称>_<版本>.zip`，每款各一个。** 检查指南、材料 PDF、可编辑文档、软件本体、样例、原图和空白变量。核对实际转交副本时给 `verify-delivery` 加 `--copy "路径.zip"` 且只选一个 ID。仅同一接收人明确要合并时另走[合订](bundle.md)。不要把客户工作区、内部复盘、ZIP 套 ZIP 或原版确认记录一并发送。
+
+- 多款项目用 `--only alpha beta`。混合批次分别做网页的 `run/status` 与原生实测。已有规划的项目在 `deliver` 和 `verify-delivery` 可一起指定 ID，按入口文件逐款识别。服务项目登记真实启动器为入口，不能拿单独的 HTML 代替服务。只对原生批次也可显式加 `--platform`，已有独立工作区按 `--standalone` 处理。非零退出先找各项失败原因，保留原件，单独重试。不要整目录复制旧包。`last-run.json` 只涵盖最近一次范围。发生占用等待对应进程结束，不删锁文件。中断后仅在摘要与待发布回执符合时恢复。
+- 变更软件、场景或规格后重新执行受影响的开发测试、`probe` 和审核。仅改正文时重做诊断、审核与核页。补充邻项不影响已冻结的旧报告，新评审必须看最新诊断。原版资料变更另按原版规则确认。V3 继续使用原有证据格式和 `review.json`，不要删除版本标识。升级引擎后重做受影响的检查。
+- 过往副本用 `flow verify-history "旧包.zip" --receipt "历史回执/摘要.json"`。只比对旧版，不需要运行程序。获准保留匿名特征时，`flow catalog $W --only alpha beta --out "新历史.json"` 从已交付的 V4 记录导出三项业务描述。可追加 `--history "旧历史.json"` 合并，输出只用新文件。助手读回检查敏感信息，仅在相同授权范围内传给下一次 `start --history`。不得写入公共仓库。

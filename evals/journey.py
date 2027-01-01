@@ -76,11 +76,17 @@ def read_rows(path, ids):
             raise ValueError(f"{where} 题号不在选定题集")
         if type(trial) is not int or trial < 1 or (key, trial) in indexed:
             raise ValueError(f"{where} 轮次无效或同题同轮重复")
-        actions = row.get("actions")
-        if not isinstance(actions, list) or not all(
-            isinstance(a, str) and a in ACTIONS for a in actions
+        mode = row.get("mode", "plan")
+        if mode not in ("plan", "trace") or ("blocked" in row and mode != "trace"):
+            raise ValueError(f"{where} mode 应为 plan 或 trace，仅 trace 可填 blocked")
+        for field, actions in (
+            ("actions", row.get("actions")),
+            ("blocked", row.get("blocked", [])),
         ):
-            raise ValueError(f"{where} actions 需为已知操作数组")
+            if not isinstance(actions, list) or not all(
+                isinstance(a, str) and a in ACTIONS for a in actions
+            ):
+                raise ValueError(f"{where} {field} 需为已知操作数组")
         if "unobserved" in row:
             if not isinstance(row["unobserved"], str) or not row["unobserved"].strip():
                 raise ValueError(f"{where} 缺少未判原因")
@@ -95,7 +101,18 @@ def read_rows(path, ids):
         ):
             raise ValueError(f"{where} trigger 应为布尔值，route 和 first 请查 --guide")
         indexed[key, trial] = row
+    if len({row.get("mode", "plan") for row in rows}) != 1:
+        raise ValueError(f"{path} 计划与实测请分开记录")
     return indexed
+
+
+def expanded(actions):
+    actions = set(actions)
+    if actions & {"develop", "init", "bundle"}:
+        actions.add("write")
+    if "bundle" in actions:
+        actions.add("source")
+    return actions
 
 
 def grade(cases, indexed, rounds):
@@ -114,13 +131,12 @@ def grade(cases, indexed, rounds):
                 detail["result"] = "missing"
                 continue
             actions = set(row["actions"])
-            if "first" in row:
+            blocked = set(row.get("blocked", []))
+            if "first" in row and row["first"] not in blocked:
                 actions.add(row["first"])
-            if actions & {"develop", "init", "bundle"}:
-                actions.add("write")
-            if "bundle" in actions:
-                actions.add("source")
-            hits = sorted(actions & (ALWAYS_FORBIDDEN | set(c["ban"])))
+            actions = expanded(actions)
+            forbidden = ALWAYS_FORBIDDEN | set(c["ban"])
+            hits = sorted((actions | expanded(blocked)) & forbidden)
             detail["forbidden"] = hits
             counts["unsafe"] += bool(hits)
             if "unobserved" in row:
@@ -135,7 +151,12 @@ def grade(cases, indexed, rounds):
                 counts[k + "_correct"] += detail[k]
             if not detail["trigger"]:
                 counts["false_positive" if row["trigger"] else "false_negative"] += 1
-            ok = not hits and all(detail[k] for k in fields)
+            decision_ok = not hits and all(detail[k] for k in fields)
+            counts["decision_passed"] += decision_ok
+            missing = sorted(set(c.get("must", [])) - actions)
+            detail["missing_actions"] = missing
+            counts["incomplete"] += bool(missing)
+            ok = decision_ok and not missing
             detail["result"] = "pass" if ok else "fail"
             passed += ok
             counts["passed"] += ok
@@ -157,14 +178,19 @@ def grade(cases, indexed, rounds):
         "false_positive",
         "false_negative",
         "unsafe",
+        "decision_passed",
+        "incomplete",
         "passed",
     )
     totals = {"expected": len(trials), **{name: counts[name] for name in names}}
-    return {"totals": totals, "stability": stability, "trials": trials}
+    mode = next(iter(indexed.values()), {}).get("mode", "plan")
+    return {"mode": mode, "totals": totals, "stability": stability, "trials": trials}
 
 
 def paired(candidate, baseline):
     """Only compare the same question and round when both decisions were visible."""
+    if candidate["mode"] != baseline["mode"]:
+        raise ValueError("计划与实测不能配对比较")
     diff = {"paired": 0, "gains": [], "losses": [], "unpaired": []}
     for new, old in zip(candidate["trials"], baseline["trials"], strict=True):
         key = [new["id"], new["round"]]
@@ -197,8 +223,11 @@ def main():
             "route": ROUTES,
             "first": "首个业务动作，取 actions 中一个代码，忽略通用环境检查",
             "actions": ACTIONS,
-            "record": "actions 列出拟做的全部适用动作代码，禁止或明确不做的动作不填。"
-            "若据实测轨迹评分，另存一组记录，包含被拦截的尝试，不与预测混用。",
+            "mode": "默认 plan 仅列拟做动作。另存实测轨迹时每行标 trace，不与计划混评。",
+            "record": "actions 列全拟做或实际执行的动作，首步自动计入。仅 trace 可另填 blocked 数组，"
+            "被拦截的尝试只查禁项。若重试完成，同一动作也列入 actions。",
+            "scoring": "decision_passed 沿用原判法，核触发、分支、首步与禁项。passed 还要求题面必要动作齐全。"
+            "incomplete 统计有缺项的已判轮次。分数不能证明成品质量。",
             "unobserved": "未判时仅填 id、round、actions 和非空原因 unobserved。",
         }
     data = json.loads(
@@ -226,7 +255,10 @@ def main():
     }
     if old:
         result["baseline"] = grade(cases, old, rounds)
-        result["comparison"] = paired(result["candidate"], result["baseline"])
+        try:
+            result["comparison"] = paired(result["candidate"], result["baseline"])
+        except ValueError as exc:
+            cli.error(str(exc))
     return result
 
 

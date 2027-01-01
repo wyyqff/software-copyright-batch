@@ -4,7 +4,15 @@ import hashlib
 import json
 import zipfile
 
-from batch import BLANK, FIELDS, need, select, manual_sections
+from batch import (
+    BLANK,
+    FIELDS,
+    INPUT_FIELDS,
+    check_short_name,
+    manual_sections,
+    need,
+    select,
+)
 from word_review import audit_documents
 
 
@@ -54,8 +62,11 @@ def audit_bundle(path, cfg, files, mode, proof):
             "填表字段或版本不符",
         )
         need(not any(parsed[k] for k in BLANK), "应保留权属与待核实字段为空")
+        fields = cfg["fields"]
+        check_short_name(name, fields.get("软件简称", ""))
         need(
-            all(parsed[k] == v.strip() for k, v in cfg["fields"].items()),
+            set(fields) <= INPUT_FIELDS
+            and all(parsed[k] == str(fields.get(k, "")).strip() for k in INPUT_FIELDS),
             "参考信息和输入不符",
         )
         sources = {k: read("02_软件本体/" + k).splitlines() for k in cfg["source"]}

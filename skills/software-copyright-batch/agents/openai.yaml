@@ -1,4 +1,4 @@
 interface:
-  display_name: "软件制作与软著核对"
-  short_description: "评估选题与登记限制，开发和验收软件，核对材料并按范围批量交接"
-  default_prompt: "用 $software-copyright-batch 先核实我给的方向与登记条件，再完成授权的开发、实测和材料核对。合适时把软件及内部核对材料整理为一个中文 ZIP，分别说明测试结果与登记限制。"
+  display_name: "软著产品制作与交付"
+  short_description: "从方向筛选、软件设计和逐项实测到材料初稿，每款交付一个中文压缩包"
+  default_prompt: "用 $software-copyright-batch 先核实我给的方向、成熟产品做法和当期登记要求。按委托范围开发、实测和复核，优先做好业务功能与全部界面。每款软件单独交付一个含内部核对稿的中文 ZIP，说明待核事实和实际测试范围。"

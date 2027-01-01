@@ -83,6 +83,13 @@ def example():
 
 
 class Evidence(unittest.TestCase):
+    def test_ui_evidence_cannot_stand_in_for_business_results(self):
+        scenes, facts = example()
+        target = facts["cases"][0]["scene"]
+        next(s for s in scenes if s["file"] == target)["visual_only"] = True
+        with self.assertRaisesRegex(ValueError, "纯界面"):
+            sr.workflows(scenes, facts)
+
     def test_balanced_workflows(self):
         scenes, facts = example()
         result = sr.workflows(scenes, facts)

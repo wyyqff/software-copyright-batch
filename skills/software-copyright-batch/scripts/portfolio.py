@@ -27,6 +27,11 @@ import volumes as v
 ROOT = "软件交接册/"
 NAME = "软件与登记核对稿.zip"
 TOOLS = (
+    "discovery",
+    "capabilities",
+    "visual_plan",
+    "product_review",
+    "reuse_review",
     "recovery",
     "flow",
     "diagnostics",
@@ -147,12 +152,12 @@ def references(files, pages, pdfs):
                 )
 
 
-def scan(z):
+def scan(z, root=ROOT):
     original = z.namelist()
-    need(original and all(n.startswith(ROOT) for n in original), "合订包目录不唯一")
+    need(original and all(n.startswith(root) for n in original), "交付包目录不唯一")
     seen = set()
     for info in z.infolist():
-        name = info.filename[len(ROOT) :]
+        name = info.filename[len(root) :]
         for part in name.split("/"):
             clean(part)
         need(
@@ -165,7 +170,7 @@ def scan(z):
         )
         seen.add(name.casefold())
     need(z.testzip() is None, "合订 ZIP 读回失败")
-    return {n[len(ROOT) :]: hashed(z.read(n)) for n in original}
+    return {n[len(root) :]: hashed(z.read(n)) for n in original}
 
 
 def previous(file, path):
@@ -190,7 +195,10 @@ def previous(file, path):
             "同名汇总包没有回执或被改动，保留原件，请先核实",
         )
         with zipfile.ZipFile(file) as z:
-            need(scan(z) == current.get("files"), "已存文件与汇总回执不符")
+            need(
+                scan(z, current.get("root", ROOT)) == current.get("files"),
+                "已存文件与回执不符",
+            )
     return current
 
 
@@ -231,6 +239,10 @@ def check_item(base, z, files, prefix, row, report, run):
     }
     with zipfile.ZipFile(pack) as original:
         old = cfg["name"] + "_" + cfg["version"] + "/"
+        images = {
+            v.SUPPORT + stored: v.SUPPORT + key
+            for key, stored in v.image_paths(original, old, cfg).items()
+        }
         for name in original.namelist():
             part = name.removeprefix(old)
             if part.startswith(v.FORM) and part.endswith(".docx"):
@@ -238,7 +250,7 @@ def check_item(base, z, files, prefix, row, report, run):
             elif part in (v.REFERENCE, v.OWNER) or part.startswith(
                 (v.APP, v.SUPPORT + "images/")
             ):
-                target = part
+                target = images.get(part, part)
             else:
                 continue
             expected.add(target)
@@ -277,6 +289,7 @@ def check_item(base, z, files, prefix, row, report, run):
                 row["scenes"],
                 supplied=supplied,
                 transitions=row["summary"]["transitions"],
+                **({"edition": 4} if row.get("spec", {}).get("edition") == 4 else {}),
             )
             need(runs["replay"] == proof["replay"], "合订包未重放全部场景")
             print(
@@ -377,6 +390,9 @@ def receipt_copy(parent, record, *, check_only=False):
         not path.exists() or (path.is_file() and not link(path)), "历史回执路径已被占用"
     )
     content = {k: record[k] for k in ("on", "ids", "status", "zip_sha256", "files")}
+    for k in ("root", "profile"):
+        if k in record:
+            content[k] = record[k]
     if path.is_file() or path.is_symlink():
         old = batch.load(checked(root, path.name))
         need(old == content, "同摘要历史回执存在冲突，请先另存原件")
@@ -397,8 +413,9 @@ def archive_only(file, receipt):
         "历史回执与文件不符",
     )
     with zipfile.ZipFile(file) as z:
-        files = scan(z)
-        need(record["files"] == files and v.COVER in files, "历史清单不符")
+        files = scan(z, record.get("root", ROOT))
+        marker = v.GUIDE if "root" in record else v.COVER
+        need(record["files"] == files and marker in files, "历史清单不符")
     need(record["zip_sha256"] == digest(file), "读取期间副本已变更")
     print(
         "历史副本与所给回执一致",

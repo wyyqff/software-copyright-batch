@@ -47,8 +47,78 @@ details{margin-top:14px}summary{cursor:pointer;color:#00685e;font-weight:600}
 figure{margin:0}img{width:100%;display:block;border:1px solid #ceddde;border-radius:5px}
 figcaption{font-size:14px;padding-top:8px}figcaption small{display:block;color:#546c75;font-size:13px}
 code{font-size:12px;word-break:break-all}p{margin:12px 0}
+.evidence{padding:12px 16px;margin-top:14px;background:#eaf5f1;border-left:4px solid #127263}
+.evidence strong{font-variant-numeric:tabular-nums}.evidence a,.trace a{color:#005b53;text-underline-offset:3px}
+.trace{padding-left:0;list-style:none}.trace li{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,3fr) minmax(0,3fr);align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid #d8e2e5}
+.trace small{display:block;color:#46636a}.trace code{white-space:normal}
+@media(max-width:620px){.trace li{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.trace code{grid-column:1/-1}}
 @media(max-width:620px){article{padding:16px}.row{align-items:flex-start}.counts{gap:15px}h1{font-size:25px}.tag{order:-1}}
 """
+
+
+def evidence(plan, case, scenes, chapters):
+    """A verified chapter may support several tasks. Never display raw field values."""
+    spec = load(checked(plan, "spec.json"))
+    if spec.get("edition") != 4:
+        return {}
+    trial = load(checked(plan, "brief.json"))["trials"][spec["topic"]]
+    measured = load(checked(case, "review.json"))["advantage"]
+    folder = f"batch/cases/{plan.name}/"
+    matched = {}
+    for index, (scene, ch) in enumerate(zip(scenes, chapters), 1):
+        if scene.get("visual_only"):
+            continue
+        expected = spec["capabilities"]["outcomes"][scene["flow"]]
+        for q in scene["checks"]:
+            name = q.get("feature")
+            if not name or name in matched:
+                continue
+            if "text" in q:
+                same = q["text"].split() == expected[name].split()
+            else:
+                same = q["value"] == expected[name]
+            if same:
+                matched[name] = dict(
+                    name=name,
+                    flow=scene["flow"],
+                    chapter=index,
+                    source=ch["evidence"],
+                    image=folder + "images/" + ch["image"],
+                    compact=folder + "screens/1024-" + ch["image"],
+                )
+    need(set(matched) == set(spec["features"]), "功能与章节索引不一致")
+    return dict(
+        coverage=[matched[key] for key in spec["features"]],
+        comparison=dict(
+            metric=trial["metric"],
+            before=trial["before"],
+            gain=trial["gain"],
+            observed=measured["observed"],
+            image=folder + "images/" + measured["scene"],
+        ),
+    )
+
+
+def trace_view(row):
+    if "coverage" not in row:
+        return ""
+    item = row["comparison"]
+    label = {"steps": "步骤", "errors": "错误次数", "blocked": "受阻标记"}[
+        item["metric"]
+    ]
+    out = (
+        f'<div class="evidence">同题对照　<strong>{label} {item["before"]} → {item["observed"]}</strong>'
+        f'　预定至少减少 {item["gain"]}　<a href="{quote(item["image"])}">查看实测图</a></div>'
+        f'<details><summary>逐项验收依据　{len(row["coverage"])} 项</summary><ul class="trace">'
+    )
+    for entry in row["coverage"]:
+        out += (
+            f"<li><span>{escape(entry['name'])}<small>{escape(entry['flow'])}</small></span>"
+            f'<span><a href="{quote(entry["image"])}">图文 {entry["chapter"]:02}</a>　'
+            f'<a href="{quote(entry["compact"])}">窄窗</a></span>'
+            f"<code>{escape(entry['source'])}</code></li>"
+        )
+    return out + "</ul></details>"
 
 
 def describe(plan, case, mode, status, detail, folder):
@@ -85,6 +155,8 @@ def describe(plan, case, mode, status, detail, folder):
             for ch, scene in zip(config["manual"]["chapters"], scenes)
         ],
     )
+    if (plan / "spec.json").is_file():
+        item.update(evidence(plan, case, scenes, config["manual"]["chapters"]))
     return item
 
 
@@ -119,6 +191,7 @@ def article(row, mode):
         + "".join(f"<span><b>{n}</b>{text}</span>" for n, text in stats)
         + "</div>"
     )
+    out += trace_view(row)
     if row["notes"] is None:
         out += '<p class="meta">暂无当天匹配的辅助复核记录，可运行 diagnose 更新。</p>'
     else:

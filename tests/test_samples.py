@@ -105,6 +105,10 @@ class Examples(unittest.TestCase):
                 """<!doctype html><meta charset=utf-8>
               <a download="item.json" href="data:application/json,%7B%22count%22%3A31%7D">导出</a>
               <input id="count" value="31"><input type="file" id="in" onchange="this.files[0].text().then(t=>document.getElementById('count').value=JSON.parse(t).count)">
+              <output id="loaded"></output><script>
+              document.getElementById('in').addEventListener('change', event=>{
+                document.getElementById('loaded').textContent=event.target.files[0].name;
+              });</script>
               """,
                 encoding="utf8",
             )
@@ -120,6 +124,7 @@ class Examples(unittest.TestCase):
                 sample = case / "samples" / "演练.json"
                 self.assertEqual(report["samples"], {"演练.json": batch.digest(sample)})
                 supplied = {"demo": sample.read_bytes()}
+                scene["checks"].append(dict(selector="#loaded", text="演练.json"))
                 replay.replay(app, "启动.html", [scene], supplied=supplied)
                 with self.assertRaises(ValueError):
                     replay.replay(

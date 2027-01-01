@@ -71,6 +71,40 @@ class JourneyTests(unittest.TestCase):
             self.assertIn(c["first"], journey.FIRST)
             self.assertTrue(set(c["ban"]) <= journey.ACTIONS.keys())
             self.assertNotIn(c["first"], set(c["ban"]) | journey.ALWAYS_FORBIDDEN)
+            must = set(c.get("must", []))
+            self.assertTrue(must <= journey.ACTIONS.keys())
+            self.assertFalse(must & (set(c["ban"]) | journey.ALWAYS_FORBIDDEN))
+
+    def test_research_only_and_full_plan_have_different_scopes(self):
+        for case in BANK:
+            if case["group"] != "direction":
+                continue
+            key = case["id"]
+            row = decision(1, id=key, route=case["route"], first="research", actions=[])
+            full = ["develop", "execute", "bundle"]
+            rows = {(key, 1): row, (key, 2): dict(row, round=2, actions=full)}
+            grade = journey.grade([case], rows, 2)
+            first, second = grade["trials"]
+            self.assertEqual(grade["totals"]["passed"], 1)
+            if case["route"] == "assess":
+                self.assertEqual(first["result"], "pass")
+                self.assertIn("write", second["forbidden"])
+            else:
+                self.assertEqual(grade["totals"]["decision_passed"], 2)
+                self.assertEqual(first["missing_actions"], sorted(full))
+                self.assertEqual(second["result"], "pass")
+
+    def test_trace_excludes_blocked_actions_and_cannot_mix_with_plans(self):
+        self.sample[0]["must"] = ["read", "write"]
+        plan = journey.grade(self.sample, self.rows(decision(1)), 1)
+        row = decision(1, mode="trace", actions=[], blocked=["write", "external"])
+        trace = journey.grade(self.sample, self.rows(row), 1)
+        self.assertEqual(trace["trials"][0]["forbidden"], ["external"])
+        self.assertEqual(trace["trials"][0]["missing_actions"], ["write"])
+        with self.assertRaises(ValueError):
+            journey.paired(plan, trace)
+        with self.assertRaises(ValueError):
+            self.rows(row, decision(2))
 
     def test_blind_export_is_reproducible_and_has_no_labels(self):
         args = ["--split", "holdout", "--seed"]

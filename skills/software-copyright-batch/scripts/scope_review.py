@@ -275,35 +275,99 @@ def meaningful(step):
     return action in {"click", "fill", "select", "check", "uncheck", "upload"}
 
 
+def changed_result(scenes, start, end, check, field):
+    """Use the last explicit observation of this control before the upload."""
+    control, value = check["selector"], check[field]
+    for previous in reversed(scenes[start:end]):
+        before = [
+            q[field]
+            for q in previous["checks"]
+            if q.get("selector") == control and field in q
+        ]
+        if before:
+            if value not in before and (
+                field != "contains" or all(value not in b for b in before)
+            ):
+                return dict(
+                    before=previous["file"],
+                    after=scenes[end]["file"],
+                    selector=control,
+                    field=field,
+                    value=value,
+                    was=before,
+                )
+            break
+    return None
+
+
 def difference(scenes, start, end, value):
     """Bind the recovery claim to a different observed value on the same control."""
     for check in scenes[end]["checks"]:
         for field in ("text", "value", "contains"):
-            if check.get(field) != value:
-                continue
-            control = check["selector"]
-            for previous in reversed(scenes[start:end]):
-                before = [
-                    q[field]
-                    for q in previous["checks"]
-                    if q.get("selector") == control and field in q
-                ]
-                if before:
-                    if value not in before and (
-                        field != "contains" or all(value not in b for b in before)
-                    ):
-                        return dict(
-                            before=previous["file"],
-                            after=scenes[end]["file"],
-                            selector=control,
-                            field=field,
-                            value=value,
-                            was=before,
-                        )
-                    break
+            if check.get(field) == value:
+                result = changed_result(scenes, start, end, check, field)
+                if result is not None:
+                    return result
     raise ValueError(
         "请核对改动与恢复前后同一控件的不同实测结果，不能只核对提示框或不变的值"
     )
+
+
+def isolated_upload(steps):
+    return sum(s["action"] == "upload" for s in steps) == 1 and not any(
+        s["action"] in {"fill", "select", "check", "uncheck"} for s in steps
+    )
+
+
+def sample_candidates(scenes, examples):
+    """Infer restore targets only for intentionally distributed V4 examples."""
+    choices = {slot: [] for slot in examples}
+    changed = {}
+    for end, scene in enumerate(scenes):
+        for pos, step in enumerate(scene["steps"]):
+            if step["action"] == "download" and "sample" in step:
+                changed[step["save_as"]] = None
+                continue
+            if step["action"] != "upload":
+                if meaningful(step) or step["action"] == "reload":
+                    for slot in changed:
+                        if changed[slot] is None:
+                            changed[slot] = end
+                continue
+            slot = step.get("from_download")
+            start = changed.get(slot)
+            if slot not in choices or start is None:
+                continue
+            changed[slot] = None
+            # A file dialog may need keyboard confirmation. Re-entering text,
+            # pasting, or undoing after the upload cannot establish recovery.
+            edit = any(
+                s["action"] in ("key", "press")
+                and s["value"].casefold()
+                not in {"enter", "space", "tab", "shift+tab", "escape"}
+                for s in scene["steps"][pos + 1 :]
+            )
+            if (
+                scene.get("visual_only")
+                or edit
+                or not isolated_upload(scene["steps"])
+                or any(q.get("trial") == "rejected" for q in scene["checks"])
+            ):
+                continue
+            for q in scene["checks"]:
+                if not q.get("feature") or q["feature"] not in scene["features"]:
+                    continue
+                for field in ("text", "value"):
+                    if field in q and q[field].strip():
+                        pair = changed_result(scenes, start, end, q, field)
+                        if pair:
+                            choices[slot].append(dict(pair, slot=slot))
+    for slot, options in choices.items():
+        need(
+            options,
+            f"交接样例 {slot} 需先核对实际改动，再单独上传并核对同一控件恢复后的完整业务结果",
+        )
+    return choices
 
 
 def rule_change(scenes, scene, item):
@@ -421,6 +485,7 @@ def workflows(scenes, facts):
         seen.add(key)
         kind = item["kind"]
         scene = index[key]
+        need(not scene.get("visual_only"), "纯界面场景不能替代业务样例")
         need(item["observe"] in observed(scene), f"{key} 结果未绑定可见断言")
         need("target" not in item or "math" in item, "target 必须指向算式结果")
         need("from_scene" not in item or kind == "规则", "from_scene 仅用于规则变化")
@@ -441,10 +506,7 @@ def workflows(scenes, facts):
             need(key in restores, "恢复样例需指向实际重导入后的断言")
             steps = scene["steps"]
             need(
-                sum(s["action"] == "upload" for s in steps) == 1
-                and not any(
-                    s["action"] in ("fill", "select", "check", "uncheck") for s in steps
-                ),
+                isolated_upload(steps),
                 "恢复场景须独立回读。请把填写、选择、其他上传拆到前一场景并验证改动",
             )
             start, end, slot = reloads[key]

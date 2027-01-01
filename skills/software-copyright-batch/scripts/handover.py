@@ -406,7 +406,7 @@ def recap(rows, on, entries):
 <p>{intro} 开发、回归测试与内部材料编制可以按批次执行。单凭一个方向，无法证明权利归属、开发事实或获得真实签章。</p>{stats(counts(rows))}</div>
 <div class="notice"><b>不能用验收数字预测登记结果。</b> 本地检查不登录权利人账号，不涉及签章、正式递交或获证。实际签章页和办理进度请另行核实。</div>
 {section(1, "交接证据")}<div class="matrix panel"><div class="line head summary"><span>项目与记录</span><span>列入核对的源文件</span><span>交存页</span><span>说明文档</span><span>操作参考</span></div>
-{"".join(overview)}</div><p class="tip box">行数按源文件统计，含空行。交存页按打印结果统计，另受折行、排版与取页范围影响。每一轮分别执行六组浏览器窗口和缩放配置。</p>
+{"".join(overview)}</div><p class="tip box">行数按源文件统计，含空行。交存页按打印结果统计，另受折行、排版与取页范围影响。每轮按对应版本设置执行，窗口与回放次数按实测结果统计。</p>
 {section(2, "哪些结果能重现")}<div class="also">{"".join(findings)}</div>
 {section(3, "下一批如何减少返工")}<div class="also">{takeaways}</div>
 {section(4, "适用范围")}<div class="panel compact"><p>本批只验证了可信的本地静态应用、桌面 Chrome 和当前 Word 环境。模拟缩放无法覆盖所有操作系统设置。原生客户端、服务端、外部硬件和多人协作需要独立的运行证据。</p>

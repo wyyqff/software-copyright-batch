@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from batch import checked, clean, digest, link, load, need, save
+from batch import check_short_name, checked, clean, digest, link, load, need, save
 
 TOOLS = (
     "check_environment",
@@ -40,6 +40,71 @@ def stop(action):
     print("STOP_FOR_USER")
     print(f"NEXT_ACTION: {action}")
     raise ReviewRequired
+
+
+def check_application_input(values, *, bound=False):
+    """Keep upstream's nonempty answer overlay away from measured totals."""
+    check_short_name(values["软件全称"], values.get("软件简称", ""))
+    if not bound:
+        for key in ("源程序量", "页数"):
+            need(
+                not values.get(key),
+                f"{key} 由程序自动计算，请从 answers.json 移除手填值",
+            )
+    status = str(values.get("发表状态", "")).strip()
+    first = str(values.get("首次发表日期") or "").strip()
+    if (
+        status == "未发表"
+        and first
+        and ("待用户确认" not in first or re.search(r"\d", first))
+    ):
+        stop("发表状态与首次发表日期冲突，请核实。未发表时首次发表日期应留空。")
+    if status == "已发表" and (not first or "待用户确认" in first):
+        stop("请按原版登记字段要求补充首次发表日期。")
+
+
+def check_totals(fields, analysis, manifest, *, required=False):
+    """Compare with the collected project and deposited pages, including older 2.5 keys."""
+    source = analysis["source"]
+    pages = manifest.get("submitted_page_count")
+    if pages is None and manifest.get("total_pages"):
+        pages = (
+            60 if manifest.get("mode") == "front30_back30" else manifest["total_pages"]
+        )
+    calculated = {
+        "源程序量": source.get("total_line_count") or source.get("line_count"),
+        "页数": pages,
+    }
+    for key, value in calculated.items():
+        if required or fields.get(key):
+            need(
+                type(value) is int and value > 0 and fields.get(key) == str(value),
+                f"申请表{key}与项目采集或交存清单不符，请核实后重新确认",
+            )
+
+
+def check_application_form(path, answers, analysis, manifest):
+    """Check the confirmed Markdown too, including already-bound legacy answers."""
+    lines = path.read_text(encoding="utf-8-sig").splitlines()
+    fields = {}
+    for key in (
+        "软件全称",
+        "版本号",
+        "软件简称",
+        "发表状态",
+        "首次发表日期",
+        "源程序量",
+        "页数",
+    ):
+        parts = [
+            s.split("：", 1)[1].strip() for s in lines if s.startswith(f"➤{key}：")
+        ]
+        need(len(parts) == 1, f"申请表{key}缺失或重复，请核对原稿")
+        fields[key] = parts[0]
+    for key in ("软件全称", "版本号"):
+        need(fields[key] == answers[key], f"申请表{key}与已核对项不一致")
+    check_application_input(fields, bound=True)
+    check_totals(fields, analysis, manifest, required=True)
 
 
 def locate(value):
@@ -427,8 +492,7 @@ class Bridge:
             and values.get("版本号") == self.cfg["version"],
             "用户核对的名称或版本和项目不一致",
         )
-        if values["发表状态"] == "已发表" and not values.get("首次发表日期"):
-            stop("请按原版登记字段要求补充首次发表日期。")
+        check_application_input(values, bound="business" in state)
         bind("business", [self.business, self.draft / "业务理解.md", answers])
         selection = self.draft / "代码文件选择.json"
         if not selection.exists():
@@ -454,12 +518,15 @@ class Bridge:
                 "--selection",
                 selection,
             )
-        extracts = load(manifest)["outputs"]
+        code = load(manifest)
+        extracts = code["outputs"]
         need(
             extracts in (ALL_CODE, SPLIT_CODE),
             "上游代码选材卷次缺失、顺序不符或混入其他文件",
         )
         bind("extract", [manifest, *(self.draft / name for name in extracts)])
+        analysis = load(self.analysis)
+        check_totals(values, analysis, code)
         application = self.draft / "申请表信息.md"
         if not application.exists():
             self.call(
@@ -475,16 +542,7 @@ class Bridge:
             "application_md_sha256"
         ] != digest(application):
             stop("请复核申请表并由原版记录 application-fields。")
-        form = application.read_text(encoding="utf-8-sig").splitlines()
-        for key in ("软件全称", "版本号"):
-            need(
-                any(
-                    line.startswith(f"➤{key}：")
-                    and line.split("：", 1)[1].strip() == values[key]
-                    for line in form
-                ),
-                f"申请表{key}与已核对项不一致",
-            )
+        check_application_form(application, values, analysis, code)
         bind("application", [application])
         manual = self.draft / "操作手册.md"
         if not manual.exists():

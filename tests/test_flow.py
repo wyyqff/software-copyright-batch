@@ -3,6 +3,7 @@
 import contextlib
 from datetime import date
 import io
+import inspect
 from pathlib import Path
 import sys
 import tempfile
@@ -35,7 +36,13 @@ class Lifecycle(unittest.TestCase):
 
     def begin(self, key):
         with contextlib.redirect_stdout(io.StringIO()):
-            flow.start(self.base, key, "方向")
+            # Reproduce a V3 workspace on both sides of the isolated comparison.
+            options = (
+                {"edition": 3}
+                if "edition" in inspect.signature(flow.start).parameters
+                else {}
+            )
+            flow.start(self.base, key, "方向", **options)
         plan = self.base / "plans" / key
         data = batch.load(plan / "brief.json")
         for item, site in zip(
@@ -438,6 +445,35 @@ class Lifecycle(unittest.TestCase):
         batch.save(p, dict(data, reviewed_on=date.min.isoformat()))
         with self.assertRaisesRegex(ValueError, "调研日期"):
             flow.rank(self.base, self.plan)
+
+    def test_unpack_must_upload_the_actual_frozen_example(self):
+        from test_samples import steps
+
+        self.setup_project()
+        scenes = batch.load(self.case / "scenes.json")
+        scenes[0]["steps"] = steps()
+        batch.save(self.case / "scenes.json", scenes)
+        original = self.browser.side_effect
+        sample = self.case / "samples" / "演练.json"
+        sample.parent.mkdir()
+        sample.write_bytes(b'{"count":31, "edition":"first"}')
+
+        def replay_with_download(root, entry, scenes, case=None, *, supplied=None):
+            if case is None:
+                self.assertEqual(supplied, {"demo": sample.read_bytes()})
+            return dict(
+                original(root, entry, scenes, case),
+                samples={sample.name: batch.digest(sample)},
+            )
+
+        self.browser.side_effect = replay_with_download
+        flow.probe(self.base, self.plan, self.case)
+        review = self.case / "review.json"
+        batch.save(
+            review,
+            dict(batch.load(review), probe=batch.digest(self.case / "probe.json")),
+        )
+        self.assertIn("built", self.release())
 
     def test_release_and_resume(self):
         self.setup_project()

@@ -102,11 +102,25 @@ FIELDS = [
     "页数",
 ]
 BLANK = FIELDS[4:12]
+INPUT_FIELDS = set(FIELDS) - set(BLANK) - {"软件全称", "版本号", "页数", "源程序量"}
 
 
 def need(ok, message):
     if not ok:
         raise ValueError(message)
+
+
+def check_short_name(name, short):
+    """Treat cosmetic spacing or letter width changes as the same full name."""
+
+    def comparable(value):
+        return "".join(unicodedata.normalize("NFKC", value).casefold().split())
+
+    need(isinstance(short, str), "软件简称应为文字，没有简称请留空")
+    need(
+        comparable(short) not in {"无", comparable(name)},
+        "软件简称不能填“无”或与全称相同，没有简称请留空",
+    )
 
 
 def clean(s):
@@ -187,6 +201,16 @@ def script_digest(name):
     # Git may check out LF or CRLF; only normalize tool code, never product files.
     return hashlib.sha256(
         Path(__file__).with_name(name).read_text(encoding="utf8").encode()
+    ).hexdigest()
+
+
+def build_signature(cfg, hashes, photos, mode):
+    """Keep the V3 fingerprint format. Photo keys are the packed chapter paths."""
+    engine = {name: script_digest(name) for name in ("batch.py", "documents.py")}
+    return hashlib.sha256(
+        json.dumps(
+            [engine, mode, cfg, hashes, photos], sort_keys=True, ensure_ascii=False
+        ).encode()
     ).hexdigest()
 
 
@@ -462,7 +486,38 @@ def manual_sections(manual, pictures):
 def one(case, work, mode, force):
     need(case.is_dir() and not link(case), "缺少独立项目目录")
     with writer(case):
-        return _one(case, work, mode, force)
+        folder = {"draft": "草稿包", "word": "待核页", "native": "交付"}[mode]
+        dest = work / folder / (slug(case.name) + ".zip")
+        need(
+            not dest.parent.is_symlink()
+            and (not dest.parent.exists() or not link(dest.parent))
+            and not dest.is_symlink()
+            and (not dest.exists() or not link(dest)),
+            "输出位置不能是链接",
+        )
+        state = case / (mode + ".json")
+        need(
+            not state.is_symlink() and (not state.exists() or not link(state)),
+            "构建回执不能是链接",
+        )
+        old = previous(state, dest)
+        need(isinstance(old, dict), "构建回执无效")
+        # Retain the prior digest for overwrite protection, even after a failed
+        # force rebuild. Only a newly published intent may supersede this attempt.
+        if old:
+            save(state, dict(old, status="pending"))
+            intent = state.with_suffix(".pending.json")
+            if (
+                intent.exists()
+                and dest.is_file()
+                and old.get("zip_sha256") == digest(dest)
+            ):
+                intent.unlink()
+        try:
+            return _one(case, work, mode, force, dest, old)
+        except Exception:
+            save(state, dict(old, status="blocked"))
+            raise
 
 
 def check_handoff(cfg):
@@ -498,8 +553,8 @@ def check_handoff(cfg):
             )
 
 
-def _one(case, work, mode, force):
-    ident = slug(case.name)
+def _one(case, work, mode, force, dest, old):
+    ident = case.name
     need(not link(case) and not link(case / "project.json"), "项目配置不能是链接")
     cfg = load(case / "project.json")
     check_handoff(cfg)
@@ -547,9 +602,10 @@ def _one(case, work, mode, force):
         "权属与日期保留为空，实际身份信息应与工具配置分开保存",
     )
     need(
-        set(cfg["fields"]) <= set(FIELDS) - {"软件全称", "版本号", "页数", "源程序量"},
+        set(cfg["fields"]) <= INPUT_FIELDS,
         "未知字段或覆盖自动计算的字段",
     )
+    check_short_name(name, cfg["fields"].get("软件简称", ""))
     fields = {k: str(cfg["fields"].get(k, "")).strip() for k in FIELDS}
     fields.update(dict.fromkeys(BLANK, ""))
     fields.update(
@@ -574,34 +630,24 @@ def _one(case, work, mode, force):
         all(fields[k] for k in ["软件分类", "编程语言", "开发目的", "面向领域 / 行业"]),
         "缺少分类、语言、目的或行业",
     )
-    engine = {name: script_digest(name) for name in ("batch.py", "documents.py")}
-    signature = hashlib.sha256(
-        json.dumps(
-            [engine, mode, cfg, hashes, photos], sort_keys=True, ensure_ascii=False
-        ).encode()
-    ).hexdigest()
-    dest = (
-        work
-        / {"draft": "草稿包", "word": "待核页", "native": "交付"}[mode]
-        / (ident + ".zip")
-    )
+    signature = build_signature(cfg, hashes, photos, mode)
     dest.parent.mkdir(exist_ok=True)
     need(not link(dest.parent) and not dest.is_symlink(), "输出位置不能是链接")
     state = case / (mode + ".json")
-    old = previous(state, dest)
     if not dest.exists():
         old = {}
-    if dest.exists():
+    else:
         need(
             old.get("zip_sha256") == digest(dest),
             "已有未登记或被修改的同名包，先另存并核对",
         )
-        if not force and old.get("fingerprint") == signature:
+        if (
+            not force
+            and old.get("status", "verified") == "verified"
+            and old.get("fingerprint") == signature
+        ):
             verify(dest)
-            intent = state.with_suffix(".pending.json")
-            if intent.exists():
-                save(state, old)
-                intent.unlink()
+            save(state, dict(old, status="verified"))
             return "unchanged", str(dest)
     with tempfile.TemporaryDirectory(dir=case) as tmp:
         wd = Path(tmp)
@@ -734,6 +780,7 @@ def _one(case, work, mode, force):
             "构建期间交付目录发生变化，请先核实",
         )
         next_state = {
+            "status": "verified",
             "fingerprint": signature,
             "zip_sha256": digest(archive),
             "version": version,

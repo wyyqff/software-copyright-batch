@@ -52,7 +52,18 @@ def specimen(row):
     return {k: (EXAMPLES + step["sample"]["name"], step) for k, step in samples.items()}
 
 
-def pdf_check(row, raw):
+def original_captures(row):
+    for item in row["cfg"]["manual"]["chapters"]:
+        key = "images/" + clean(item["image"])
+        data = checked(row["case"], key).read_bytes()
+        need(
+            sha256(data).hexdigest() == row["proof"]["proof"][key],
+            "核图时原始截图有变化",
+        )
+        yield data
+
+
+def pdf_check(row, raw, *, design=True):
     cfg = row["cfg"]
     name = title(row)
     parts, _ = batch.select(row["code"], cfg["selection"])
@@ -66,9 +77,12 @@ def pdf_check(row, raw):
     )
     result = dict(
         source=source,
-        manual=print_review.audit_manual(raw[MANUAL], name, manual, pages),
-        design=design_report.audit(raw[DESIGN], name, row["design_pages"]),
+        manual=print_review.audit_manual(
+            raw[MANUAL], name, manual, pages, originals=original_captures(row)
+        ),
     )
+    if design:
+        result["design"] = design_report.audit(raw[DESIGN], name, row["design_pages"])
     return result
 
 
@@ -78,6 +92,18 @@ def blank(value):
     if isinstance(value, list):
         return all(blank(x) for x in value)
     return value == ""
+
+
+def image_paths(z, prefix, cfg):
+    """Native archives number images by chapter, independent of scene file names."""
+    packed = [
+        k[len(prefix + SUPPORT) :]
+        for k in z.namelist()
+        if k.startswith(prefix + SUPPORT + "images/")
+    ]
+    chapters = cfg["manual"]["chapters"]
+    need(len(packed) == len(chapters), "章节与图像清单不匹配")
+    return {"images/" + clean(c["image"]): k for c, k in zip(chapters, packed)}
 
 
 def unpack(zipfile_path, row, root):
@@ -109,13 +135,15 @@ def unpack(zipfile_path, row, root):
             if path == OWNER:
                 need(blank(json.loads(raw)), "变量文件意外填入个人资料")
             store(root, path, raw)
+        image_keys = image_paths(archive, prefix, cfg)
         for group in (
             files,
             {k: d for k, d in row["proof"]["proof"].items() if k.startswith("images/")},
         ):
             for path, expected in group.items():
                 part = (APP if group is files else SUPPORT) + path
-                raw = archive.read(prefix + part)
+                stored = part if group is files else SUPPORT + image_keys[path]
+                raw = archive.read(prefix + stored)
                 need(sha256(raw).hexdigest() == expected, "成品文件与证据不符 " + path)
                 store(root, part, raw)
     for path, step in specimen(row).values():
@@ -152,28 +180,49 @@ def design_file(root, row):
         return store(root, EDIT + target.name, target.read_bytes())
 
 
-def generate(base, row, root):
-    docs = unpack(base / "outputs" / "交付" / clean(row["receipt"]["file"]), row, root)
-    design = design_file(root, row)
+def generate(base, row, root, *, include_design=True):
+    docs = unpack(
+        row.get(
+            "native_file", base / "outputs" / "交付" / clean(row["receipt"]["file"])
+        ),
+        row,
+        root,
+    )
     name = title(row)
-    exports = print_review.export(docs + [design])
-    toc = bind_pages(row)
+    extras = [design_file(root, row)] if include_design else []
+    frozen = {path: digest(path) for path in docs + extras}
+    exports = print_review.export(docs + extras)
+    need(
+        all(
+            not batch.link(path) and digest(path) == sha for path, sha in frozen.items()
+        ),
+        "打印期间可编辑稿发生变化，请从核对包重新生成",
+    )
+    if include_design:
+        row["design_digest"] = frozen[extras[0]]
+    need(len(exports) == len(docs) + len(extras), "缺少 Word 打印结果")
+    manual = exports[len(docs) - 1]
     parts, _ = batch.select(row["code"], row["cfg"]["selection"])
     code_marks = [(part, first) for part, first, _ in parts] + [
-        (e["title"], e["page"]) for e in row["refs"] if e["page"]
+        (e["title"], e["page"]) for e in row.get("refs", []) if e["page"]
     ]
     code_marks.sort(key=lambda t: t[1])
     pdfs = {
-        SOURCE: print_review.combine(exports[:-2], name + " 源程序", code_marks),
-        DESIGN: print_review.combine([exports[-1]], name + " 软件设计说明书", toc),
-        MANUAL: print_review.combine([exports[-2]], name + " 操作手册"),
+        SOURCE: print_review.combine(
+            exports[: len(docs) - 1], name + " 源程序", code_marks
+        ),
+        MANUAL: print_review.combine([manual], name + " 操作手册"),
     }
-    checks = pdf_check(row, pdfs)
+    if include_design:
+        pdfs[DESIGN] = print_review.combine(
+            [exports[-1]], name + " 软件设计说明书", bind_pages(row)
+        )
+    checks = pdf_check(row, pdfs, design=include_design)
     images = checks["manual"]["images"]
     captions = [
         (c["title"], p) for c, p in zip(row["cfg"]["manual"]["chapters"], images)
     ]
-    pdfs[MANUAL] = print_review.combine([exports[-2]], name + " 操作手册", captions)
+    pdfs[MANUAL] = print_review.combine([manual], name + " 操作手册", captions)
     for path, data in pdfs.items():
         store(root, path, data)
     row["print"] = checks

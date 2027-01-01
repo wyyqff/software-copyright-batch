@@ -41,6 +41,33 @@ CONTROLS = (
     RESEARCH + "before_development_and_many_images_per_flow",
 )
 METHODS = REGRESSIONS + CONTROLS
+PRODUCT = (
+    "test_discovery.Direction.test_new_cli_defaults_cover_shortlist_not_legacy",
+    "test_discovery.Direction.test_real_advantage_beats_unhelpful_high_scorer",
+    "test_discovery.Direction.test_underexplored_shortlist_and_too_few_topics",
+    "test_discovery.Direction.test_no_unverified_fallback",
+    "test_discovery.Direction.test_unread_claim_and_copied_trial_are_not_evidence",
+    "test_discovery.Direction.test_cannot_turn_boolean_into_numeric_improvement",
+    "test_discovery.Direction.test_prior_core_work_disqualifies_renamed_product",
+    "test_discovery.Direction.test_metric_specific_bounds",
+    "test_discovery.Direction.test_edited_selection_cannot_bypass_value_check",
+    "test_discovery.Direction.test_third_party_reuse_requires_specific_license",
+)
+PRODUCT_CONTROLS = (
+    "test_discovery.Direction.test_control_qualified_leader",
+    "test_discovery.Direction.test_control_domain_impersonation",
+    "test_discovery.Direction.test_control_exclude_changes_rank",
+    "test_discovery.Direction.test_control_invalid_scores",
+)
+SUITES = {"prior": (REGRESSIONS, CONTROLS), "product": (PRODUCT, PRODUCT_CONTROLS)}
+
+
+def groups(suite):
+    if suite not in SUITES:
+        raise ValueError("请选择内置评测集")
+    return SUITES[suite]
+
+
 LABELS = {
     "passed": "通过",
     "failure": "断言失败",
@@ -96,11 +123,12 @@ def run_method(ident):
         return "error", type(exc).__name__
 
 
-def worker():
+def worker(suite="prior"):
     """Called only in a new interpreter with the selected temporary tree as cwd."""
     sys.path.insert(0, str(Path.cwd() / "tests"))
     with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
-        outcomes = {name: run_method(name) for name in METHODS}
+        regression, controls = groups(suite)
+        outcomes = {name: run_method(name) for name in regression + controls}
     print(json.dumps(outcomes))
 
 
@@ -140,7 +168,8 @@ def snapshot(skill):
     return version[1], files
 
 
-def execute(scripts, tests):
+def execute(scripts, tests, suite="prior"):
+    regression, controls = groups(suite)
     with tempfile.TemporaryDirectory(prefix="scb-check-") as tmp:
         work = Path(tmp).resolve()
         for target, files in (
@@ -165,8 +194,9 @@ def execute(scripts, tests):
                 "-X",
                 "utf8",
                 "-c",
-                "import runpy,sys; runpy.run_path(sys.argv[1])['worker']()",
+                "import runpy,sys; runpy.run_path(sys.argv[1])['worker'](sys.argv[2])",
                 str(Path(__file__).resolve()),
+                suite,
             ],
             env=env,
             cwd=work,
@@ -176,7 +206,7 @@ def execute(scripts, tests):
             check=True,
         )
         result = json.loads(proc.stdout)
-        if not isinstance(result, dict) or set(result) != set(METHODS):
+        if not isinstance(result, dict) or set(result) != set(regression + controls):
             raise ValueError("子进程结果不完整")
         for record in result.values():
             if (
@@ -203,15 +233,17 @@ def capture(skill):
     return info, scripts
 
 
-def evaluate(info, scripts, tests):
+def evaluate(info, scripts, tests, suite="prior"):
+    r, c = groups(suite)
+    methods = r + c
     if scripts is None:
         status = "error" if "problem" in info else "missing"
-        return info, dict.fromkeys(METHODS, (status, None))
+        return info, dict.fromkeys(methods, (status, None))
     try:
-        return info, execute(scripts, tests)
+        return info, execute(scripts, tests, suite)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         return {**info, "problem": type(exc).__name__}, dict.fromkeys(
-            METHODS, ("error", None)
+            methods, ("error", None)
         )
 
 
@@ -220,8 +252,10 @@ def counts(values):
     return {s: counter[s] for s in LABELS}
 
 
-def compare(baseline, candidate):
-    names = {key.split(".")[0] + ".py" for key in METHODS}
+def compare(baseline, candidate, suite="prior"):
+    regression, controls = groups(suite)
+    methods = regression + controls
+    names = {key.split(".")[0] + ".py" for key in methods}
     tests = {name: regular(ROOT / "tests" / name).read_bytes() for name in names}
     # Freeze both inputs before running either version. A self-comparison should
     # execute twice but use the same bytes even if the checkout changes mid-run.
@@ -229,23 +263,26 @@ def compare(baseline, candidate):
     inputs = {p: capture(p) for p in dict.fromkeys(paths.values())}
     report = {
         "unit": "unittest_method",
+        "suite": suite,
         "python": sys.version.split()[0],
-        "suite_sha256": fingerprint({**tests, "methods": json.dumps(METHODS).encode()}),
-        "selected": len(METHODS),
-        "scope": "固定合成用例。浏览器使用测试替身，交付仅用草稿。未测试真实登记、模型路由或完整产品。",
+        "suite_sha256": fingerprint({**tests, "methods": json.dumps(methods).encode()}),
+        "selected": len(methods),
+        "scope": "定向选题反例与正常对照。仅检查规则判断，不测真实产品、市场或登记。"
+        if suite == "product"
+        else "固定合成用例。浏览器使用测试替身，交付仅用草稿。未测试真实登记、模型路由或完整产品。",
     }
     rows = {
-        k: {"id": k, "group": "regression" if k in REGRESSIONS else "control"}
-        for k in METHODS
+        k: {"id": k, "group": "regression" if k in regression else "control"}
+        for k in methods
     }
     for side, path in paths.items():
-        info, records = evaluate(*inputs[path], tests)
+        info, records = evaluate(*inputs[path], tests, suite)
         outcomes = {key: record[0] for key, record in records.items()}
         report[side] = {
             **info,
             "counts": counts(outcomes.values()),
-            "regressions": counts(outcomes[k] for k in REGRESSIONS),
-            "controls": counts(outcomes[k] for k in CONTROLS),
+            "regressions": counts(outcomes[k] for k in regression),
+            "controls": counts(outcomes[k] for k in controls),
         }
         for name, (status, exception) in records.items():
             rows[name][side] = status
@@ -333,9 +370,15 @@ def main(argv=None):
     parser.add_argument(
         "--json", action="store_true", help="输出可复核的逐方法对照和摘要"
     )
+    parser.add_argument(
+        "--suite",
+        choices=SUITES,
+        default="prior",
+        help="prior 历史兼容集，product 产品选题集",
+    )
     args = parser.parse_args(argv)
     try:
-        report = compare(args.baseline, args.candidate)
+        report = compare(args.baseline, args.candidate, args.suite)
     except (OSError, ValueError):
         parser.error("未找到可读的仓库白名单测试，请检查 tests 目录")
     if args.json:

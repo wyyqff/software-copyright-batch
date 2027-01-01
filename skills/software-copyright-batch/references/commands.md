@@ -76,3 +76,7 @@ python scripts/batch.py verify "D:/批次/交付/quiz.zip"
 `last-run.json` 记录最近一批。built 是新包，unchanged 是相同输入复验通过，blocked 表示该项未交付。任何一项阻塞整体退出码为 1。修复后重跑，已知且未改变的包会跳过。更换 Word、浏览器、字体或其他外部环境时用 `--force` 复核。包被手工改过会拒绝覆盖，先另存并移出目标路径。只对同一项目、同一模式自动更新。更改入口以外的代码时也必须重新构建实测，哈希本身不能证明源码与二进制对应。
 
 verify 仅用于本工具生成的本地可信包，检查归档结构、文件清单与内容摘要。摘要不是数字签名，也无法证明作者、法律状态或开发事实。核对记录不会把机器上的项目根路径写入包，但实际源码、截图和人工录入字段仍需检查。
+
+## 独立桌面或服务包
+
+上述 `build` 是核对包。需完整交接时按[平台实录](platform-review.md)填 `handoff` 和 `platform.json`，完成 Word 核页，再用 `flow.py deliver $B --standalone --only quiz` 及 `verify-delivery` 生成并复核独立 PDF 包。已有 `flow` 计划使用其真实 `$W` 和 `--platform`。已有离线网页不得当成桌面程序。没有启动授权时只做所获准的文档工作。

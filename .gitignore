@@ -46,3 +46,14 @@ __pycache__/
 **/reader.json
 **/readings.json
 **/portfolio.json
+**/platform.json
+**/unpacked.json
+**/delivery.json
+**/edition.json
+**/产品历史*.json
+**/*历史特征*.json
+**/独立交付/
+**/业务特征*.json
+**/录屏/
+**/布局比选-*.html
+**/界面核对-*.html

@@ -47,7 +47,9 @@ class DesignLayout(unittest.TestCase):
         lines = dr.wrap_text(text, 26)
         self.assertEqual("".join(lines), text)
         self.assertTrue(any("labelKey" in s for s in lines))
-        self.assertTrue(all(not l.startswith(("）", "，", "。", "”")) for l in lines))
+        self.assertTrue(
+            all(not line.startswith(("）", "，", "。", "”")) for line in lines)
+        )
 
     def test_pages_have_real_ink(self):
         data = sample()

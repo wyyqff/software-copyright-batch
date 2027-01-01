@@ -98,11 +98,41 @@ def eligible(decision):
     return [
         r["name"]
         for r in decision["ranking"]
-        if not r.get("exclude") and not r["similar"] and r["points"] > 0
+        if not r.get("exclude")
+        and not r.get("hold")
+        and not r["similar"]
+        and r["points"] > 0
     ]
 
 
 def template(brief, spec, decision):
+    if brief.get("edition") == 4:
+        purposes = {
+            "official": "rule",
+            "industry": "need",
+            "failure": "incident",
+            "github": "reference",
+        }
+        sources = {
+            r["url"]: dict(r, purpose=purposes.get(r["kind"], "reference"))
+            for r in brief["sources"]
+        }
+        return {
+            "sources": sources,
+            "shortlist": {
+                n: dict(
+                    evidence=[t["url"]], trial=t["evidence"], switch_if=t["tradeoff"]
+                )
+                for n, t in brief["trials"].items()
+            },
+            "flows": {
+                f["flow"]: dict(
+                    features=list(spec["capabilities"]["outcomes"][f["flow"]]),
+                    failure_ref=f.get("failure_ref", ""),
+                )
+                for f in spec["benchmarks"]
+            },
+        }
     sources = {}
     for source in brief["sources"]:
         ref = sources.setdefault(
@@ -258,6 +288,17 @@ def concrete(text):
     }
 
 
+def numbered(names):
+    """A review hint for numbered labels. Real industry codes may be legitimate."""
+    groups = {}
+    for name in names:
+        key = norm(name)
+        pattern = re.sub(r"\d+", "#", key)
+        if pattern != key:
+            groups.setdefault(pattern, []).append(name)
+    return {key: values for key, values in groups.items() if len(values) >= 3}
+
+
 def choice_review(brief, decision, spec, notes, valid, add):
     topics = brief["topics"]
     top = eligible(decision)
@@ -290,6 +331,13 @@ def choice_review(brief, decision, spec, notes, valid, add):
                     factor,
                     f"不计该项后「{second}」可追平或超过首选，复核该项评分依据。",
                 )
+    if brief.get("edition") == 4:
+        for names in numbered(spec["features"]).values():
+            add(
+                "R21",
+                f"{names[0]} 等 {len(names)} 项",
+                "名称仅编号不同。核实各自解决的任务和差异化行为。仅同表字段时合并，保留时写出独立验收依据。",
+            )
     for a, b in repeated((f, norm(f)) for f in spec["features"]):
         add(
             "R11",
@@ -307,6 +355,37 @@ def choice_review(brief, decision, spec, notes, valid, add):
 
 def flow_key(bench):
     return tuple(example_text(bench[k]) for k in ("initial", "action"))
+
+
+def repeated_layout(spec, other):
+    """Do not flag a common sidebar or design system on its own."""
+    if spec.get("edition") != 4 or other.get("edition") != 4:
+        return ""
+    from visual_plan import _wireframe
+
+    def signature(data):
+        visual = data["visual"]
+        index = visual["choice"]
+        need(type(index) is int and 1 <= index <= 3, "尚未选择布局")
+        shape = _wireframe(visual["options"][index - 1]["grid"])
+        focus = {norm(task) for task in visual["pages"].values() if norm(task)}
+        return (
+            shape,
+            focus,
+            tuple(norm(visual[k]) for k in ("feedback", "type", "spacing")),
+        )
+
+    try:
+        layout, focus, controls = signature(spec)
+        previous, tasks, old_controls = signature(other)
+    except (AttributeError, TypeError, ValueError, KeyError, IndexError):
+        return ""  # A neighboring brief can still be under design.
+    if layout == previous:
+        if focus and focus == tasks:
+            return "页面任务与视觉重心"
+        if all(controls) and controls == old_controls:
+            return "交互反馈、字体与间距"
+    return ""
 
 
 def compare_history(plan, spec, add):
@@ -333,6 +412,13 @@ def compare_history(plan, spec, add):
             same_data = bool(example_text(spec["data"])) and example_text(
                 old["data"]
             ) == example_text(spec["data"])
+            repeated_ui = repeated_layout(spec, old)
+            if repeated_ui:
+                add(
+                    "R23",
+                    folder.name,
+                    f"主工作区结构及{repeated_ui}与同批项目一致。并排核对工作对象、操作顺序和出错后的修正路径。保留行业惯例，重排没有业务依据的共用模板。",
+                )
             same_flows = len(current & outcomes(old))
             previous = features(old)
             shared, total = len(intended & previous), len(intended | previous)
@@ -351,7 +437,58 @@ def compare_history(plan, spec, add):
     return skipped
 
 
-def scene_features(root, ident):
+def outcome_density(scenes, add):
+    """Suggest a tiny counterexample where a cluster of columns could mask one job."""
+    from scope_review import meaningful
+
+    screens, observed = [], {}
+    for scene in scenes:
+        if scene.get("visual_only"):
+            continue
+        flow = scene["flow"]
+        declared = set(scene["features"])
+        results = {}
+        for q in scene.get("checks", []):
+            if not isinstance(q, dict) or q.get("feature") not in declared:
+                continue
+            name = q["feature"]
+            value = q.get("text", q.get("value"))
+            if not isinstance(value, str) or not value.strip():
+                continue
+            # Use the replay comparison semantics, preserving signs, case and units.
+            value = " ".join(value.split()) if "text" in q else value
+            results[name] = value
+            observed.setdefault((flow, name), set()).add(value)
+        screens.append((flow, scene, results))
+
+    findings = {}
+    for flow, scene, results in screens:
+        groups = {}
+        for name, value in results.items():
+            if len(observed[flow, name]) == 1:
+                groups.setdefault(value, set()).add(name)
+        largest = max(groups.values(), key=len, default=set())
+        # Core + linked value is a normal pair. Only flag a strict majority that
+        # also outnumbers the actual actions, not an ordinary equal measurement.
+        if len(largest) <= 2 or len(largest) * 2 <= len(results):
+            continue
+        actions = sum(
+            step["action"] == "download" or meaningful(step)
+            for step in scene.get("steps", [])
+            if isinstance(step, dict) and step.get("action")
+        )
+        if len(largest) > actions:
+            example, names = findings.setdefault(flow, (scene.get("file", ""), set()))
+            names.update(largest)
+    for flow, (example, names) in findings.items():
+        add(
+            "R22",
+            f"{flow} 共 {len(names)} 项，示例 {example}",
+            "同屏多项仅核到相同值。用原样本只改一个条件，区分应变和应保持的下游结果。同一判断的字段合并，独立规则按实测保留。",
+        )
+
+
+def scene_features(root, ident, *, advise=None):
     """A scene plan is optional before development. Never follow a linked case."""
     case = root
     for name in ("batch", "cases", ident):
@@ -375,6 +512,8 @@ def scene_features(root, ident):
             "场景需给出流程名和业务能力数组",
         )
         by_flow.setdefault(scene["flow"], set()).update(scene["features"])
+    if advise is not None:
+        outcome_density(scenes, advise)
     return by_flow
 
 
@@ -460,12 +599,13 @@ def review(work, ident, init=False):
     target = plan / NOTES
     created = False
     outline = template(brief, spec, decision)
-    if init and not target.exists():
+    modern = brief.get("edition") == 4
+    if init and not modern and not target.exists():
         with target.open("x", encoding="utf8") as out:
             json.dump(outline, out, ensure_ascii=False, indent=2)
             out.write("\n")
         created = True
-    notes = load(checked(plan, NOTES)) if target.exists() else {}
+    notes = outline if modern else load(checked(plan, NOTES)) if target.exists() else {}
     changes = {}
     for section in outline:
         need(
@@ -486,9 +626,8 @@ def review(work, ident, init=False):
     )
     choice_review(brief, decision, spec, notes.get("shortlist", {}), sources, add)
     skipped = compare_history(plan, spec, add)
-    benchmark_review(
-        spec, notes.get("flows", {}), sources, add, scene_features(root, ident)
-    )
+    observed = scene_features(root, ident, advise=add if modern else None)
+    benchmark_review(spec, notes.get("flows", {}), sources, add, observed)
     return {
         "project": ident,
         "selected": decision["selected"],

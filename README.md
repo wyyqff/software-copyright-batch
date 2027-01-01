@@ -1,75 +1,85 @@
-# 软件著作权批次 Skill · V3.0
+# 软件著作权批次 Skill · V4.0
 
-给 Codex 一个方向，或指定已有项目、PDF、补正意见。助手按委托范围调研、开发和复核，脚本负责保留证据、重放操作、核对材料及本地交接。**可以批量验证软件和内部核对稿。不能自动证明权利、代签、代报或承诺获证。**
+给 Codex 一个行业方向。它会先找出用户正在反复做的事，拿同一项任务和成熟工具比较，再决定做哪种软件。**优先把业务做深、界面做清楚，最后从实际交付的版本整理软著材料初稿。** 一个项目一个中文 ZIP。
 
-[三款试制复盘](docs/iteration-v3.md) · [230 份资料索引](docs/reading-index.md) · [经验与开源实现](docs/research-v3.md) · [Skill 入口](skills/software-copyright-batch/SKILL.md) · [原版材料接口](skills/software-copyright-batch/references/materials-bridge.md)
+[Skill 入口](skills/software-copyright-batch/SKILL.md) · [怎样选题](skills/software-copyright-batch/references/product-playbook.md) · [怎样做界面](skills/software-copyright-batch/references/ui-playbook.md) · [全流程命令](skills/software-copyright-batch/references/lifecycle.md) · [借鉴的项目和经验](docs/sources-v4.md) · [V4 改了什么](docs/iteration-v4.md)
 
-## 直接使用
+## 一句话开始
 
-> 用 $software-copyright-batch 评估仓储收货方向。只查需求、失败案例和登记风险，先给出是否值得做的判断。
+> 用 $software-copyright-batch 做一款适合小型制造车间的 Windows 工具。具体题目自己找，优先解决容易返工的环节，最后只交一个压缩包。
 
-> 用 $software-copyright-batch 从两个不同方向各做一款可信离线工具。先验证最难的业务结果和异常恢复，再完成界面、实测和内部核对稿。交回同一委托人的一个中文 ZIP。
+> 用 $software-copyright-batch 从两个互不相似的方向各做一款软件。排除已授权历史里的相近题材，分别交付。
 
-> 用 $software-copyright-batch 只读核查我指定的源程序和说明书 PDF。列出可疑页码、原因和需要人工查证的事项，不改原件。
+> 用 $software-copyright-batch 只改这个已有软件的界面。保留文件格式和快捷键，重点处理连续录入、误操作和小窗口。
 
-| 要做什么 | 从哪里开始 |
-|---|---|
-| 判断声明、权属、升级、补正或相关业务 | [登记前分流](skills/software-copyright-batch/references/registration.md) |
-| 已有材料只查疑点 | [已有 PDF 核对](skills/software-copyright-batch/references/pdf-audit.md)，无需运行软件或打开 Word |
-| 从行业方向选题并开发 | [操作规程](skills/software-copyright-batch/references/lifecycle.md)，使用业务需求、独立复算与失败样例评估 |
-| 只改已有产品或核对手册 | [现有项目](skills/software-copyright-batch/references/commands.md)与[手册](skills/software-copyright-batch/references/manual-review.md) |
-| 查批次缺口、交一个包或核旧副本 | [合订与研读](skills/software-copyright-batch/references/bundle.md) |
-| 检查本机是否满足条件 | [环境自检](skills/software-copyright-batch/references/environment.md)，`doctor.py --require bundle` 实测 Chrome、Word 和中文 PDF |
+> 用 $software-copyright-batch 只优化 Skill 本身。先查同行经验，禁止新建软件和改动已有作品。
 
-## 实测结论
+也能[只评估方向](skills/software-copyright-batch/references/research-review.md)、[核对已有 PDF](skills/software-copyright-batch/references/pdf-audit.md)、[处理补正](skills/software-copyright-batch/references/materials-draft.md)或[续做上次的批次](skills/software-copyright-batch/references/lifecycle.md)。用户已指定唯一题目时，在题内选择更好的做法。
 
-三个离线业务样本共 11 条流程、65 个场景。每轮六组窗口与像素比共 390 次回放、2,232 项界面断言。实测覆盖程序、异常、导出、恢复、真实分页与解压后的副本。针对已知问题的同一组回归与对照，V2.1 通过 5/16，V3.0 通过 16/16。另做的任务判断盲测两版持平。详见[覆盖范围、计分方法与限制](docs/iteration-v3.md)。
+## 从方向到成品
 
-三件样本都涉及生成内容，均提示与公开表单样式冲突。依据[中心公告](https://www.ccopyright.com.cn/index.php?optionid=999&method=view&optionid=999&auto_id=1524)和[协会对照](https://www.ssia.org.cn/page65?article_id=2588)，要核对当次签章页与代码、文档、申请材料的真实制作经过。无法如实承诺时不得签署。权利和证明文件按[登记办法](https://www.ncac.gov.cn/xxfb/flfg/bmgz/202410/t20241015_869486.html)另核。
+| 阶段 | 助手要做的事 | 如何判断值得继续 |
+| --- | --- | --- |
+| [选题](skills/software-copyright-batch/references/product-playbook.md) | 从返工、操作和工程限制初筛至少 15 个机会，前三项才做深入对照 | 用同一笔数据和同行最快路径比较。确实能省步骤、减少错误或让被卡住的人完成任务，才立项 |
+| [功能](skills/software-copyright-batch/references/capabilities.md) | 从接收人要拿到的结果倒推至少三条完整流程，按产品规划约 40 项可独立验证的能力，超出 32–48 项时说明具体取舍 | 删除一项后能说清用户哪件事办不成。按钮、重复入口和同一结果的不同显示合并 |
+| [界面](skills/software-copyright-batch/references/ui-playbook.md) | 观察至少两款成熟同行，用同一任务比较三种布局。先做好有真实内容的工作区，再扩展到每个页面和弹窗 | 关掉产品标题仍能认出工作对象。逐页看实图、窄窗、选中状态、空态、出错及恢复 |
+| [实现](skills/software-copyright-batch/references/engineering-playbook.md) | 先找[现有 Skill、库和平台控件](skills/software-copyright-batch/references/methods.md)，自行实现行业规则。优先 Windows 解压即用，按业务选择本地服务、数据库或离线网页 | 最难的一条业务流程先能独立完成。演示数据可切换和重置，正式数据隔离保存 |
+| [实测](skills/software-copyright-batch/references/design-review.md) | 少量样本覆盖输入、变化、纠错、重开和交接。[复核重复实现和串稿](skills/software-copyright-batch/references/reuse-review.md) | 每项承诺都能看到独立结果。实际收益与立项依据相符。改动后只复测受影响的部分 |
+| [交付](skills/software-copyright-batch/references/lifecycle.md) | 核对当次规则、程序、文档、实机截图和最终压缩包。批次受阻时逐项续做 | 网页用真实浏览器回放。[桌面和服务](skills/software-copyright-batch/references/platform-review.md)核对真实启动入口和解压复测记录。只交本轮核实通过的副本 |
 
-自动回放和多项合订适用于有权交源码、可以真实测试备份恢复的离线 HTML。同一授权范围才可合订。桌面客户端、服务端与硬件程序按其环境单独验收。申请材料只需核验时无需走开发和打包流程。
+## 接收人拿到什么
+
+默认每款只取 `outputs/独立交付/` 中对应的一个 ZIP。以下用 V1.0 示意。
+
+```text
+软件全称_V1.0.zip
+└── 软件全称_V1.0/
+    ├── 00_请先阅读.txt
+    ├── 01_登记材料（内部核对稿）/
+    │   ├── 01_填表参考.txt
+    │   ├── 02_源程序.pdf
+    │   ├── 03_操作手册.pdf
+    │   └── 04_软件设计说明书.pdf       按需附加
+    ├── 02_软件本体/                    入口、运行资源及获准交付的源码
+    └── 03_中间材料/
+        ├── 可编辑文档/                 Word 文档
+        ├── images/                     实机截图
+        ├── 试用样例/                   有样例时附带
+        └── 权属与经办变量.json
+```
+
+完整解压后按 `00_请先阅读.txt` 启动。历史回执、开发计划、诊断日志和其他客户资料不随单项包交接。同一接收人明确要求合并时可用[合订交接](skills/software-copyright-batch/references/bundle.md)。
+
+**材料供内部核对，不能整包上报。** 约 40 项是产品规划目标。登记要求另按[国家版权局登记办法](https://www.ncac.gov.cn/xxfb/flfg/bmgz/202410/t20241015_869486.html)、[当次表单和签章要求](skills/software-copyright-batch/references/registration.md)核实。身份、权属、开发方式、生成工具使用情况和日期按事实处理，缺证据留待核实。工具不代签、代报或保证获批。
+
+## 材料流程
+
+通常只调用本 Skill。[内部初稿与补正](skills/software-copyright-batch/references/materials-draft.md)吸收了 [Fokkyp 原作者](https://github.com/Fokkyp/SoftwareCopyright-Skill) 的业务分析和手册整理方法。明确要运行原作者的确认流程时，按[版本对照与原版接口](skills/software-copyright-batch/references/materials-bridge.md)使用单独安装的 2.5。2.7 的许可和工具要求有变化，暂不接入该版本的执行程序。原版需本人确认的项目保持待确认。
 
 ## 安装
 
 Windows PowerShell 示例。Python 3.10+，安装到当前用户的 Codex 技能目录。首次安装时按下列步骤操作。已有同名安装请先备份并比对本地改动。
 
 ```powershell
+$ErrorActionPreference = 'Stop'
 git clone https://github.com/wyyqff/software-copyright-batch.git
-Set-Location software-copyright-batch
+if ($LASTEXITCODE -ne 0) { throw '仓库未能完整下载，请检查路径和网络' }
+Set-Location -LiteralPath 'software-copyright-batch'
 $homeDir = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
 $skills = Join-Path $homeDir 'skills'
 $dest = Join-Path $skills 'software-copyright-batch'
 if (Test-Path -LiteralPath $dest) { throw '已有同名技能，请先比对' }
 New-Item -ItemType Directory -Force -Path $skills | Out-Null
 python -m pip install -r requirements-bundle.txt
-python -m unittest discover -s tests -v
-python skills/software-copyright-batch/scripts/doctor.py
+if ($LASTEXITCODE -ne 0) { throw '请先解决依赖问题' }
+python -B skills/software-copyright-batch/scripts/doctor.py
 Copy-Item -LiteralPath 'skills/software-copyright-batch' -Destination $dest -Recurse
 ```
 
 重新打开会话后调用 `$software-copyright-batch`。只需回放可安装 `requirements-web.txt`。只用批处理与底稿可安装 `requirements.txt`。自动回放另需桌面 Chrome。生成 Word 需要全局 [OfficeCLI 1.0.151](https://github.com/iOfficeAI/OfficeCLI/releases/tag/v1.0.151)。实测页数需要 Windows 上的 Microsoft Word。工具不会自动安装或升级这些组件。
 
-需要原版确认流程时，另行安装并核查 [software-copyright-materials 2.5](https://github.com/Fokkyp/SoftwareCopyright-Skill/tree/947d5963194bfda8ce57b8b454b486f13359dee4/software-copyright-materials)。向助手提供安装路径，或设置 `SCB_MATERIALS_SKILL`。适配器通过独立进程调用原版，检查版本、采集项目证据、生成业务稿，等待实际确认后按原版规则续做。上游主分支已有差异，不能直接混用。
+## 维护与升级
 
-## 一包交接
+[技能迭代指引](skills/software-copyright-batch/references/maintenance.md) · [环境要求](skills/software-copyright-batch/references/environment.md) · [V3 实测复盘](docs/iteration-v3.md) · [历史资料索引](docs/reading-index.md)
 
-```text
-软件与登记核对稿.zip
-└── 软件交接册/
-    ├── 00_打开交接台.html
-    ├── 00_复盘/                 批量制作可行性、可选的研读资料
-    ├── 01_软件全称_V1.0/
-    │   ├── 00_请先阅读.txt
-    │   ├── 01_登记材料（内部核对稿）/   填表参考、源程序与设计说明 PDF
-    │   ├── 02_软件本体/              可运行文件与获准交付的源码
-    │   └── 03_中间材料/              手册、可编辑稿、截图、验收证据及空白权属变量
-    └── 02_其他软件_版本号/
-```
-
-完整解压后打开交接台。原版材料的业务确认单独保留。不要整包上传至登记系统。历史回执只证明文件与保管的副本相符。
-
-## 维护
-
-用 `python -B -m unittest discover -s tests -v` 回归。需要升级时先备份并比对本地自定义内容，再按[续跑说明](skills/software-copyright-batch/references/lifecycle.md#工作台与续跑)更新受影响的记录。不要手改日期或指纹沿用旧验收。项目、研读底稿、身份信息和真实测试记录保存在公开仓库外。
-
-[上一版 120 项复验](docs/iteration-v21.md) · [V2 评估](docs/evaluation.md) · [35 个开源项目](docs/research-v2.md) · [早期工具对照](docs/research.md)
+已有 V3 工作区保留原记录。升级后先按[操作规程](skills/software-copyright-batch/references/lifecycle.md)读进度，只补失效项目。保留用户手改，禁止把既往验收标记改写成新版结果。工作区、匿名历史、交付物与身份资料均留在公开仓库之外。

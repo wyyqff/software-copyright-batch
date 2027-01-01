@@ -52,11 +52,34 @@ def _nonblank(text):
     return isinstance(text, str) and text.strip()
 
 
-def _scene_checks(scene):
+def visual_only(scene):
+    """A dedicated UI capture can show an empty page or dialog without a task result."""
+    flag = scene.get("visual_only", False)
+    need(type(flag) is bool, "visual_only 须为布尔值")
+    if flag:
+        checks = scene.get("checks")
+        need(
+            scene.get("features") == []
+            and isinstance(checks, list)
+            and all(
+                isinstance(q, dict)
+                and not {"feature", "trial", "workspace"}.intersection(q)
+                for q in checks
+            )
+            and any("count" not in q and _nonblank(q.get("selector")) for q in checks),
+            "纯界面场景应保留可见断言，features 用空数组，不得标记业务能力、联动或工作区",
+        )
+    return flag
+
+
+def _scene_checks(scene, *, edition=None):
     """Reject vacuous or malformed plans before any action touches a browser."""
+    visual = visual_only(scene)
+    need(not visual or edition in (None, 4), "纯界面场景仅用于 V4")
     for name in ("steps", "checks", "features"):
         need(
-            isinstance(scene.get(name), list) and scene[name],
+            isinstance(scene.get(name), list)
+            and (scene[name] or (visual and name == "features")),
             f"场景缺失非空数组 {name}",
         )
     need(all(_nonblank(v) for v in scene["features"]), "功能名不能为空")
@@ -124,17 +147,19 @@ def _scene_checks(scene):
         any(q.get("count") != 0 for q in scene["checks"]),
         "不能只断言元素不存在，请增加页面结果断言",
     )
+    return visual
 
 
-def check_plan(scenes, features):
+def check_plan(scenes, features, *, edition=3):
     seen, covered, paths = set(), set(), set()
     need(scenes and features, "缺少回放场景或功能")
     for scene in scenes:
         key = clean(scene["file"]).casefold()
         need(key.endswith(".png") and key not in seen, "重复或无效的场景文件名")
         seen.add(key)
-        paths.add(clean(scene["flow"]))
-        _scene_checks(scene)
+        flow = clean(scene["flow"])
+        if not _scene_checks(scene, edition=edition):
+            paths.add(flow)
         covered.update(scene["features"])
     need(
         len(paths) >= 3 and set(features) == covered,
@@ -162,14 +187,19 @@ _GEOMETRY = """(el, mode) => {
     if ((style.overflowX!=='visible' && outside(r,bounds,'x')) ||
         (style.overflowY!=='visible' && outside(r,bounds,'y'))) return '控件被祖先裁切';
   }
-  if (mode==='unclipped') {
+  if (mode==='unclipped' || mode==='proof') {
     if (el.scrollWidth>el.clientWidth+1 || el.scrollHeight>el.clientHeight+1)
       return '控件内容被截断';
-    return '';
+    if (mode==='unclipped') return '';
+    if (!r.width || !r.height || (el.checkVisibility &&
+        !el.checkVisibility({opacityProperty:true,visibilityProperty:true})))
+      return '实际截图中控件不可见';
   }
+  const passive = mode==='proof' && getComputedStyle(el).pointerEvents==='none';
   for (const [x,y] of [[.5,.5],[.2,.5],[.8,.5],[.5,.2],[.5,.8]]) {
     const hit=el.getRootNode().elementFromPoint(r.left+x*r.width,r.top+y*r.height);
-    if (!hit || !el.contains(hit)) return '控件受遮挡或无法命中';
+    if (!hit || (!el.contains(hit) && !(passive && hit.contains(el))))
+      return '控件受遮挡或无法命中';
   }
   return '';
 }"""
@@ -242,9 +272,107 @@ def sample_bytes(raw, step):
     return raw
 
 
-def act(page, scene, expect, memory=None, supplied=None, monitor=None):
+class _FeatureControls:
+    """Track actual DOM nodes across V4 scenes without annotating the product."""
+
+    def __init__(self, page):
+        self.page = page
+        self.last_alert = None
+        self.reset()
+        page.on("domcontentloaded", self.reset)
+
+    def reset(self):
+        self.identity = None
+        self.owners = {}
+        self.begin()
+
+    def begin(self):
+        self.seen = set()
+        self.inputs = set()
+
+    def key(self, locator):
+        if self.identity is None:
+            self.identity = self.page.evaluate_handle("""() => {
+                const ids = new WeakMap();
+                let next = 0;
+                return el => {
+                    if (!ids.has(el)) ids.set(el, ++next);
+                    return ids.get(el);
+                };
+            }""")
+        return locator.evaluate("(el, identify) => identify(el)", self.identity)
+
+    def observe(self, locator, query):
+        node = self.key(locator)
+        name = query["feature"]
+        if "value" in query:
+            value = query["value"]
+            need((node, value) not in self.inputs, f"{name} 不能只核对刚输入的原值回显")
+        else:
+            value = " ".join(query["text"].split())
+        need(
+            node not in self.seen
+            and self.owners.setdefault((node, value), name) == name,
+            f"{name} 重复引用同一控件的结果，请核实选择器和实际业务区别",
+        )
+        self.seen.add(node)
+
+    def correction(self, checks):
+        """A recovered value must not leave the earlier conflict active on screen."""
+        for q in checks:
+            if q.get("trial") == "rejected":
+                selector = q.get("reason")
+                prompts = [
+                    c["text"]
+                    for c in checks
+                    if c.get("selector") == selector and c.get("text")
+                ]
+                need(selector and len(prompts) == 1, "拒绝时请指明实际错误提示")
+                self.last_alert = selector, " ".join(prompts[0].split())
+            elif q.get("trial") == "recovered" and self.last_alert:
+                selector, original = self.last_alert
+                # A correction may remove, hide or reuse the same live region. Logs
+                # elsewhere on the page can legitimately retain the previous error.
+                stale = self.page.locator(selector).evaluate_all(
+                    r"""(nodes, old) => nodes.some(el =>
+                    el.getClientRects().length && el.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
+                    (el.innerText || '').replace(/\s+/gu, ' ').includes(old))""",
+                    original,
+                )
+                need(not stale, f"纠正后仍显示上一次错误提示 {selector}")
+                self.last_alert = None
+
+
+def visible_evidence(page, scene):
+    """Check the capture, not the weaker browser definition of 'visible'."""
+    ui_only = scene.get("visual_only", False)
+    alerts = {
+        q["reason"]
+        for q in scene["checks"]
+        if q.get("trial") == "rejected" and q.get("reason")
+    }
+    for query in scene["checks"]:
+        if "count" in query:
+            continue
+        selector = query["selector"]
+        if not ui_only and "feature" not in query and selector not in alerts:
+            continue
+        reason = page.locator(selector).evaluate(_GEOMETRY, "proof")
+        if ui_only:
+            if not reason:
+                return
+        else:
+            need(not reason, f"{reason} {selector}，请在目标窗口内展示完整结果再截图")
+    need(not ui_only, "纯界面场景至少应有一处实际可见的断言")
+
+
+def act(
+    page, scene, expect, memory=None, supplied=None, monitor=None, *, controls=None
+):
     if memory is None:
         memory = {}
+    if controls:
+        controls.begin()
     for step in scene["steps"]:
         op = step["action"]
         if op == "reload":
@@ -254,6 +382,8 @@ def act(page, scene, expect, memory=None, supplied=None, monitor=None):
             page.keyboard.press(step["value"])
             continue
         target = page.locator(step["selector"])
+        if controls and op in ("fill", "select"):
+            controls.inputs.add((controls.key(target), step["value"]))
         if op in ("click", "check", "uncheck", "hover"):
             getattr(target, op)()
         elif op == "download":
@@ -283,9 +413,14 @@ def act(page, scene, expect, memory=None, supplied=None, monitor=None):
                 if "verify" in step:
                     export_checks.validate(raw, step["verify"])
                 if "save_as" in step:
-                    export_checks.remember(
-                        memory, step["save_as"], item.suggested_filename, raw
+                    slot = step["save_as"]
+                    # During unpacking use the actual name recipients will see.
+                    filename = (
+                        step["sample"]["name"]
+                        if supplied and slot in supplied
+                        else item.suggested_filename
                     )
+                    export_checks.remember(memory, slot, filename, raw)
             item.delete()
         elif op == "upload":
             payload = export_checks.upload(step, memory)
@@ -332,6 +467,8 @@ def act(page, scene, expect, memory=None, supplied=None, monitor=None):
             expect(target).to_have_text(query["text"], use_inner_text=True)
         else:
             expect(target).to_contain_text(query["contains"], use_inner_text=True)
+        if controls and "feature" in query:
+            controls.observe(target, query)
     page.evaluate(
         "async () => { await document.fonts.ready; await Promise.all(Array.from(document.images, e=>e.decode())); }"
     )
@@ -339,6 +476,9 @@ def act(page, scene, expect, memory=None, supplied=None, monitor=None):
         page.evaluate("document.documentElement.scrollWidth <= innerWidth+1"),
         "页面整体横向溢出",
     )
+    if controls:
+        visible_evidence(page, scene)
+        controls.correction(scene["checks"])
     for query in scene["checks"]:
         for mode in ("unclipped", "unobstructed"):
             if mode in query:
@@ -369,11 +509,22 @@ def local_request(url, root):
     return Path(path).resolve().is_relative_to(root.resolve())
 
 
-def replay(root, entry, scenes, case=None, *, supplied=None, transitions=()):
+def windows(edition=3):
+    if edition == 4:
+        return [SIZES[0], SIZES[-1]]
+    return SIZES
+
+
+def replay(root, entry, scenes, case=None, *, supplied=None, transitions=(), edition=3):
     need(scenes, "无回放场景")
     for scene in scenes:
-        _scene_checks(scene)
+        _scene_checks(scene, edition=edition)
     examples = samples(scenes)
+    candidates = None
+    if edition == 4 and examples:
+        from scope_review import sample_candidates
+
+        candidates = sample_candidates(scenes, examples)
     if supplied is not None:
         need(
             set(supplied) == set(examples) and case is None,
@@ -395,7 +546,7 @@ def replay(root, entry, scenes, case=None, *, supplied=None, transitions=()):
         tmp = Path(td)
         browser = pw.chromium.launch(channel="chrome", headless=True)
         try:
-            for w, h, dpr in SIZES:
+            for w, h, dpr in windows(edition):
                 ctx = browser.new_context(
                     viewport=dict(width=w, height=h),
                     device_scale_factor=dpr,
@@ -424,12 +575,21 @@ def replay(root, entry, scenes, case=None, *, supplied=None, transitions=()):
                 page.set_default_timeout(7500)
                 from recovery import Monitor
 
-                monitor = Monitor(transitions)
+                monitor = Monitor(transitions, candidates)
                 memory = {}
                 page.goto(file.as_uri())
+                controls = _FeatureControls(page) if edition == 4 else None
                 for scene in scenes:
                     try:
-                        act(page, scene, expect, memory, supplied, monitor)
+                        act(
+                            page,
+                            scene,
+                            expect,
+                            memory,
+                            supplied,
+                            monitor,
+                            controls=controls,
+                        )
                         monitor.observe(page, scene)
                         need(
                             page.url.split("#")[0] == file.as_uri(),

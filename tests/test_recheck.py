@@ -78,6 +78,19 @@ class Comparison(unittest.TestCase):
         for outcome in ("skipped", "missing", "error"):
             self.assertEqual(recheck.exit_code(report(old, [*new[:2], outcome])), 2)
 
+    def test_product_suite_is_separate_and_reproducible(self):
+        current = Path(__file__).resolve().parents[1] / recheck.SKILL
+        result = recheck.compare(current, current, "product")
+        self.assertEqual(result["selected"], 14)
+        self.assertEqual(result["comparison"]["both_passed"], 14, result["cases"])
+        self.assertEqual(result["candidate"]["controls"]["passed"], 4)
+        self.assertEqual(result["candidate"]["regressions"]["passed"], 10)
+        self.assertTrue(
+            all(c["id"].startswith("test_discovery.") for c in result["cases"])
+        )
+        with self.assertRaises(ValueError):
+            recheck.compare(current, current, "../not-a-suite")
+
     def test_missing_version_is_never_a_failed_assertion(self):
         with (
             tempfile.TemporaryDirectory() as td,

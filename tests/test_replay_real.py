@@ -17,6 +17,151 @@ import replay
 
 @unittest.skipUnless(os.getenv("SCB_TEST_CHROME") == "1", "需要 Playwright 与 Chrome")
 class RealReplay(unittest.TestCase):
+    def test_visual_only_capture_keeps_both_viewports_and_order(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td).resolve()
+            (root / "one.html").write_text(
+                "<p>Import first</p><output>2</output>", encoding="utf8"
+            )
+            scenes = [
+                dict(
+                    file="empty.png",
+                    flow="汇总",
+                    visual_only=True,
+                    features=[],
+                    steps=[dict(action="wait", selector="p")],
+                    checks=[dict(selector="p", text="Import first")],
+                ),
+                dict(
+                    file="result.png",
+                    flow="汇总",
+                    features=["数量"],
+                    steps=[dict(action="wait", selector="output")],
+                    checks=[dict(selector="output", text="2", feature="数量")],
+                ),
+            ]
+            case = root / "case"
+            case.mkdir()
+            result = replay.replay(root, "one.html", scenes, case, edition=4)
+            self.assertEqual(
+                [row["scene"] for row in result["replay"]],
+                ["empty.png", "result.png"] * 2,
+            )
+            self.assertEqual(
+                set(result["proof"]),
+                {
+                    "images/empty.png",
+                    "images/result.png",
+                    "screens/1024-empty.png",
+                    "screens/1024-result.png",
+                },
+            )
+
+    def test_v4_selector_aliases_do_not_multiply_a_single_observation(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td).resolve()
+            (root / "one.html").write_text(
+                '<output id="a">2</output><output id="b">2</output>', encoding="utf8"
+            )
+            first = dict(selector="#a", text="2", feature="出发数")
+            other = dict(selector="#b", text="2", feature="抵达数")
+            alias = dict(selector="output[id=a]", text="2", feature="抵达数")
+
+            def scene(file, *checks):
+                return dict(
+                    file=file,
+                    features=[q["feature"] for q in checks],
+                    steps=[dict(action="wait", selector="#a")],
+                    checks=list(checks),
+                )
+
+            good = [scene("a.png", first, other), scene("b.png", first)]
+            result = replay.replay(root, "one.html", good, edition=4)
+            self.assertEqual(len(result["replay"]), 4)
+            for scenes in (
+                [scene("a.png", first, alias)],
+                [scene("a.png", first), scene("b.png", alias)],
+            ):
+                with (
+                    self.subTest(count=len(scenes)),
+                    self.assertRaisesRegex(ValueError, "同一控件|重复"),
+                ):
+                    replay.replay(root, "one.html", scenes, edition=4)
+
+    def test_v4_evidence_must_be_visible_in_the_actual_capture(self):
+        from test_capabilities import valid_case, dom_page
+
+        _, scenes = valid_case()
+        empty = dict(
+            file="empty.png",
+            flow="空场景",
+            visual_only=True,
+            features=[],
+            steps=[dict(action="wait", selector="#status")],
+            checks=[dict(selector="#status", text="首次加载")],
+        )
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td).resolve()
+            for css, trace, reason in (
+                ("#metrics{opacity:0}", scenes[:1], "透明"),
+                ("#metrics{transform:translateY(1500px)}", scenes[:1], "视口"),
+                (
+                    "#metrics{position:relative} #metrics::after{content:'';position:absolute;inset:0;background:white}",
+                    scenes[:1],
+                    "遮挡",
+                ),
+                ("#conflict{opacity:0}", scenes[:3], "透明"),
+                ("#status{opacity:0}", [empty], "透明|可见"),
+            ):
+                (root / "one.html").write_text(
+                    dom_page(scenes) + "<style>" + css + "</style>", encoding="utf8"
+                )
+                with self.subTest(css=css), self.assertRaisesRegex(ValueError, reason):
+                    replay.replay(root, "one.html", trace, edition=4)
+
+    def test_v4_recovery_must_clear_the_live_error_message(self):
+        from test_capabilities import valid_case, dom_page
+
+        _, scenes = valid_case()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td).resolve()
+            for tail, rejected in (
+                ("field('conflict').textContent = '同一时段已有班车';", True),
+                ("field('conflict').textContent = '已复核，同一时段已有班车';", True),
+                (
+                    "field('conflict').textContent = '同一时段已有班车'; field('conflict').hidden=true;",
+                    False,
+                ),
+                ("field('conflict').textContent = '已复核';", False),
+                ("field('conflict').remove();", False),
+            ):
+                (root / "one.html").write_text(
+                    dom_page(scenes)
+                    + "<script>field('recovered').addEventListener('click',()=>{"
+                    + tail
+                    + "});</script>",
+                    encoding="utf8",
+                )
+                with self.subTest(tail=tail):
+                    if rejected:
+                        with self.assertRaisesRegex(ValueError, "纠正后|错误提示"):
+                            replay.replay(root, "one.html", scenes[:4], edition=4)
+                    else:
+                        replay.replay(root, "one.html", scenes[:4], edition=4)
+
+    def test_v4_equivalent_input_selector_cannot_hide_an_echo(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td).resolve()
+            (root / "one.html").write_text('<input id="a">', encoding="utf8")
+            scene = dict(
+                file="echo.png",
+                features=["汇总"],
+                steps=[dict(action="fill", selector="#a", value="21")],
+                checks=[dict(selector="input#a", value="21", feature="汇总")],
+            )
+            with self.assertRaisesRegex(ValueError, "回显|输入"):
+                replay.replay(root, "one.html", [scene], edition=4)
+
     def test_fresh_context_export_and_rejection(self):
         with tempfile.TemporaryDirectory(prefix="中文 临时 ") as td:
             root = Path(td).resolve()

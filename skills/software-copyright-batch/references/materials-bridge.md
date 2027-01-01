@@ -1,15 +1,18 @@
-# 接入用户安装的软著申请资料 Skill
+# 受托使用原作者的确认流程
 
-`materials_bridge.py` 用独立 Python 进程调用 [Fokkyp/SoftwareCopyright-Skill 的 2.5 版](https://github.com/Fokkyp/SoftwareCopyright-Skill/tree/947d5963194bfda8ce57b8b454b486f13359dee4/software-copyright-materials)。仓库不包含上游源码、模板或可执行文件。上述参考提交的 [LICENSE](https://github.com/Fokkyp/SoftwareCopyright-Skill/blob/947d5963194bfda8ce57b8b454b486f13359dee4/LICENSE) 标注 MIT。调研时主分支已经升级到 [2.7](https://github.com/Fokkyp/SoftwareCopyright-Skill/blob/ae8575086fc5bc3370328d93452c20903a2cce5a/software-copyright-materials/SKILL.md)，[许可证](https://github.com/Fokkyp/SoftwareCopyright-Skill/blob/ae8575086fc5bc3370328d93452c20903a2cce5a/LICENSE) 和 OfficeCLI 要求均有变化。请按确切版本检查安装来源、代码和适用许可。版本检查不能代替信任审查。
+默认仅走[内部初稿](materials-draft.md)，由助手整理资料、保留待核项、每款交付一个 ZIP，接收人无需安装原版或编写 JSON。只有明确要求走 [Fokkyp 原版](https://github.com/Fokkyp/SoftwareCopyright-Skill)时才进入本页。先按[登记前分流](registration.md)查声明与事实。存在冲突时不代作承诺，不标记可提交。
 
-## 两条路径的区别
+## 版本与边界
 
-- 无人值守时，已授权的项目可以跑原版到第一个需要用户确认的步骤。保留原样的 `STOP_FOR_USER` 和 `NEXT_ACTION`。内部交付包由本工具单独构建，权属等信息留空。不要把它改名为原版正式资料。
-- 正式流程用上游的人工审核及内容指纹。助手不能代填用户确认。原版资料留在单个项目工作区下，含本地路径、可能的身份资料和确认记录，不默认复制到 ZIP 或公开仓库。生成文件不会发起申报。
+- 2027-01-01 对照了[桥接支持的 2.5](https://github.com/Fokkyp/SoftwareCopyright-Skill/tree/947d5963194bfda8ce57b8b454b486f13359dee4/software-copyright-materials)与[上游 2.7](https://github.com/Fokkyp/SoftwareCopyright-Skill/blob/ae8575086fc5bc3370328d93452c20903a2cce5a/software-copyright-materials/SKILL.md)。2.5 参考提交标注 [MIT](https://github.com/Fokkyp/SoftwareCopyright-Skill/blob/947d5963194bfda8ce57b8b454b486f13359dee4/LICENSE)，2.7 的[许可文本](https://github.com/Fokkyp/SoftwareCopyright-Skill/blob/ae8575086fc5bc3370328d93452c20903a2cce5a/LICENSE)和 OfficeCLI 约束已变。桥接仅以独立进程调用本机受信任的 2.5，仓库不含上游源码、模板或程序。
+- 升级前核对准确提交、许可、依赖、申请字段、产物结构和确认指纹。在隔离目录验证旧记录保护和未确认时的停止行为。遇到不支持的版本保留原安装，不篡改版本号、不自动降级。2.7 的手册改进已用于内部初稿复核。
+- 无人值守时停在第一处需用户确认的步骤，原样保留 `STOP_FOR_USER` 和 `NEXT_ACTION`。每步按实收回复处理，不能以“全权安排”代替内容审核。原版资料留在单个项目工作区，含本地路径、可能的身份资料和确认记录，不默认复制到 ZIP 或公开仓库。原版生成文件不会发起申报。
 
 ## 采集和业务稿
 
-让助手从技能目录执行，须先阅读上游对应阶段的 SKILL.md 和 references 文件。先用 `batch.py init` 为已选定的一个项目建档。配置的 `root` 是授权检查的整个项目目录，原版分析会读取其中的文档及源码，在隔离的干净副本运行。不要把凭证、其他客户的资料或外部链接混进去。每个步骤以 case 为当前目录，原版只写该项目的 `软件著作权申请资料/`。
+助手阅读原版对应阶段的 SKILL.md 和 references。已有流程工作区时执行 `python scripts/flow.py materials "$W" --id <id> --skill <已核安装路径>`，按状态逐次推进。单独使用适配器时，沿用已有项目目录或用 `batch.py init` 新建。下例为单独使用。两种入口操作同一项目时必须指向同一 case，勿重复建档。
+
+配置的 `root` 是授权检查的整个项目目录，原版分析会读取其中的文档及源码，在隔离的干净副本运行。不要把凭证、其他客户的资料或外部链接混进去。每个步骤以 case 为当前目录，原版只写该项目的 `软件著作权申请资料/`。
 
 ```powershell
 $case = 'D:/批次/cases/project-a'
@@ -66,7 +69,7 @@ python scripts/materials_bridge.py business $case
 python scripts/materials_bridge.py resume $case
 ```
 
-1. `business` 确认后，依原版 application_fields.md 汇集用户已核实的字段，写入 case 下的 `answers.json`。以中文字段名为键、文本为值，含全称、版本、权利人、开发日期、方式、软件说明、发表情况、权利范围及取得方式、开发和运行的硬件与系统等。身份信息仅在受控的本机工作区保存。没有用户确认的事实继续留空。
+1. `business` 确认后，助手按[原版字段说明](https://github.com/Fokkyp/SoftwareCopyright-Skill/blob/947d5963194bfda8ce57b8b454b486f13359dee4/software-copyright-materials/references/application_fields.md)将已核实的全称、版本、权利人、开发日期和方式、软件说明、发表情况、权利范围与取得方式、开发及运行环境等写入 case 下的 `answers.json`。中文字段名为键，文本为值。身份信息仅在受控的本机工作区保存。未知留空，缺必填项时保留待办。没有简称时留空，确未发表时首次发表日期留空，已发表则核实该日期。省略自动统计的 `源程序量` 与 `页数`。已绑定的旧记录先核实际数字，勿直接改写确认文件。
 2. 从原版候选清单逐个选择完整文件、写理由并检查顺序。用户确认 `code-selection` 后，继续调用原版抽取源码、拟定申请表。核对实际名称和版本、源程序量、页数以及各项建议。待用户确认 `application-fields` 后继续生成操作手册草稿。
 3. 核对手册与自检记录。上游 [PR #41](https://github.com/Fokkyp/SoftwareCopyright-Skill/pull/41) 和 [PR #42](https://github.com/Fokkyp/SoftwareCopyright-Skill/pull/42) 提及默认配套文档和不适用的账号描述。2.5 版需要检查并改写这些内容。不得虚构配套资料。适配器在正式生成前检查常见残留，完整语义仍需人工复核。
 4. 按用户选择记录 `screenshot-method`。选择自动采图时，先用原版 check_playwright_cli.py 验证 CLI 0.1.20，按上游 playwright_cli_screenshots.md 用该 CLI 操作程序，图片放入 `截图原始/`。用户提供时用 `用户截图/`。恢复后由原版整理。明确跳过时核对可见预留文字。批量工具自己的 Playwright Python 采图不能冒称原版 CLI 采图。
