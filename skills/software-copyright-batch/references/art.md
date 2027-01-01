@@ -7,7 +7,7 @@ python -B scripts/flow.py art $W --id alpha
 python -B scripts/flow.py art $W --id alpha --platform windows
 ```
 
-脚本用 `flow.plan_spec` 核对立项和首条同题任务，按[Google Labs DESIGN.md](https://github.com/google-labs-code/design.md) 的 alpha 格式输出。参考 [Ant Design 的实例](https://raw.githubusercontent.com/ant-design/ant-design/master/DESIGN.md)，把可直接用的数值放在 YAML 开头，把主工作区、窄窗取舍、页面重点、弹窗与操作反馈写在正文。新建的 V8 计划需写明 `visual.identity` 和 `visual.interaction`。早期计划缺少视觉标识时仍可整理既有方向，按需补字段。
+脚本用 `flow.plan_spec` 核对立项和首条同题任务，按[Google Labs DESIGN.md](https://github.com/google-labs-code/design.md) 的 alpha 格式输出。参考 [Ant Design 的实例](https://raw.githubusercontent.com/ant-design/ant-design/master/DESIGN.md)，把可直接用的数值放在 YAML 开头，把主工作区、窄窗取舍、页面重点、弹窗与操作反馈写在正文。从 V8 起，新计划需写明 `visual.identity` 和 `visual.interaction`。早期计划缺少视觉标识时仍可整理既有方向，按需补字段。
 
 提供 `visual.specimen.views` 后，正文会按选定布局中的实际区域提取组件规则。例如时码与批注要用同一标尺，并排原文只标出分歧。窄窗收起了哪些区域，会列出相应的返回要求。若有[两组条件](visual-plan.md#用一个变化检验布局)，加入切换时保留选区、刻度和顺序的要求。这些约束来自布局与类型，正文不需要带入原始数据行。
 

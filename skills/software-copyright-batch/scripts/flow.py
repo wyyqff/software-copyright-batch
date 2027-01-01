@@ -78,6 +78,7 @@ def start(
     if modern:
         scope["policy"] = scout.POLICY
         scope["market"] = scout.market_name(market)
+        scope["demand_review"] = scout.REVIEW
     past = discovery.library(load(catalog)) if catalog is not None else []
     plan.mkdir(parents=True)
     if modern:
@@ -331,6 +332,8 @@ def rank(base, plan, *, preview=False, explain=False, local_preview=False):
             extra["policy"] = brief["policy"]
         if "market" in brief:
             extra["market"] = brief["market"]
+        if "demand_review" in brief:
+            extra["demand_review"] = brief["demand_review"]
         if brief.get("product_only"):
             extra["product_only"] = True
         if "method" in brief:
@@ -453,6 +456,8 @@ def outline(decision):
             design["policy"] = decision["policy"]
         if "market" in decision:
             design["market"] = decision["market"]
+        if "demand_review" in decision:
+            design["demand_review"] = decision["demand_review"]
         if decision.get("product_only"):
             design["product_only"] = True
     primary = decision.get("agreement", {})
@@ -505,6 +510,7 @@ def current(plan):
         and decision.get("method") == brief.get("method")
         and decision.get("policy") == brief.get("policy")
         and decision.get("market") == brief.get("market")
+        and decision.get("demand_review") == brief.get("demand_review")
         and decision.get("product_only", False) is brief.get("product_only", False),
         "选题格式不一致，请重新 rank",
     )
@@ -548,6 +554,7 @@ def plan_spec(plan):
         and spec.get("method") == decision.get("method")
         and spec.get("policy") == decision.get("policy")
         and spec.get("market") == decision.get("market")
+        and spec.get("demand_review") == decision.get("demand_review")
         and spec.get("product_only", False) is decision.get("product_only", False),
         "规格版本须与选题格式一致",
     )
@@ -1049,6 +1056,7 @@ def platform_spec(base, plan):
 def main():
     import art
     import design_library
+    import journey
     import methods
     import native_index
     import window_fit
@@ -1056,7 +1064,7 @@ def main():
 
     parser = argparse.ArgumentParser(
         prog="flow.py",
-        description="软件与软著交付 · V8.0",
+        description="软件与软著交付 · V9.0",
         usage="%(prog)s 命令 [参数]",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""从这一行开始
@@ -1066,7 +1074,7 @@ def main():
 
 按目的查命令
   借鉴成熟方法   methods · library 按钮 · art --study compare
-  选题与规划     scout · start · shortlist · rank · catalog
+  选题与规划     scout · pilot · start · shortlist · rank · catalog
   设计与实现     preview · visual · art · design · window-fit
   实测与复核     prepare · probe · diagnose · evidence · checklist
   核对与材料     screen · run · status · materials
@@ -1081,6 +1089,7 @@ def main():
     route.attach(commands)
     methods.attach(commands)
     design_library.attach(commands)
+    journey.attach(commands)
     native_index.attach(commands)
     scout.attach(commands)
     window_fit.attach(commands)
@@ -1320,6 +1329,8 @@ def main():
         return window_fit.run(args)
     if args.cmd == "evidence":
         return native_index.run(args)
+    if args.cmd == "pilot":
+        return journey.run(args)
     if args.cmd == "library":
         return design_library.run(args)
     if args.cmd in ("guide", "methods", "art"):
@@ -1480,9 +1491,16 @@ def main():
                             "errors": "错误数",
                             "blocked": "受阻标记",
                         }[task["metric"]]
-                        print(
-                            f"先验证「{task['output']}」能否交给下一人使用。{metric}须从 {task['before']} 降到 {discovery.step_target(task)} 或更少。"
-                        )
+                        if task.get("journey") and task["metric"] == "steps":
+                            print(
+                                f"先验证「{task['output']}」能否交给下一人使用。"
+                                f"手工全程 {task['before']} 步。扣除每笔软件外的 {journey.outside(task)} 步，"
+                                f"软件内最多 {discovery.step_target(task)} 步。"
+                            )
+                        else:
+                            print(
+                                f"先验证「{task['output']}」能否交给下一人使用。{metric}须从 {task['before']} 降到 {discovery.step_target(task)} 或更少。"
+                            )
                         if "switching" in task:
                             print(
                                 f"准备操作只计一次，按原范围 {task['switching']['uses']} 笔复算本批收益。"

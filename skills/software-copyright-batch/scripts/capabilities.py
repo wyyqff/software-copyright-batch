@@ -35,10 +35,52 @@ def depth_review(spec, scenes=None) -> list[str]:
     from depth import review
 
     try:
-        return review(spec, scenes)
+        hints = review(spec, scenes)
+        if (
+            spec.get("edition") == 4
+            and spec.get("policy") == POLICY
+            and len(hints) < 4
+        ):
+            hints.extend(_handoff_review(spec))
+        return hints
     except (AttributeError, KeyError, TypeError, ValueError):
         # A draft may be inspected before check_plan. Its actual validator owns errors.
         return ["请先核对规格和场景字段，当前草稿不足以判断条件是否独立生效。"]
+
+
+def _handoff_review(spec):
+    """Can the declared delivery be traced to a decision, not just the import?"""
+    from utility_depth import _contains, _text as label
+
+    plan = spec["capabilities"]
+    linked = {}
+    for pos, row in enumerate(spec["benchmarks"], 1):
+        flow = row["flow"]
+        jobs = plan["outcomes"][flow]
+        initial = label(row["initial"])
+        follows = pos == 1
+        # The import "A17 早班 2 辆" already contains "早班". Remove longer
+        # matches before looking for a separate reference to the decision.
+        for value in sorted(linked, key=len, reverse=True):
+            if _contains(initial, value):
+                if linked[value]:
+                    follows = True
+                    break
+                initial = initial.replace(value, " ")
+        if plan["coverage"]["handoff"] in jobs:
+            if follows:
+                return []
+            return [
+                f"第 {pos} 条流程交付的内容未能追溯到首条流程的判断或联动结果。"
+                "保留原件，只改一次决定，读回交付物。接收人据此会改哪一步？"
+                "若两次应有区别却完全相同，检查是否一直在用原始输入。"
+            ]
+        decisions = {plan["core"][flow], row.get("effect")}
+        for name, result in jobs.items():
+            # A value shared with an unrelated task cannot identify its source.
+            value = label(result)
+            linked[value] = linked.get(value, True) and follows and name in decisions
+    return []
 
 
 def _text(value):

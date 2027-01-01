@@ -170,15 +170,17 @@ def inspect(base, plans, cases, key, standalone, *, local_only=False):
                             row, "rank", boundary + "已有可行对照，核实后运行 rank"
                         )
                 return pending(row, "rank", "核实调研、候选和取舍，完成选题")
-            flow.current(plan)
+            selected = flow.current(plan)
             row["stage"] = "design"
             spec = load(checked(plan, "spec.json"))
             if spec.get("method") == "4.1" and not spec.get("visual", {}).get("choice"):
-                return pending(
-                    row,
-                    "visual",
-                    "定题后先用反例核实判断，再用同一份脱敏样片比较三种结构。先用 visual --layout --blind 盲比再选方案。",
-                )
+                note = "定题后先用反例核实判断，再用同一份脱敏样片比较三种结构。"
+                if spec.get("demand_review") == scout.REVIEW:
+                    import journey
+
+                    trial = load(checked(plan, "brief.json"))["trials"][selected]
+                    note = journey.rehearsal(trial) + "用同一原件试出交接结果，按风险选两种操作。"
+                return pending(row, "visual", note + "先用 visual --layout --blind 盲比再选方案。")
             if not spec.get("name") or not spec.get("features"):
                 return pending(row, "design", "补齐规格和布局，核对按流程定义的功能")
             if local_only:

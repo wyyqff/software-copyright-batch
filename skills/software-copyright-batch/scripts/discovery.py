@@ -8,11 +8,13 @@ import unicodedata
 
 from batch import checked, load, need
 import scout
+import journey
 from research_review import concrete, norm, reference, reuse_evidence
 
 AXES = ("object", "rule", "output")
 SHORTLIST = 3
 COUNT = 15
+OUTSIDE_LOSS = "把每笔取数和交还算回去后优势消失，检查能否直接使用原件并交还可用结果"
 
 
 def template(method=None):
@@ -178,6 +180,12 @@ def edition(plan, brief):
                 and scout.market_name(market) == stored.get("market") == market,
                 "不能更改计划的目标市场，请恢复原始 market",
             )
+        if "demand_review" in brief or isinstance(stored, dict) and "demand_review" in stored:
+            need(
+                "market" in brief
+                and brief.get("demand_review") == stored.get("demand_review") == scout.REVIEW,
+                "日常需求复核规则与建档时不同，恢复原始 demand_review",
+            )
         scope = stored.get("product_only", False) if isinstance(stored, dict) else False
         need(
             type(scope) is bool
@@ -202,6 +210,7 @@ def edition(plan, brief):
                 "product_only",
                 "policy",
                 "market",
+                "demand_review",
             }.intersection(brief),
             "缺少或混用了计划格式标识，按原版本恢复",
         )
@@ -231,7 +240,7 @@ def candidates(brief, ranked, prior_problems=()):
     strict = brief.get("policy") == scout.POLICY
     market = {}
     if strict:
-        cards = scout.screen(brief["topics"], market=brief.get("market"))
+        cards = scout.screen(brief["topics"], market=brief.get("market"), review=brief.get("demand_review"))
         market = {card["name"]: card for card in cards}
     if fixed:
         need(len(ranked) == 1 and ranked[0]["name"] == fixed, "指定题目范围不一致")
@@ -380,7 +389,7 @@ def step_target(trial, before=None, *, batch_limit=None):
         if batch_limit is not None:
             best = min(best, batch_limit)
         target = min(target, (best - new - 1) // uses)
-    return target
+    return target - journey.outside(trial)
 
 
 def switching_estimate(trial, after, *, group_paths=()):
@@ -389,6 +398,7 @@ def switching_estimate(trial, after, *, group_paths=()):
     if not scope:
         return None
     uses, old, new = scope
+    after += journey.outside(trial)
     before_total = old + uses * trial["before"]
     after_total = new + uses * after
     paths = group_paths or tuple(_batch_costs(trial))
@@ -482,6 +492,8 @@ def commitment(brief, selected):
     """Keep the problem and disconfirmation criterion with the selected task."""
     trial = brief["trials"][selected]
     fixed = agreement(trial)
+    if "demand_review" in brief:
+        fixed["journey"] = trial["journey"]
     if "switching" in trial:
         fixed["switching"] = trial["switching"].copy()
         # Legacy agreements did not carry alternatives. Freeze the comparison
@@ -626,7 +638,7 @@ def preview_notes(brief, ranked, routes, best_baseline, pending, best_batch):
             trial = brief["trials"][name]
             item.update(
                 metric=trial["metric"],
-                margin=trial["before"] - trial["after"] - trial["gain"],
+                margin=trial["before"] - trial["after"] - journey.outside(trial) - trial["gain"],
             )
             if "switching" in trial:
                 item["switching"] = switching_estimate(
@@ -637,6 +649,11 @@ def preview_notes(brief, ranked, routes, best_baseline, pending, best_batch):
                 strongest = best_baseline[group]
                 whole = best_batch.get(group)
                 limit = step_target(trial, strongest, batch_limit=whole)
+                if "demand_review" in brief:
+                    item["journey"] = journey.analysis(
+                        trial, trial["after"], baseline=strongest, batch_limit=whole,
+                        paths=paths.get(group, ()),
+                    )
                 item.update(
                     alternatives=len(trial.get("alternatives", [])),
                     best_before=strongest,
@@ -655,6 +672,12 @@ def preview_notes(brief, ranked, routes, best_baseline, pending, best_batch):
                     item["recompare"] = True
                 if overlap:
                     item["shared_with_history"] = list(overlap)
+        if not pending and not best and "action" not in card and "journey" in item:
+            # Only show a correction when this specific cost changed the decision.
+            if row["hold"] == OUTSIDE_LOSS:
+                card["action"] = item["journey"]["check"] + (
+                    "保留指定题目，改进题内解法。" if brief.get("fixed") else "无法省掉这些步骤就换题。"
+                )
         card["candidates"].append(item)
     card["sensitive"] = (
         [
@@ -754,6 +777,8 @@ def qualify(brief, ranked, peers, *, preview=False, explain=False, prior_problem
                 record=records.get(name),
                 require_paths="market" in brief,
             )
+        if "demand_review" in brief:
+            journey.check(trial, name)
         better = measured(trial, trial["after"])
         if scope := _switching_scope(trial):
             total, _ = _best_batch(trial, scope[0])
@@ -801,7 +826,9 @@ def qualify(brief, ranked, peers, *, preview=False, explain=False, prior_problem
         elif not better:
             row["hold"] = "同题优势未达到预设目标"
             trial = trials[name]
-            if (
+            if journey.outside(trial) and trial["after"] <= step_target(trial) + journey.outside(trial):
+                row["hold"] = OUTSIDE_LOSS
+            elif (
                 "switching" in trial
                 and trial["before"] - trial["after"] >= trial["gain"]
             ):
@@ -823,6 +850,7 @@ def qualify(brief, ranked, peers, *, preview=False, explain=False, prior_problem
         return {
             n: template(brief.get("method"))
             | (scout.trial_fields(records[n]) if strict else {})
+            | ({"journey": journey.blank()} if "demand_review" in brief else {})
             for n in pending
         }
     if brief.get("fixed"):
@@ -939,7 +967,7 @@ def verify_result(brief, spec, review, scenes):
         if estimate:
             need(
                 reached,
-                f"单笔实测 {count} 步，按原定 {estimate['uses']} 笔和一次性准备预计"
+                f"软件内实测 {count} 步，外部每笔 {journey.outside(trial)} 步，按原定 {estimate['uses']} 笔和一次性准备预计"
                 f"由已核实的最短路径 {estimate.get('best_total', estimate['before_total'])} 步变为 {estimate['after_total']} 步，"
                 "须同时达到单笔目标且本批有净节省",
             )

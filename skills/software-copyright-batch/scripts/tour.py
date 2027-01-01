@@ -528,6 +528,7 @@ def field_cases():
       <div class="filters"><dl><dt>01　谁会反复用</dt><dd>找到独立求助，分清每月都在做和一次导入几万行。一次迁移不能证明日常需求。</dd></dl>
       <dl><dt>02　多少人能用上</dt><dd>先看国内常用输入和交接对象。必须同时使用两款小众软件时，分别有多少用户也说明不了交集。</dd></dl>
       <dl><dt>03　为什么还在手工做</dt><dd>先试内置办法、主流产品、插件和开源工具。解决同一问题就换题，证据不足就继续查。</dd></dl></div>
+      <div class="guide-link"><a class="inline" href="#pilot">试算取数和回填会花多少步骤 →</a></div>
       <details class="drawer"><summary>已有办法都不够用时，怎样算换工具的成本？</summary>{adoption()}</details></div>"""
 
 
@@ -645,6 +646,8 @@ def controls():
 
 def render(folder, blind):
     from design_library import bookshelf
+    from interaction_atlas import render as atlas
+    from journey import lesson
     from visual_report import preview, publish
 
     target = local_folder(Path.cwd() / folder)
@@ -653,8 +656,10 @@ def render(folder, blind):
     )
     nav, content, rules = manual()
     tabs = (
-        ("review", "界面评审"),
+        ("atlas", "操作比选"),
         ("domestic", "国内选题"),
+        ("pilot", "全程试算"),
+        ("review", "界面评审"),
         ("controls", "按钮与反馈"),
         ("guide", "工作流程"),
         ("sources", "设计资料"),
@@ -662,12 +667,14 @@ def render(folder, blind):
     tabs = "".join(f'<a href="#{k}" data-section="{k}">{text}</a>' for k, text in tabs)
     header = ui.topbar(
         "软著设计室",
-        badge="V8.0",
+        badge="V9.0",
         extra=f'<span class="id-tag">{icon("lock-keyhole", 14)}本地导览</span>',
     )
     main = f"""
 <nav class="sections" aria-label="评审视图">{tabs}</nav>
 <main class="tour">
+<section id="atlas" class="sheet">{atlas()}</section>
+<section id="pilot" class="sheet">{lesson()}</section>
 <section id="review" class="sheet">{review()}{examples(cap, changes, path)}</section>
 <section id="domestic" class="sheet">{field_cases()}</section>
 <section id="controls" class="sheet">{controls()}</section>
@@ -679,7 +686,7 @@ def render(folder, blind):
     html = ui.document(
         "软著设计室 · 使用导览",
         header + main,
-        css=ui.asset("tour.css") + rules,
+        css=ui.asset("tour.css") + ui.asset("interaction-atlas.css") + ui.asset("journey.css") + rules,
         body_class="intro",
         script_file="tour.js",
     )

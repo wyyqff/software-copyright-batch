@@ -8,7 +8,7 @@
   const panels = [...document.querySelectorAll(".sheet")];
   const select = (id) => document.getElementById(id);
   function recall() {
-    const [key, platform] = (location.hash.slice(1) || "review").split("/");
+    const [key, platform] = (location.hash.slice(1) || "atlas").split("/");
     const goal = goals.find((el) => slug(el) === key);
     const dest = goal ? "guide" : panels.find((item) => item.id === key)?.id || "review";
     if (goal) {

@@ -1,10 +1,12 @@
-# 软著产品设计与交付 · V8.0
+# 软著产品设计与交付 · V9.0
 
 给 Codex 一个方向，先查国内哪些人反复遇到同一个麻烦，现成办法能不能直接帮他们办完。只为有证据、有实际缺口的工作做工具。默认每款软件单独交付一个中文 ZIP。也可单独做选题、改软件或整理材料初稿。
 
-[开始使用](#一句话开始)　·　[本地交互导览](#先看怎么做)　·　[Skill 入口](skills/software-copyright-batch/SKILL.md)　·　[本版改进与依据](docs/iteration-v8.md)　·　[安装](#安装)
+[开始使用](#一句话开始)　·　[本地交互导览](#先看怎么做)　·　[Skill 入口](skills/software-copyright-batch/SKILL.md)　·　[本版改进与依据](docs/iteration-v9.md)　·　[安装](#安装)
 
-![界面评审示例。门洞、计价依据和六项变化放在同一屏。](docs/guide-v8.png)
+![操作比选，时间区间与事件目录同时显示一处调整](docs/atlas-v9.png)
+
+**工具内省了六步，为什么反而更慢？** 只算核对需要 5 步。加上每笔取数 4 步、回填 3 步，全程就是 12 步，比原来的 11 步还多。V9 把这些动作接入选题、续做和成品复核。[试算画面](docs/journey-v9.png) · [算法与用法](skills/software-copyright-batch/references/journey.md)
 
 **为什么有人求助，仍然放弃立项？** 看[国内四个案例](docs/domestic-v8.png)。几万张照片可能只整理一次。合并打印缺少的功能，在制作 PDF 时就能解决。新委托先核工作触发频率、日常输入、独立用户和现成路径。[筛选方法](skills/software-copyright-batch/references/demand.md)
 
@@ -30,7 +32,7 @@
 
 ```powershell
 $flow = 'skills/software-copyright-batch/scripts/flow.py'
-$out = Join-Path $env:TEMP 'software-copyright-batch-v8'
+$out = Join-Path $env:TEMP 'software-copyright-batch-v9'
 python -B $flow preview $out --tour
 ```
 
@@ -38,6 +40,8 @@ python -B $flow preview $out --tour
 
 | 页面 | 可以亲手试的判断 |
 | --- | --- |
+| 操作比选 | 同一条件改变两种做法。把“路口”提前一秒收尾，检查下一段是否被意外移动。可切换另外五类任务和模拟窄窗 |
+| 全程试算 | 改变能否直接读取原件、交还原格式，观察同一工具怎样从每笔多做一步变为少做六步 |
 | 界面评审 | 在同一组数字上切换卡片和图纸。扣除门洞后，增费最多的项目从展墙换成运输，六项合计从 +1,110 元变为 +210 元。下方可继续试字幕、改稿和笔迹三个布局样例 |
 | 国内选题 | 读表格合并、相片整理、表内图片和双面打印四个公开案例。找出哪条原文足以淘汰候选，哪条只是征集意见 |
 | 按钮与反馈 | 输入 10 米，核对提示与保留的旧结果。改为 2 米，应用，再撤销。检查未受影响的费用 |
@@ -60,6 +64,7 @@ python -B $flow preview $out --tour
 
 ```powershell
 python -B $flow guide new --product-only --platform windows
+python -B $flow pilot --manual 11 --entry 4 --inside 5 --exit 3 --gain 3
 python -B $flow library 按钮 --limit 5
 python -B $flow art --study queue --json
 python -B $flow methods discover --case 旧故障
@@ -116,8 +121,8 @@ Copy-Item -LiteralPath 'skills/software-copyright-batch' -Destination $dest -Rec
 
 ## 版本与回退
 
-V8.0 新计划沿用 V7 的筛选策略，并将目标市场从建档贯穿到规格，界面定案需明确两种操作的取舍和视觉参数。旧项目不追填用户求助。保留旧版工作区和手改件，续做先查 `next`，只核历史成品用 `verify-history`。个人交付位置、工作区、身份和历史资料保存在仓库外。
+V9.0 新计划增加日常复用复核并绑定取数和交接操作。V8.0 与更早工作区按原记录复算。旧项目不追填用户求助。保留旧版工作区和手改件，续做先查 `next`，只核历史成品用 `verify-history`。个人交付位置、工作区、身份和历史资料保存在仓库外。
 
-[升级前的 V7.1 分支](https://github.com/wyyqff/software-copyright-batch/tree/backup/v7.1-before-v8)可单独克隆用于恢复。回退前保存当前安装目录，按[回退步骤](docs/iteration-v5.md#回退)切换指令和脚本。旧版摘要复核见[版本边界](docs/iteration-v61.md#版本边界)。
+[升级前的 V8.0 分支](https://github.com/wyyqff/software-copyright-batch/tree/backup/v8.0-before-v9)可单独克隆用于恢复。回退前保存当前安装目录，按[回退步骤](docs/iteration-v5.md#回退)切换指令和脚本。旧版摘要复核见[版本边界](docs/iteration-v61.md#版本边界)。
 
-[维护方法](skills/software-copyright-batch/references/maintenance.md) · [V5.1 改进](docs/iteration-v51.md) · [V5 设计与借鉴](docs/iteration-v5.md) · [V4.1 复盘](docs/iteration-v41.md) · [V4 来源](docs/sources-v4.md) · [早期研读索引](docs/reading-index.md)
+[维护方法](skills/software-copyright-batch/references/maintenance.md) · [V8 设计资料与国内选题](docs/iteration-v8.md) · [V5.1 改进](docs/iteration-v51.md) · [V5 设计与借鉴](docs/iteration-v5.md) · [V4.1 复盘](docs/iteration-v41.md) · [V4 来源](docs/sources-v4.md) · [早期研读索引](docs/reading-index.md)

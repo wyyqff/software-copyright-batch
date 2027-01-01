@@ -36,7 +36,9 @@
 
 新计划沿[同一项工作](utility-depth.md)组织功能，在 `capabilities.coverage` 绑定八处关键结果。首条走正常判断，后续围绕同一对象处理异常、撤回、重试和交付后的再使用。每条流程都接上前一段的实际结果，可共用一个主窗口。
 
-按[故事地图](https://github.com/deanpeters/Product-Manager-Skills/blob/main/skills/user-story-mapping/SKILL.md)横向走完一次工作，纵向找这一步会分岔的原因。先沿接收人要用的结果倒推，再按[完整路径](https://github.com/mattpocock/skills/blob/main/skills/engineering/to-tickets/SKILL.md)做通最难的一条。再逐步补齐分岔后的任务。下面继续推演，实际产品先核对行业原文。
+按[故事地图](https://github.com/deanpeters/Product-Manager-Skills/blob/main/skills/user-story-mapping/SKILL.md)横向走完一次工作，纵向找这一步会分岔的原因。借用 [Spec Kit 的任务拆法](https://github.com/github/spec-kit/blob/main/templates/tasks-template.md)，让第一条故事可以独立使用。再按[完整路径](https://github.com/mattpocock/skills/blob/main/skills/engineering/to-tickets/SKILL.md)补齐分岔后的任务。
+
+**第二次用，还得自己重做哪一步？** 依照[整件事的使用过程](https://www.gov.uk/service-manual/service-standard/point-2-solve-a-whole-problem)，把终点放在接收人能动手的地方。沿用同一小样，想象次日来了更正。若软件能重算，接收人却还得拿旧清单逐行对照、重抄变动，就优先解决这个断点。若工作只发生一次或现有软件已经做到，回查选题。下面继续推演，实际产品先核对行业原文。
 
 | 把同一笔工作推进到下一刻 | 由此发现的独立任务 | 交给谁，结果应该怎样 |
 | --- | --- | --- |

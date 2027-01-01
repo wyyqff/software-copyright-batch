@@ -226,6 +226,49 @@ class Capabilities(unittest.TestCase):
         self.spec["capabilities"] = capabilities.template()
         self.rejected("取舍|流程|能力")
 
+    def test_delivery_based_on_the_import_alone_is_advisory(self):
+        from test_utility_depth import example
+
+        # "早班" appears inside the original input. It is not a reference
+        # to the result of the scheduling decision.
+        spec, scenes = example()
+        before = deepcopy((spec, scenes))
+        capabilities.check(spec, scenes)
+        for trace in (None, scenes):
+            note = " ".join(capabilities.depth_review(spec, trace))
+            self.assertIn("第 2 条流程交付", note)
+            self.assertNotIn("早班", note)
+            self.assertNotIn("A17", note)
+        self.assertEqual(before, (spec, scenes))
+        spec["benchmarks"][1]["initial"] += "，按实际检票口 东侧 指派人员"
+        self.assertFalse(capabilities.depth_review(spec))
+        self.assertFalse(capabilities.depth_review(self.spec, self.scenes))
+
+    def test_delivery_can_follow_an_intermediate_decision(self):
+        from test_utility_depth import example
+
+        spec, _ = example()
+        plan = spec["capabilities"]
+        plan["outcomes"]["站位分区"] = {"划定值守区": "东区三号通道"}
+        plan["core"]["站位分区"] = "划定值守区"
+        spec["features"].append("划定值守区")
+        branch = dict(
+            flow="站位分区",
+            initial="按检票口东侧指派人员",
+            action="查找当班负责区域",
+            rule="优先选择同侧未封闭的最近通道",
+            effect="",
+            expected="三号通道可供值守",
+            failure="不可指派封闭通道",
+        )
+        spec["benchmarks"][1]["initial"] = "为东区三号通道核对交接人"
+        spec["benchmarks"].insert(1, branch)
+        capabilities.validate(spec)
+        self.assertFalse(capabilities.depth_review(spec))
+        branch["initial"] = "按原件 A17 早班 2 辆 指派人员"
+        capabilities.validate(spec)
+        self.assertIn("第 3 条流程交付", " ".join(capabilities.depth_review(spec)))
+
     def test_core_result_seen_only_before_the_first_action_cannot_prove_completion(
         self,
     ):

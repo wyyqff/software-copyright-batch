@@ -129,7 +129,7 @@ STEPS = {
     ),
     "choose": Step(
         "research-review",
-        "按 references/demand.md 先排除覆盖、待查与受众过窄的方向。国内日常工作优先，多个冷门平台的交集单独核实。只给剩下的任务比较手工成本。",
+        "按 references/demand.md 先排除同题与过窄受众。国内日常工作优先。按 references/journey.md 从原件算到接收，区分每次取数、回填和首次设置。",
         "能够说出谁会因此换工具、能省下什么、哪条新事实会让这项优势消失。",
         "flow.py next $W --only {id} --json",
     ),
@@ -163,7 +163,7 @@ STEPS = {
     ),
     "design": Step(
         "capabilities",
-        "按 references/utility-depth.md 从接收方倒推八个工作环节。用同一笔样本比较两种动作顺序，盲比三种布局。按 references/art.md 核对五种按钮状态。",
+        "按 references/utility-depth.md 从接收人倒推八个环节。先试业务决定能否改变交接物。用同一笔样本比较两种动作顺序，盲比三种布局。按 references/art.md 核对五种按钮状态。",
         "关键条件能分别改变实际结果。宽窄窗口都能辨认当前对象、相关变化和下一步操作。",
         "flow.py design $W --id {id}",
     ),
@@ -454,9 +454,10 @@ def describe(intent, platform="auto", *, product_only=False):
                 'flow.py scout (Join-Path $W "plans/$id/brief.json") --json',
             ),
             option(
-                "补齐本轮行业依据，比较含换用成本的候选",
+                "补齐本轮行业依据，比较含换用成本和软件外动作的候选",
                 "flow.py shortlist $W --id $id --explain",
             ),
+            option("快速推演一笔全程，数字换成实际观察", "flow.py pilot --manual 11 --entry 4 --inside 5 --exit 3 --gain 3"),
             option("有同题优势且确认比对范围后定题", "flow.py rank $W --id $id"),
         ]
         by_stage["design"]["options"] = [

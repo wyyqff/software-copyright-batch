@@ -1,7 +1,7 @@
 interface:
   display_name: "软著产品设计与交付"
-  short_description: "调研国内高频需求，筛掉同题，设计并验证 Windows 工具，整理软著初稿"
+  short_description: "筛选国内常用任务，核算全程成本，比选交互并交付 Windows 工具与软著初稿"
   icon_small: "./assets/brand.svg"
   icon_large: "./assets/brand.svg"
   brand_color: "#C43E22"
-  default_prompt: "用 $software-copyright-batch 从国内多方求助中找反复发生、普通人能直接使用、仍无现成解法的任务。先比较操作和视觉方案，再做功能。只用代码导入与隔离验证，不接管用户键鼠。按范围整理材料，每款一个中文 ZIP。"
+  default_prompt: "用 $software-copyright-batch 从国内多方求助中找反复发生、普通人能直接使用、仍无现成解法的任务。算清取得原件到交还结果的成本。比较操作方式，先做通最难的一笔，再扩展。只用代码导入与隔离验证，不接管用户键鼠。按范围整理材料，每款一个中文 ZIP。"

@@ -1,0 +1,311 @@
+/* Same input, two different mechanisms. Checkboxes also work in a local file. */
+.atlas {
+  container: atlas / inline-size;
+  color: var(--ink);
+}
+.atlas :is(.at-head, .at-exercise, .at-rail, figcaption, label) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.atlas :is(.at-head, .at-exercise, .at-rail) {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.atlas .at-head p {
+  color: var(--brand);
+  font-size: 13px;
+  font-weight: 630;
+  margin-bottom: 10px;
+}
+.atlas .at-head h1 {font-size:clamp(25px,2.55vw,37px);line-height:1.32;letter-spacing:-.035em}
+.atlas .at-head label,.atlas .at-exercise label {
+  border-radius:4px;
+  padding:7px 14px;
+  background:var(--paper);
+  border:1px solid var(--line);
+}
+.atlas .at-head label:hover,.atlas .at-exercise label:hover {border-color:var(--brand)}
+.atlas .at-exercise label:has(:checked){background:var(--wash);border-color:var(--brand)}
+.atlas :is(label, summary, input) {
+  cursor: pointer;
+}
+.atlas label {
+  min-height: 38px;
+  font-size: 14px;
+  color: var(--body);
+}
+.atlas input[type=checkbox] {
+  margin: 0;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--brand);
+}
+.atlas fieldset {
+  margin-block: 18px 24px;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  min-width: 0;
+  border: none;
+  border-bottom: 1px solid var(--line);
+}
+.atlas fieldset label {
+  justify-content: center;
+  position: relative;
+  min-height: 42px;
+  border-bottom: 3px solid transparent;
+}
+.atlas fieldset input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+.atlas fieldset label:has(:checked) {
+  border-color: currentColor;
+  color: var(--brand);
+  font-weight: 650;
+}
+.atlas fieldset label:hover {
+  background: var(--wash);
+}
+.atlas fieldset label:has(:focus-visible) {
+  outline: 2px solid var(--outline);
+  outline-offset: -2px;
+}
+.atlas .at-case,
+.atlas .at-after,
+.atlas .at-case:has(.at-change:checked) .at-before {
+  display: none;
+}
+.atlas:has([value=timeline]:checked) [data-study=timeline],
+.atlas:has([value=compare]:checked) [data-study=compare],
+.atlas:has([value=queue]:checked) [data-study=queue],
+.atlas:has([value=canvas]:checked) [data-study=canvas],
+.atlas:has([value=form]:checked) [data-study=form],
+.atlas:has([value=direct]:checked) [data-study=direct] {
+  display: block;
+}
+.atlas .at-case:has(.at-change:checked) .at-after {
+  display: revert;
+}
+.atlas .at-exercise h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.atlas .at-exercise label {
+  color: var(--brand);
+  font-weight: 620;
+}
+.atlas .at-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  justify-items: center;
+  gap: 16px;
+  margin-block: 12px;
+}
+.atlas figure {
+  width: 100%;
+  container: sample / inline-size;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  box-shadow: var(--lift);
+}
+.atlas:has(#at-narrow:checked) figure {
+  max-width: 338px;
+}
+.atlas figcaption {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--divider);
+  font-weight: 650;
+}
+.atlas figcaption span {
+  font: bold 15px var(--mono);
+  color: var(--brand);
+  margin-right: 3px;
+}
+.atlas [data-method="range"] {
+  --paper:#123950;
+  --tint:#1c475e;
+  --wash:#693d35;
+  --brand:#ff9769;
+  --ink:#ffffff;
+  --body:#c4ecfa;
+  --signal:#ffcd9e;
+  --divider:#3a5d72;
+  --on:#321504;
+  background:var(--paper);
+  border-color:var(--paper);
+  color:var(--ink);
+}
+.atlas .at-track {
+  height:8px;
+  display:grid;
+  grid-template-columns:5fr 6fr 5fr;
+  margin:10px 0 5px;
+  background:var(--tint);
+}
+.atlas .at-track i {background:var(--blue)}
+.atlas .at-track i:nth-child(2){background:var(--brand)}
+.atlas .at-case:has(.at-change:checked) .at-track i:nth-child(2){width:83.3333%}
+.atlas .at-opinion {display:flex;align-items:baseline;gap:18px;padding:14px 0 24px;border-bottom:1px solid var(--line)}
+.atlas .at-opinion b {white-space:nowrap;color:var(--brand)}
+.atlas .at-opinion p {line-height:1.8;color:var(--body)}
+.atlas .at-decision {padding-block:7px}
+.atlas .at-demo {
+  padding: 14px 20px;
+  font-size: 14px;
+  color: var(--body);
+}
+.atlas .at-compact-note {
+  display: none;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: var(--blue);
+  background: var(--blue-bg);
+}
+.atlas summary {
+  font-size: 14px;
+  padding-block: 8px;
+  color: var(--blue);
+}
+.atlas summary:hover {
+  text-decoration: underline;
+}
+.atlas .at-decision p {
+  margin-bottom: 8px;
+}
+.atlas .at-decision code {
+  font: 14px var(--mono);
+  color: var(--sub);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.atlas .at-rail {
+  padding-block: 8px;
+  min-height: 39px;
+}
+.atlas .at-rail strong {
+  color: var(--ink);
+}
+.atlas [data-study=form] .at-rail {
+  border-bottom: 1px solid var(--divider);
+}
+.atlas .at-demo svg {
+  display: block;
+  width: 100%;
+  fill: currentColor;
+  font: 15px var(--sans);
+  overflow: hidden;
+}
+.atlas .at-lines li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  gap: 10px;
+  border-top: 1px solid var(--divider);
+  padding: 10px;
+}
+.atlas .at-lines li > span:first-child {
+  color: var(--sub);
+  font-family: var(--mono);
+}
+.atlas [data-study=timeline] li {padding-block:13px}
+.atlas [data-study=timeline] li > span:last-child {font: 14px var(--mono)}
+.atlas [data-study=timeline] li:nth-child(2),
+.atlas .at-lines .at-active {
+  background: var(--wash);
+  box-shadow: inset 3px 0 var(--brand);
+}
+.atlas .at-demo table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+  font-size: 14px;
+}
+.atlas .at-demo caption {
+  text-align: left;
+  color: var(--sub);
+}
+.atlas :is(th, td) {
+  padding: 7px;
+  border-bottom: 1px solid var(--divider);
+  text-align: right;
+}
+.atlas tr th:first-child {
+  text-align: left;
+}
+.atlas tfoot {
+  font-weight: bold;
+}
+.atlas .at-edit {
+  font-size: 16px;
+  padding-block: 9px;
+}
+.atlas .at-demo em {
+  color: var(--error);
+  font-style: normal;
+}
+.atlas .at-case:has(.at-change:checked) :is(del, .at-mark) {
+  color: var(--error);
+  background: var(--err-bg);
+  font-weight: 650;
+}
+.atlas .at-case:has(.at-change:checked) ins {
+  color: var(--success);
+  background: var(--ok-bg);
+  font-weight: 650;
+}
+.atlas .at-label {
+  color: var(--sub);
+  margin-top: 8px;
+}
+.atlas .at-name {
+  display: block;
+  font-size: 21px;
+  color: var(--ink);
+  margin-block: 5px;
+}
+.atlas .at-photo {
+  display: grid;
+  place-items: center;
+  background: var(--tint);
+  padding: 12px;
+}
+.atlas .at-photo svg {
+  width: auto;
+  height: 122px;
+  max-width: 100%;
+}
+.atlas :is(.at-inspect, .at-proof) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+.atlas .at-proof svg {
+  height: 98px;
+}
+@container atlas (max-width: 670px) {
+  .atlas .at-pair { grid-template-columns: minmax(0, 1fr); }
+  .atlas fieldset { grid-template-columns: repeat(3, 1fr); margin-block: 8px 16px; }
+  .atlas .at-exercise { gap: 2px; }
+}
+@container atlas (max-width: 380px) {
+  .atlas .at-head label { display: none; }
+}
+@container sample (max-width: 380px) {
+  .atlas .at-compact-note { display: block; }
+  .atlas :is(.at-demo, figcaption) { padding: 9px 12px; }
+  .atlas :is(.at-inspect, .at-proof) { grid-template-columns: minmax(0, 1fr); }
+  .atlas :is(.at-inspect, .at-proof) br { display: none; }
+  .atlas :is(.at-inspect, .at-proof) b { margin-inline: 5px; }
+  .atlas .at-demo svg { font-size: 18px; }
+  .atlas .at-lines li { gap: 7px; padding: 8px; }
+}
+@media (forced-colors: active) {
+  .atlas .at-lines .at-active,
+  .atlas [data-study=timeline] li:nth-child(2) { outline: 2px solid Highlight; }
+  .atlas fieldset label:has(:checked) { border-color: Highlight; }
+}

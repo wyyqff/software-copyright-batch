@@ -354,7 +354,79 @@ def _market(data, market, competition, reasons):
     return {"reports": len(threads), "channels": len(channels), "scenes": len(scenes)}
 
 
-def assess(row, *, market=DEFAULT_MARKET):
+# Refute explicit contradictions. Do not infer frequency or size from keywords.
+_PERIOD = {
+    "daily": r"(?:每|逐|按)(?:个)?(?:工作日|天|日)|天天|早晚班|daily",
+    "weekly": r"(?:每|逐|按)(?:个)?(?:周|星期|礼拜)|周周|weekly",
+    "monthly": r"(?:每|逐|按)(?:个)?月|月月|月度|月初|月底|月末|月结|monthly",
+    "term": r"(?:每|按)(?:个)?(?:季度?|学期|结算期|账期|年度?)|季末|quarterly",
+}
+_SINGLE = re.compile(
+    r"(?:仅|只有|只需|只做|就|只发生)(?:了)?(?:这|本)?(?:一次|一批|一回)|"
+    r"(?:一次性?|单次|本次|这次|同一批|同一份).{0,12}(?:迁移|换机|搬家|导入|逐|重试|分批|导出)|"
+    r"(?:换机|搬家|迁移|导入).{0,12}(?:只此一次|一次性|这一次|再也不用)"
+)
+_JOINT = re.compile(
+    r"(?:两|二|2|多|双)(?:个|款|套|家|种|边的|端的)?(?:专用|特定|不同|冷门|小众)?"
+    r"(?:平台|系统|软件|应用|账号|账户|权限|客户端|宿主)|"
+    r"同时(?:拥有|开通|使用|持有|安装|登录|接入|具备|取得|获得).{0,30}(?:和|与|及|、|两|双)"
+)
+
+
+def _routine(data, reasons):
+    reach = data["reach"]
+    # The narrowest acquisition condition, not the final file extension,
+    # determines whose work is actually supported by the independent source.
+    joint = any(
+        _JOINT.search(data[k])
+        and not re.search(r"任[一选意]|二选一|均可|任选其一|不必同时|无需同时", data[k])
+        for k in ("input", "access")
+    )
+    if joint and not (
+        _JOINT.search(reach["finding"])
+        or re.search(
+            r"两端|双方|分别从|同时从|同时拿到|两边|缺一不可", reach["finding"]
+        )
+    ):
+        reasons.append(
+            "输入涉及多套来源。查同一岗位日常能否同时取得这些输入，在 reach.finding "
+            "核对组合本身。只有单端流程或通用文件格式不足以证明"
+        )
+    for i, signal in enumerate(data["signals"], 1):
+        host, path, _ = _original(signal)
+        if host == "github.com" and re.fullmatch(
+            r"/[^/]+/[^/]+(?:/(?:issues|pulls|discussions|releases|issues/new))?", path
+        ):
+            reasons.append(
+                f"第{i}条指向 GitHub 项目或列表，追到当事人的具体求助及维护者最新答复"
+            )
+        cycle = signal["cycle"].strip()
+        if cycle == "batch":
+            continue  # already backed by a separate, dated delivery
+        text = norm(signal["recurrence"])
+        seen = {key for key, pattern in _PERIOD.items() if re.search(pattern, text)}
+        if seen and cycle not in seen:
+            reasons.append(
+                f"第{i}条的 cycle 与 recurrence 所述周期不符，回查当事人实际重复的动作"
+            )
+        elif (
+            text in CYCLES
+            or not seen
+            and (
+                _SINGLE.search(text)
+                or re.search(
+                    r"每(?:次|逢|一批|批)(?:有|来|接|收|导|处理|重试|需|在)|来一批|不定期|偶发|不定时|按批",
+                    text,
+                )
+            )
+        ):
+            reasons.append(
+                f"第{i}条未证明固定周期。查同一人另一次独立任务，"
+                "不定期收件用 batch 和 next_batch，逐行、分段或重试仍只算一次"
+            )
+
+
+def assess(row, *, market=DEFAULT_MARKET, routine=True):
     """Return an explainable outcome without reading scores or mutating evidence."""
     data = row.get("demand")
     if not isinstance(data, dict):
@@ -383,6 +455,8 @@ def assess(row, *, market=DEFAULT_MARKET):
     result = {}
     if market is not None and not reasons:
         result["breadth"] = _market(data, market, refs, reasons)
+        if routine and not reasons:
+            _routine(data, reasons)
     return {
         **result,
         "state": "research" if reasons else "eligible",
@@ -442,11 +516,11 @@ def _groups(rows, cards, market):
     return (sorted(group) for i, group in enumerate(groups) if i == group[0])
 
 
-def pool(rows, *, market=DEFAULT_MARKET):
+def pool(rows, *, market=DEFAULT_MARKET, routine=True):
     """Propagate a single counterexample through renamed tasks and sibling routes."""
     from discovery import problem_key
 
-    cards = [assess(row, market=market) for row in rows]
+    cards = [assess(row, market=market, routine=routine) for row in rows]
     for group in _groups(rows, cards, market):
         if len(group) < 2:
             continue

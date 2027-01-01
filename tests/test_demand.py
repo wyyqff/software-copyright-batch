@@ -14,6 +14,7 @@ sys.path.insert(
 )
 
 import demand
+import scout
 
 
 def eligible(task="核对换批后漏移的留样瓶", suffix="01"):
@@ -78,11 +79,20 @@ def attach_trial(item, trial, suffix="01"):
     primary = record["signals"][0]
     trial.update(
         need_url=primary["url"],
+        journey={
+            "start": "收到当班交接清单",
+            "finish": "下一班接到更正后的明细",
+            "entry": [],
+            "exit": [],
+        },
         peer=primary["workaround"],
         url=primary["url"],
-        switching=dict(
-            uses=1, before_setup=0, after_setup=0, basis="一份记录，不需映射"
-        ),
+        switching={
+            "uses": 1,
+            "before_setup": 0,
+            "after_setup": 0,
+            "basis": "一份记录，不需映射",
+        },
     )
 
 
@@ -247,6 +257,72 @@ class Demand(unittest.TestCase):
         ):
             a["next_batch"] = good | invalid
             self.assertEqual(state(), "research")
+
+    def test_routine_screen_distinguishes_events_from_rows_and_resumes_v8(self):
+        row = {"demand": eligible()}
+        signal = row["demand"]["signals"][0]
+        old = {
+            "edition": 4,
+            "policy": scout.POLICY,
+            "market": "中国大陆",
+            "topics": [row],
+        }
+        current = dict(old, demand_review=scout.REVIEW)
+        with self.assertRaisesRegex(ValueError, "目标市场"):
+            scout.report({k: v for k, v in current.items() if k != "market"})
+        for recurrence in (
+            "一次迁移中对照数千条",
+            "每逢收到新文件",
+            "每月月末向各分站报送",
+        ):
+            with self.subTest(recurrence=recurrence):
+                signal.update(recurrence=recurrence, cycle="daily")
+                for data in (row, [row], current):
+                    self.assertEqual(scout.report(data)["counts"]["research"], 1)
+                self.assertEqual(scout.report(old)["counts"]["eligible"], 1)
+        for recurrence in (
+            "每月第一个星期三收集报表",
+            "每天汇总，每月月底一次性导出",
+            "月末汇总",
+        ):
+            signal.update(recurrence=recurrence, cycle="monthly")
+            self.assertEqual(scout.report(current)["counts"]["eligible"], 1)
+        signal.update(
+            recurrence="每次收到新清单",
+            cycle="batch",
+            occurred_on=(date.today() - timedelta(days=7)).isoformat(),
+            next_batch={
+                "trigger": "保管室接到新班次的清单",
+                "url": signal["url"],
+                "occurred_on": date.today().isoformat(),
+            },
+        )
+        self.assertEqual(scout.report(current)["counts"]["eligible"], 1)
+
+    def test_a_repository_index_is_not_an_individual_report(self):
+        row = {"demand": eligible()}
+        signal = row["demand"]["signals"][0]
+        for path in ("", "/issues", "/discussions", "/issues/new"):
+            signal["url"] = f"https://github.com/example/project{path}"
+            self.assertEqual(demand.assess(row)["state"], "research")
+        signal["url"] = "https://github.com/example/project/issues/1234"
+        self.assertEqual(demand.assess(row)["state"], "eligible")
+
+    def test_common_extension_cannot_hide_mandatory_joint_access(self):
+        item = eligible()
+        row = {"demand": item}
+        item.update(input="两份 CSV", access="必须同时拥有两款小众平台的导出权限")
+        card = demand.assess(row)
+        self.assertEqual(card["state"], "research")
+        self.assertIn("reach.finding", card["reasons"][0])
+        self.assertEqual(demand.assess(row, routine=False)["state"], "eligible")
+        item["access"] = "任一平台均可导出，不必同时拥有两套系统"
+        self.assertEqual(demand.assess(row)["state"], "eligible")
+        item["access"] = "需分别导出两套系统的当班清单"
+        item["reach"]["finding"] = "交班人分别从收货台和保管台导出，交班前按批次核对"
+        self.assertEqual(demand.assess(row)["state"], "eligible")
+        item["signals"][0].update(status="solved")
+        self.assertEqual(demand.assess(row)["state"], "covered")
 
     def test_unknown_is_never_a_market_gap(self):
         self.assertEqual(

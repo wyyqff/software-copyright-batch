@@ -1,14 +1,15 @@
 """Read-only market triage and the link between a real request and a trial."""
 
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import demand
 from batch import load, need
 from research_review import example_text
 
 POLICY = "utility-1"
+REVIEW = "routine-1"
 LABEL = {"covered": "淘汰", "research": "待查", "eligible": "可对照"}
 
 
@@ -32,14 +33,17 @@ def market_option(cmd):
     )
 
 
-def screen(rows, *, market=demand.DEFAULT_MARKET):
+def screen(rows, *, market=demand.DEFAULT_MARKET, review=REVIEW):
+    need(review in (None, REVIEW), "无法识别复用审查版本，请按建档时的规则核实")
     need(
         isinstance(rows, list) and rows and all(isinstance(r, dict) for r in rows),
         "请提供至少一条带 demand 的候选记录",
     )
     return [
         dict(name=str(r.get("name") or "").strip() or f"线索 {i}", **card)
-        for i, (r, card) in enumerate(zip(rows, demand.pool(rows, market=market)), 1)
+        for i, (r, card) in enumerate(
+            zip(rows, demand.pool(rows, market=market, routine=review == REVIEW)), 1
+        )
     ]
 
 
@@ -56,6 +60,10 @@ def next_step(cards, fixed=False):
 def report(data, *, market=None):
     brief = data if isinstance(data, dict) and "topics" in data else {}
     rows = brief.get("topics", [data] if isinstance(data, dict) else data)
+    archived = brief.get("edition") == 4 and brief.get("policy") == POLICY
+    if "demand_review" in brief:
+        need(brief["demand_review"] == REVIEW, "复用审查版本与当前规则不一致")
+        need("market" in brief, "新计划缺少目标市场，请恢复原始 market")
     if "market" in brief:
         stored = brief["market"]
         need(
@@ -65,18 +73,21 @@ def report(data, *, market=None):
             "目标市场与计划不一致，按建档时的范围核查",
         )
         market = stored
-    elif market is None and brief.get("edition") == 4 and brief.get("policy") == POLICY:
+    elif market is None and archived:
         # A complete V7 brief keeps its old screening rule. Loose rows do not.
         market = None
     else:
         market = market_name(market)
-    cards = screen(rows, market=market)
+    # Only a versioned plan may use its historical rule. Lists and loose
+    # candidates go through the current review even when wrapped in topics.
+    review = brief.get("demand_review") if archived else REVIEW
+    cards = screen(rows, market=market, review=review)
     fixed = isinstance(data, dict) and bool(data.get("fixed"))
-    return dict(
-        candidates=cards,
-        counts={k: sum(c["state"] == k for c in cards) for k in LABEL},
-        action=next_step(cards, fixed),
-    )
+    return {
+        "candidates": cards,
+        "counts": {k: sum(c["state"] == k for c in cards) for k in LABEL},
+        "action": next_step(cards, fixed),
+    }
 
 
 def attach(commands):
@@ -130,14 +141,14 @@ def witness(record):
 
 def trial_fields(record):
     first = record["signals"][0]
-    return dict(
-        task=record["task"],
-        sample=record["input"],
-        output=record["output"],
-        need_url=first["url"],
-        peer=first["workaround"],
-        url=first["url"],
-    )
+    return {
+        "task": record["task"],
+        "sample": record["input"],
+        "output": record["output"],
+        "need_url": first["url"],
+        "peer": first["workaround"],
+        "url": first["url"],
+    }
 
 
 def bind(record, trial, name, *, require_paths=False):

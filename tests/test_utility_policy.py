@@ -42,6 +42,7 @@ class MarketFirst(unittest.TestCase):
         self.proof["output"] = self.trial["output"]
         self.proof["input"] = self.trial["sample"]
         self.trial.update(
+            journey=dict(start="收到值班表", finish="接班员拿到差额结果", entry=[], exit=[]),
             need_url=self.proof["signals"][0]["url"],
             peer=self.proof["signals"][0]["workaround"],
             url=self.proof["signals"][0]["url"],
@@ -108,6 +109,7 @@ class MarketFirst(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "没有合格"):
             flow.rank(self.work, self.plan)
         self.proof["signals"][0]["cycle"] = "weekly"
+        self.proof["signals"][0]["recurrence"] = "每周五交班时核对"
         self.save()
         flow.rank(self.work, self.plan)
         decision = batch.load(self.plan / "decision.json")
@@ -124,6 +126,9 @@ class MarketFirst(unittest.TestCase):
     def test_v7_workspaces_keep_their_original_screen_but_loose_rows_do_not(self):
         marker = batch.load(self.plan / "edition.json")
         marker.pop("market")
+        marker.pop("demand_review")
+        self.doc.pop("demand_review")
+        self.trial.pop("journey")
         batch.save(self.plan / "edition.json", marker)
         self.doc.pop("market")
         self.proof.pop("reach")
@@ -326,6 +331,64 @@ class MarketFirst(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "policy"):
             flow.rank(self.work, self.plan)
         self.assertEqual((self.plan / "decision.json").read_bytes(), stamp)
+
+    def test_outside_cost_reverses_decision_and_survives_commitment(self):
+        from discovery import measured, switching_estimate
+
+        self.trial.update(before=11, after=5, gain=3)
+        path = self.trial["journey"]
+        path.update(entry=["另存", "选格式", "选目录", "保存"], exit=["开原表", "定位", "回填"])
+        self.save()
+        note = flow.rank(self.work, self.plan, preview=True, explain=True)
+        result = note["candidates"][1]
+        self.assertIsNone(note["recommended"])
+        self.assertEqual(result["journey"]["projected"], 25)
+        self.assertEqual(result["journey"]["net_saved"], -3)
+        self.assertIn("取数", result["reason"])
+        self.assertIn("减少 4 步", note["action"])
+        with self.assertRaisesRegex(ValueError, "尚无"):
+            flow.rank(self.work, self.plan)
+        self.assertFalse((self.plan / "decision.json").exists())
+        path["entry"] = []
+        self.save()
+        self.assertEqual(flow.rank(self.work, self.plan), "编校")
+        agreement = batch.load(self.plan / "decision.json")["agreement"]
+        self.assertEqual(agreement["journey"], path)
+        resume = json.loads(call("next", self.work, "--only", "fresh", "--json")[1])[0]
+        self.assertIn("首笔含准备预计手工 11 步、工具全程 9 步", resume["detail"])
+        self.assertTrue(measured(agreement, 5))
+        self.assertFalse(measured(agreement, 6))
+        self.assertEqual(switching_estimate(agreement, 5)["after_total"], 17)
+
+    def test_v8_plan_without_journey_works_but_v9_cannot_omit_it(self):
+        missing = self.trial.pop("journey")
+        self.save()
+        with self.assertRaisesRegex(ValueError, "journey"):
+            flow.rank(self.work, self.plan)
+        self.trial["journey"] = dict(missing, exit=None)
+        self.save()
+        with self.assertRaisesRegex(ValueError, "journey.exit"):
+            flow.rank(self.work, self.plan)
+        self.trial.pop("journey")
+        self.doc.pop("demand_review")
+        self.save()
+        with self.assertRaisesRegex(ValueError, "demand_review"):
+            flow.rank(self.work, self.plan)
+        marker = batch.load(self.plan / "edition.json")
+        marker.pop("demand_review")
+        batch.save(self.plan / "edition.json", marker)
+        self.assertEqual(flow.rank(self.work, self.plan), "编校")
+        self.assertEqual(flow.current(self.plan), "编校")
+
+    def test_pilot_is_read_only_and_keeps_errors_in_their_own_units(self):
+        from discovery import measured
+
+        code, out = call("pilot", "--manual", "11", "--inside", "5", "--entry", "4",
+                         "--exit", "3", "--gain", "3", "--json")
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["margin"], -4)
+        self.assertTrue(measured(dict(metric="errors", before=1, gain=1,
+                                      journey=dict(entry=["转存文件"], exit=[])), 0))
 
     def test_placeholder_for_pending_work_is_already_bound_to_request(self):
         self.doc["trials"] = {}

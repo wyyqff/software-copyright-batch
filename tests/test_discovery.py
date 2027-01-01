@@ -38,9 +38,11 @@ def case_brief(base, key="alpha"):
     marker = batch.load(plan / "edition.json")
     marker.pop("policy", None)
     marker.pop("market", None)
+    marker.pop("demand_review", None)
     batch.save(plan / "edition.json", marker)
     doc.pop("policy", None)
     doc.pop("market", None)
+    doc.pop("demand_review", None)
     doc["edition"] = 4
     doc["sources"] = [
         source(

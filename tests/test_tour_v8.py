@@ -54,6 +54,17 @@ class ReviewDesk(unittest.TestCase):
                         value,
                     )
 
+                self.assertTrue(page.locator("#atlas").is_visible())
+                page.locator('.at-case:visible .at-change').evaluate("el => el.click()")
+                self.assertIn("间隔 1 秒", page.locator(".at-case:visible").inner_text())
+                show("pilot")
+                diff = page.locator(".jp-case:visible strong")
+                self.assertEqual(diff.inner_text(), "多 1 步")
+                press("jp-read")
+                self.assertEqual(diff.inner_text(), "省 3 步")
+                press("jp-write")
+                self.assertEqual(diff.inner_text(), "省 6 步")
+                show("review")
                 total = page.locator(".total:visible b")
                 self.assertEqual(total.inner_text(), "+1,110 元")
                 press("deduct")
@@ -88,7 +99,7 @@ class ReviewDesk(unittest.TestCase):
                     links and all(x.startswith("https://www.uisdc.com/") for x in links)
                 )
                 page.set_viewport_size({"width": 390, "height": 820})
-                for tab in ["sources", "domestic", "controls", "guide", "review"]:
+                for tab in ["sources", "domestic", "controls", "guide", "pilot", "atlas", "review"]:
                     show(tab)
                     self.assertTrue(
                         page.evaluate("document.documentElement.scrollWidth <= innerWidth"),

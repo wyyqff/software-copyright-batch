@@ -77,7 +77,7 @@ class Navigation(unittest.TestCase):
             from test_art import IDENTITY
             from test_art_actions import example as interaction
 
-            spec.update(product_only=True, features=[], market=data["market"])
+            spec.update(product_only=True, features=[], market=data["market"], demand_review=data["demand_review"])
             batch.save(plan / "spec.json", spec)
             code, out = call("design", base, "--id", "alpha")
             self.assertNotEqual(code, 0)

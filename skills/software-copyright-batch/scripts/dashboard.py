@@ -40,6 +40,7 @@ def evidence(plan, case, scenes, chapters):
     from capabilities import witnesses
 
     from discovery import switching_estimate
+    from journey import outside
 
     estimate = switching_estimate(trial, measured["observed"])
     proof = witnesses(spec, scenes)
@@ -61,7 +62,8 @@ def evidence(plan, case, scenes, chapters):
             metric=trial["metric"],
             before=trial["before"],
             gain=trial["gain"],
-            observed=measured["observed"],
+            observed=measured["observed"] + outside(trial),
+            **({"internal": measured["observed"], "external": outside(trial)} if outside(trial) else {}),
             image=folder + "images/" + measured["scene"],
             **({"switching": estimate} if estimate else {}),
         ),
@@ -111,7 +113,7 @@ def comparison(row):
     bars = "".join(
         f'<dt>{name}</dt><dd><span aria-hidden="true" style="width:{value / limit:.3%}"></span>'
         f"<b>{value}</b></dd>"
-        for name, value in (("基线", before), ("实测", observed))
+        for name, value in (("基线", before), ("全程" if item.get("external") else "实测", observed))
     )
     threshold = ""
     if estimate := item.get("switching"):
@@ -131,6 +133,11 @@ def comparison(row):
             )
         else:
             threshold += "本批即使免去首次准备，也省不下步骤。"
+        if item.get("external"):
+            threshold = (
+                f"每笔含软件内实测 {item['internal']} 步和软件外预计 {item['external']} 步。"
+                + threshold
+            )
         threshold = f'<p class="break-even">{threshold}</p>'
     return (
         f'<div class="comparison"><span>{icon("arrow-left-right", 16)}同题对照</span>'
