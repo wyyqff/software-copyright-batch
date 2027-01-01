@@ -248,29 +248,47 @@ def _copy_matches(root, files, copy):
 
 
 def _observations(data, images, inventory, expected, *, separate_recovery=False):
+    # Use specification order (or chapter order), never the supplied JSON order.
+    # Only fixed field names and ordinals may appear in failure messages.
     results = data.get("results")
-    need(
-        isinstance(results, dict) and set(results) == set(inventory),
-        "实测能力清单与所选范围不符",
-    )
-    controls = set()
-    for name, item in results.items():
-        need(
-            _fields(item, ("image", "control", "observed")) and item["image"] in images,
-            "结果须有手册截图、页面控件与实际输出",
-        )
-        if inventory[name]:
-            need(inventory[name] == item["image"], "结果与手册章节截图不符")
+    need(isinstance(results, dict), "实测能力清单 results 应为对象")
+    missing = [str(i) for i, name in enumerate(inventory, 1) if name not in results]
+    extra = len(results.keys() - inventory.keys())
+    if missing or extra:
+        details = []
+        if missing:
+            positions = "、".join(missing[:8])
+            rest = f"（共 {len(missing)} 项）" if len(missing) > 8 else ""
+            details.append(f"缺少第 {positions} 项{rest}")
+        if extra:
+            details.append(f"多出 {extra} 项")
+        raise ValueError("实测能力清单与所选范围不符，按模板顺序" + "，".join(details))
+    controls = {}
+    for i, (name, image) in enumerate(inventory.items(), 1):
+        item = results[name]
+        where = f"模板第 {i} 项"
+        need(isinstance(item, dict), f"{where}应记录截图、控件和实测值")
+        for key in ("image", "control", "observed"):
+            need(useful(item.get(key)), f"{where}的 {key} 缺失或无效")
+        need(item["image"] in images, f"{where}的 image 未引用当前手册截图")
+        if image:
+            need(image == item["image"], f"{where}的结果与手册章节截图不符")
         control = item["image"], "".join(item["control"].split()).casefold()
-        need(control not in controls, "同图同控件重复计入，请具体到字段或行")
-        controls.add(control)
+        if control in controls:
+            raise ValueError(
+                f"{where}与第 {controls[control]} 项同图同控件重复计入，请具体到字段或行"
+            )
+        controls[control] = i
         value = item["observed"]
         need(
             _business_value(value, name),
-            "请记录真实业务值，不以提示或功能名代替",
+            f"{where}请记录真实业务值，不以提示或功能名代替",
         )
         if expected:
-            need(value == expected[name], "实测业务值与预期不同，请复查样本及软件")
+            need(
+                value == expected[name],
+                f"{where}实测业务值与预期不同，请复查样本及软件",
+            )
     fail = data.get("failure")
     need(
         _fields(fail, ("invalid", "message", "feature", "corrected"))

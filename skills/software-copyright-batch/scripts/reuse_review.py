@@ -75,7 +75,40 @@ ADVICE = {
 }
 
 
-def code_rows(body, python):
+_VERBATIM = ('@"', '$@"', '@$"')
+
+
+def _verbatim_end(body, start):
+    """C# verbatim text escapes quotes by doubling them, never with backslashes."""
+    interpolated = not body.startswith('@"', start)
+    pos = start + (3 if interpolated else 2)
+    while pos < len(body):
+        char = body[pos]
+        pos += 1
+        if char == '"':
+            if not body.startswith('"', pos):
+                return pos
+            pos += 1
+        elif interpolated and char in "{}":
+            if body.startswith(char, pos):
+                pos += 1
+                continue
+            need(char == "{", "插值括号未配对")
+            # Quotes or comment markers inside an expression do not delimit
+            # the outer literal. Keep its contents out of the duplicate index.
+            depth = 1
+            while depth:
+                if body.startswith(_VERBATIM, pos):
+                    pos = _verbatim_end(body, pos)
+                    continue
+                m = LEX.match(body, pos)
+                need(m and m.lastgroup != "unclosed", "插值或注释未闭合")
+                depth += (m[0] == "{") - (m[0] == "}")
+                pos = m.end()
+    raise ValueError("逐字字符串未闭合")
+
+
+def code_rows(body, python, *, csharp=False):
     if python:
         last = body.count("\n") + int(not body.endswith("\n"))
         for token in tokenize.generate_tokens(io.StringIO(body).readline):
@@ -99,6 +132,13 @@ def code_rows(body, python):
         return
     line, pos, prev = 1, 0, ""
     while pos < len(body):
+        if csharp and body.startswith(_VERBATIM, pos):
+            end = _verbatim_end(body, pos)
+            value = body[pos:end]
+            yield value, LITERAL, line
+            line += value.count("\n")
+            pos, prev = end, LITERAL
+            continue
         m = LEX.match(body, pos)
         need(m and m.lastgroup != "unclosed", "引号或注释未闭合")
         if m[0] == "/" and prev in {"", "(", "=", ",", ":", "!", "return", "=>"}:
@@ -158,7 +198,7 @@ def rows(text, ext):
             for t in re.finditer(r"[\w-]+|[^\s]", raw):
                 yield t[0], t[0], line
     else:
-        yield from code_rows(text, ext in SCRIPT)
+        yield from code_rows(text, ext in SCRIPT, csharp=ext == ".cs")
 
 
 class Fragment:

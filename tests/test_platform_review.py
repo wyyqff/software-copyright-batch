@@ -704,6 +704,26 @@ class PlatformReview(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "纠正"):
             self.check(data, path)
 
+    def test_result_diagnostics_follow_template_order_without_disclosing_data(self):
+        path, data = self.modern()
+        features = list(data["results"])
+        # Reordered records must still identify the original template row.
+        data["results"] = dict(reversed(list(data["results"].items())))
+        row = data["results"][features[1]]
+        row["observed"] = "内部业务读数不可披露"
+        with self.assertRaisesRegex(ValueError, "模板第 2 项.*预期") as err:
+            self.check(data, path)
+        self.assertNotIn(features[1], str(err.exception))
+        self.assertNotIn(row["observed"], str(err.exception))
+        row["control"] = ""
+        with self.assertRaisesRegex(ValueError, "模板第 2 项.*control"):
+            self.check(data, path)
+        data["results"]["不应输出的附加记录"] = data["results"].pop(features[1])
+        with self.assertRaisesRegex(ValueError, "缺少第 2 项.*多出 1 项") as err:
+            self.check(data, path)
+        self.assertNotIn("附加记录", str(err.exception))
+        self.assertNotIn(features[1], str(err.exception))
+
     def test_workspace_restart_and_reset(self):
         path, data = self.modern()
         for bad in [

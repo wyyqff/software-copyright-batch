@@ -466,6 +466,17 @@ def describe(intent, platform="auto", *, product_only=False):
                 f"flow.py methods design --platform {platform}",
             ),
         ]
+        if "platform-draft" in by_stage and platform == "windows":
+            by_stage["platform-draft"]["options"] = [
+                option(
+                    "已有本次脱敏控件表时，先找业务值和重复画面。没有表就直接核原图",
+                    "flow.py evidence $spec $dir --images $images --inspect-images",
+                ),
+                option(
+                    "按当前版本的手册场景复看实际操作与错误恢复",
+                    "flow.py visual $W --id $id --platform",
+                ),
+            ]
         if "web-draft" in by_stage:
             by_stage["web-draft"]["options"] = [
                 option(

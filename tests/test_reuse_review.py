@@ -258,6 +258,48 @@ class ReuseReview(unittest.TestCase):
         self.assertEqual(hit["left"]["from"], 1)
         self.assertEqual(hit["right"]["to"], 12)
 
+    def test_csharp_verbatim_keeps_quotes_comments_and_line_positions(self):
+        path = r'@"relative\folder\"'
+        block = '@"/* data */ ""quoted""\n// still inside"'
+        text = (
+            '// @"ignored\nvar dst = ' + path + '; /* @"ignored */\n'
+            "var note = " + block + ";\nreturn dst;"
+        )
+        rows = list(rr.rows(text, ".cs"))
+        self.assertEqual(
+            [(word, n) for word, kind, n in rows if kind == rr.LITERAL],
+            [(path, 2), (block, 3)],
+        )
+        self.assertIn(("return", "return", 5), rows)
+        self.assertEqual(sum(word == ";" for word, *_ in rows), 3)
+        with self.assertRaises(ValueError):
+            list(rr.rows(path, ".js"))
+
+    def test_csharp_verbatim_interpolation_preserves_one_literal(self):
+        for prefix in ("$@", "@$"):
+            literal = prefix + r'"{{x}} {Format("}", /* } */ @"\")} \"'
+            self.assertEqual(
+                list(rr.rows(literal + ";", ".cs")),
+                [(literal, rr.LITERAL, 1), (";", ";", 1)],
+            )
+
+    def test_csharp_unclosed_verbatim_or_expression_stays_incomplete(self):
+        case = self.case("one", {"example.cs": r'var root = @"base\";'})
+        self.assertTrue(rr.analyze(case, {})["complete"])
+        source = Path(self.config(case)["root"]) / "example.cs"
+        for bad in (
+            '@"open',
+            '@"pair""',
+            '@"ok" /* open',
+            '$@"{unfinished"',
+            '@$"extra }"',
+        ):
+            with self.subTest(bad=bad):
+                source.write_text(bad, encoding="utf-8")
+                result = rr.analyze(case, {})
+                self.assertFalse(result["complete"])
+                self.assertTrue(result["bound"])
+
     def test_unclosed_js_is_not_a_pass_and_regexp_does_not_hide_following_code(self):
         source = """function clean(v) { return v.replace(/["']/g, "") }\n""" + RULE
         case = self.case("one", {"a.js": source, "b.js": RULE})

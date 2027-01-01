@@ -1,10 +1,12 @@
-# 软著产品设计与交付 · V6.0
+# 软著产品设计与交付 · V6.1
 
 给 Codex 一个行业方向，或一份要改进的软件。它会找出用户在哪一步反复返工，拿同一笔任务对比成熟产品，再动手做功能和界面。需要登记材料时，从交付版本整理可编辑初稿与 PDF。**默认每款软件单独交付一个中文 ZIP。**
 
-[开始使用](#一句话开始)　·　[使用导览](#先看怎么做)　·　[Skill 入口](skills/software-copyright-batch/SKILL.md)　·　[V6 改进与依据](docs/iteration-v6.md)　·　[安装](#安装)
+[开始使用](#一句话开始)　·　[使用导览](#先看怎么做)　·　[Skill 入口](skills/software-copyright-batch/SKILL.md)　·　[Windows 实测改进](docs/iteration-v61.md)　·　[安装](#安装)
 
 ![离线导览，展墙图、费用排名和总额随计价方式变化。右侧可打开三种交互示例。](docs/guide-v6.png)
+
+**V6.1** 可以只采集目标 Windows 窗口，把预期值定位到原图，提前找出同图重复、尺寸不符和只在其他场景出现的结果。更新了 C# 源码复核和原生操作指引。[改进记录和命令](docs/iteration-v61.md)。
 
 **V6.0** 把选题、功能和界面放到同一笔业务里看。一个现成的捷径能否抵消换工具的好处？拿掉一条关键规则，验收结果会不会照样通过？改了展墙计价方式，用户能否一眼看出增费最多的项目换成了运输？[查看这三个例子](docs/iteration-v6.md)。
 
@@ -108,8 +110,8 @@ Copy-Item -LiteralPath 'skills/software-copyright-batch' -Destination $dest -Rec
 
 ## 版本与回退
 
-V6.0 沿用 `edition: 4`、`method: "4.1"` 的计划格式。保留旧版工作区和手改件，续做先查 `next`，只核历史成品用 `verify-history`。个人交付位置、工作区、身份和历史资料保存在仓库外。
+V6.1 沿用 `edition: 4`、`method: "4.1"` 的计划格式。保留旧版工作区和手改件，续做先查 `next`，只核历史成品用 `verify-history`。个人交付位置、工作区、身份和历史资料保存在仓库外。
 
-[升级前的 V5.1 分支](https://github.com/wyyqff/software-copyright-batch/tree/backup/v5.1-before-v6)可单独克隆用于恢复。回退前保存当前安装目录，按[回退步骤](docs/iteration-v5.md#回退)切换指令和脚本。
+[升级前的 V6.0 分支](https://github.com/wyyqff/software-copyright-batch/tree/backup/v6.0-before-v61)可单独克隆用于恢复。回退前保存当前安装目录，按[回退步骤](docs/iteration-v5.md#回退)切换指令和脚本。旧版摘要复核见[版本边界](docs/iteration-v61.md#版本边界)。
 
 [维护方法](skills/software-copyright-batch/references/maintenance.md) · [V5.1 改进](docs/iteration-v51.md) · [V5 设计与借鉴](docs/iteration-v5.md) · [V4.1 复盘](docs/iteration-v41.md) · [V4 来源](docs/sources-v4.md) · [早期研读索引](docs/reading-index.md)

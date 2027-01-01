@@ -1001,6 +1001,7 @@ def platform_spec(base, plan):
 def main():
     import art
     import methods
+    import native_index
     import route
 
     parser = argparse.ArgumentParser(
@@ -1017,7 +1018,7 @@ def main():
   借鉴成熟方法   methods
   选题与规划     start · shortlist · rank · catalog
   设计与实现     preview · visual · art · design
-  网页实测       prepare · probe · diagnose · checklist
+  实测与复核     prepare · probe · diagnose · evidence · checklist
   核对与材料     screen · run · status · materials
   单项交付       deliver · verify-delivery · handoff · destination · verify-history
   受托合订       assess · bundle · verify-bundle
@@ -1029,6 +1030,7 @@ def main():
     )
     route.attach(commands)
     methods.attach(commands)
+    native_index.attach(commands)
     art.attach(commands)
     preview = commands.add_parser(
         "preview",
@@ -1258,6 +1260,8 @@ def main():
         if cmd == "prepare":
             sub.add_argument("--root", required=True, type=Path)
     args = parser.parse_args(None if len(sys.argv) > 1 else ["guide"])
+    if args.cmd == "evidence":
+        return native_index.run(args)
     if args.cmd in ("guide", "methods", "art"):
         return {"guide": route, "methods": methods, "art": art}[args.cmd].run(args)
     if args.cmd == "preview":
@@ -1457,7 +1461,7 @@ def main():
             elif args.cmd == "prepare":
                 with batch.writer(plans), batch.writer(plan):
                     prepare(base, plan, args.root)
-                message = "填写 project.json 和 scenes.json"
+                message = "填写 project.json。离线网页另填 scenes.json，原生桌面或服务用 checklist --platform 初始化平台记录。"
             elif args.cmd == "probe":
                 if args.plan_only:
                     brief = probe(base, plan, case, design=args.design, plan_only=True)

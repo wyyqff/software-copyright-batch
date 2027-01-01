@@ -2,7 +2,7 @@
 name: software-copyright-batch
 description: 用于从行业方向选择软著题目、制作或改进软件与全部界面、准备中国软件著作权登记材料初稿、核稿补正和逐项交付。也用于只评估可行性、比较已有布局、续做软著批次、设置今后交付位置或维护本 Skill。一般编程、纯法规问答和明确只用原版 software-copyright-materials 的委托不触发。
 metadata:
-  version: "6.0"
+  version: "6.1"
 ---
 
 # 从一项值得解决的工作开始
@@ -48,10 +48,10 @@ metadata:
 
 ### 4　需要材料时，从同一版本写稿
 
-网页场景已写好但对照关系不清时，先用 `probe $W --id $id --plan-only` 查计划。已有充分依据时直接回放。按[网页实测流程](references/lifecycle.md)或[原生与服务实测](references/platform-review.md)采集同版证据，整理可编辑初稿和 PDF。源码、手册、截图和版本相符。未实机核页的稿件标明待核。
+网页场景已写好但对照关系不清时，先用 `probe $W --id $id --plan-only` 查计划。已有充分依据时直接回放。按[网页实测流程](references/lifecycle.md)或[原生与服务实测](references/platform-review.md)采集同版证据，整理可编辑初稿和 PDF。桌面版在隔离工作区实际操作，用[原生证据定位](references/native-index.md)复看当前对象、改动前后和重开结果。已有控件表才查索引，不为匹配文字重复拍图。源码、手册、截图和版本相符。未实机核页的稿件标明待核。
 
 默认完成[内置初稿](references/materials-draft.md)。明确同时走 [Fokkyp 原版](https://github.com/Fokkyp/SoftwareCopyright-Skill)时按[原版接口](references/materials-bridge.md)单独保存。遇到 `STOP_FOR_USER` 保留 `NEXT_ACTION`，只暂停需本人确认的分支。
 
-**默认每款一个中文 ZIP。** `deliver` 打包，按平台核对解压副本，`handoff $W --only <本轮 ID>` 只将本轮核实成功的单项包放到交付目录。某一项受阻，保留原件并继续其他项。只在同一接收人明确要求时[合订](references/bundle.md)。按[复盘](references/self-review.md)简述实际成果、限制与待核事项。
+**默认每款一个中文 ZIP。** `deliver` 打包，按平台核对解压副本，`handoff $W --only <本轮 ID>` 只将本轮核实成功的单项包放到交付目录。某一项受阻，保留原件并继续其他项。只在同一接收人明确要求时[合订](references/bundle.md)。获准延用历史时，用 `catalog --history` 将本轮交付的匿名业务特征合入新文件，后续按相同授权范围查重。按[复盘](references/self-review.md)简述实际成果、限制与待核事项。
 
 身份、权属、日期、开发经过和工具使用均据实处理，未知留空。声明冲突时说明限制，继续已获准的软件与内部资料。不得虚构独立开发、掩盖制作方式、代签、代确认、提交登记或承诺获批。
