@@ -1,12 +1,20 @@
 """Check data formats offline. Uploads may use memory fixtures or this run's downloads only."""
 
 import csv
+from datetime import datetime
+from decimal import Decimal
 import io
 import json
 import math
 import mimetypes
 import re
+import stat
+import struct
+import unicodedata
 import xml.etree.ElementTree as ET
+from xml.parsers import expat
+import zipfile
+import zlib
 
 from batch import clean, need
 
@@ -252,14 +260,333 @@ def _ini(text, rule):
         )
 
 
+# Offline track interchange profile. Never resolve a schema, fetch links or build a DOM.
+_GPX_NS = "http://www.topografix.com/GPX/1/1"
+_GPX_COUNTS = {
+    "trk": "tracks",
+    "time": "times",
+    "ele": "elevations",
+    "wpt": "waypoints",
+}
+_GPX_FIELDS = {*_GPX_COUNTS.values(), "forbidden"}
+_POINT = "ele time magvar geoidheight name cmt desc src link sym type fix sat hdop vdop pdop ageofdgpsdata dgpsid extensions"
+_GPX_ORDER = {
+    "gpx": "metadata wpt trk extensions",
+    "metadata": "name desc author copyright link time keywords bounds extensions",
+    "author": "name email link",
+    "copyright": "year license",
+    "link": "text type",
+    "trk": "name cmt desc src link number type extensions trkseg",
+    "trkseg": "trkpt extensions",
+    "wpt": _POINT,
+    "trkpt": _POINT,
+}
+_GPX_ORDER = {parent: names.split() for parent, names in _GPX_ORDER.items()}
+_GPX_ATTRIBUTES = {
+    "wpt": {"lat", "lon"},
+    "trkpt": {"lat", "lon"},
+    "link": {"href"},
+    "email": {"id", "domain"},
+    "copyright": {"author"},
+    "bounds": {"minlat", "minlon", "maxlat", "maxlon"},
+}
+_GPX_XSI = "http://www.w3.org/2001/XMLSchema-instance}schemaLocation"
+_GPX_MAX_MEMBERS = 128
+
+
+def _decimal(s):
+    need(
+        isinstance(s, str)
+        and len(s) <= 64
+        and re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", s.strip()),
+        "GPX 数值须为有限十进制文本",
+    )
+    return Decimal(s.strip())
+
+
+def _coordinates(item):
+    lat, lon = _decimal(item.get("lat")), _decimal(item.get("lon"))
+    need(-90 <= lat <= 90 and -180 <= lon < 180, "GPX 经纬度越界")
+    return lat, lon
+
+
+def _tags(value):
+    need(
+        isinstance(value, list)
+        and all(isinstance(x, str) and re.fullmatch(r"[\w.-]+", x) for x in value),
+        "forbidden 只填本地名，不含前缀",
+    )
+    return {x.casefold() for x in value}
+
+
+def _gpx_plan(rule, common):
+    need(
+        isinstance(rule, dict) and set(rule) <= _GPX_FIELDS | {"segments", "anchors"},
+        "GPX 核对字段无效",
+    )
+    counts = {**common, **rule}
+    blocked = _tags(common.get("forbidden", [])) | _tags(rule.get("forbidden", []))
+    sizes = rule.get("segments")
+    need(
+        isinstance(sizes, list)
+        and sizes
+        and all(type(v) is int and v > 0 for v in sizes),
+        "segments 按顺序列出每段的正整数点数",
+    )
+    for key in _GPX_COUNTS.values():
+        if key in counts:
+            need(type(counts[key]) is int and counts[key] >= 0, "GPX 数量须为非负整数")
+    anchors = {}
+    need(isinstance(rule.get("anchors", []), list), "GPX anchors 须为数组")
+    for item in rule.get("anchors", []):
+        need(
+            isinstance(item, dict) and set(item) == {"segment", "point", "lat", "lon"},
+            "GPX 指定点需给段号、点号和经纬度",
+        )
+        i, j = item["segment"], item["point"]
+        need(
+            type(i) is int
+            and type(j) is int
+            and 1 <= i <= len(sizes)
+            and 1 <= j <= sizes[i - 1]
+            and (i, j) not in anchors,
+            "GPX 指定点重复或超出段内范围",
+        )
+        anchors[i, j] = _coordinates(item)
+    return counts, blocked, anchors
+
+
+def gpx_plans(rule):
+    """Share the rule check with scope review. Exact member names, no wildcards."""
+    fmt = rule.get("format")
+    defaults = {k: v for k, v in rule.items() if k != "format"}
+    if fmt == "gpx":
+        return {None: _gpx_plan(defaults, {})}
+    files = defaults.pop("files", None)
+    need(
+        fmt == "gpx-zip"
+        and set(defaults) <= _GPX_FIELDS
+        and isinstance(files, dict)
+        and 1 <= len(files) <= _GPX_MAX_MEMBERS,
+        "分段包需逐份列出 1 至 128 个 GPX 文件",
+    )
+    names = set()
+    for filename in files:
+        need(clean(filename).casefold().endswith(".gpx"), "分段包只核验根目录 GPX 文件")
+        key = unicodedata.normalize("NFC", filename).casefold()
+        need(key not in names, "GPX 文件名冲突")
+        names.add(key)
+    return {name: _gpx_plan(item, defaults) for name, item in files.items()}
+
+
+def _gpx(raw, plan):
+    expected, blocked, anchors = plan
+    sizes = expected["segments"]
+    counts = dict.fromkeys(_GPX_COUNTS.values(), 0)
+    stack = []
+    segment = point = 0
+    scalar = ""
+
+    def start(tag, attrs):
+        nonlocal segment, point, scalar
+        ns, _, name = tag.rpartition("}")
+        need(
+            len(stack) < 32 and len(attrs) <= 64 and len(tag) <= 512,
+            "GPX 标签过长、属性过多或层级过深",
+        )
+        need(
+            name.casefold() not in blocked
+            and all(k.rsplit("}", 1)[-1].casefold() not in blocked for k in attrs),
+            "GPX 仍含禁止的元素或属性",
+        )
+        parent = stack[-1][0] if stack else None
+        if parent in ("extensions", "*"):
+            need(
+                ns
+                and ns != _GPX_NS
+                and name
+                not in {
+                    "gpx",
+                    "trk",
+                    "trkseg",
+                    "trkpt",
+                    "wpt",
+                    "rte",
+                    "rtept",
+                    "ele",
+                    "time",
+                },
+                "GPX 扩展不可冒充标准点、轨迹或时间字段",
+            )
+            stack.append(["*", -1])
+            return
+        need(ns == _GPX_NS, "GPX 命名空间不符")
+        if parent is None:
+            need(
+                name == "gpx"
+                and attrs.get("version") == "1.1"
+                and attrs.get("creator", "").strip()
+                and set(attrs) <= {"version", "creator", _GPX_XSI},
+                "应为带 creator 的 GPX 1.1 轨迹文件",
+            )
+        else:
+            order = _GPX_ORDER.get(parent, ())
+            need(name in order, "GPX 元素层级错误或超出轨迹核对范围")
+            index = order.index(name)
+            repeat = name in {"trk", "trkseg", "trkpt", "wpt", "link"}
+            need(
+                index > stack[-1][1] or repeat and index == stack[-1][1],
+                "GPX 子项顺序错误或字段重复",
+            )
+            stack[-1][1] = index
+            need(
+                set(attrs) == _GPX_ATTRIBUTES.get(name, set()),
+                "GPX 必需属性缺失或有额外属性",
+            )
+        if name in _GPX_COUNTS:
+            counts[_GPX_COUNTS[name]] += 1
+        if name == "trkseg":
+            segment += 1
+            point = 0
+            need(segment <= len(sizes), "GPX 段数过多")
+        elif name in ("trkpt", "wpt"):
+            coord = _coordinates(attrs)
+            if name == "trkpt":
+                point += 1
+                need(point <= sizes[segment - 1], "GPX 段内点数过多")
+                if (segment, point) in anchors:
+                    need(coord == anchors[segment, point], "GPX 指定点位置不符")
+        elif name in ("ele", "time"):
+            scalar = ""
+        stack.append([name, -1])
+
+    def content(value):
+        nonlocal scalar
+        name = stack[-1][0] if stack else None
+        if name in ("ele", "time"):
+            need(len(scalar) + len(value) <= 64, "GPX 时间或高程过长")
+            scalar += value
+        elif name is None or name in _GPX_ORDER or name == "extensions":
+            need(not value.strip(), "GPX 结构中夹有异常文本")
+
+    def end(_):
+        name, index = stack.pop()
+        if name == "trkseg":
+            need(point == sizes[segment - 1], "GPX 段内点数不符")
+        elif name == "trk":
+            need(index == len(_GPX_ORDER["trk"]) - 1, "GPX 有空轨迹")
+        elif name == "ele":
+            _decimal(scalar)
+        elif name == "time":
+            stamp = scalar.strip()
+            need(
+                re.fullmatch(
+                    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+                    r"(?:\.[0-9]+)?(?:Z|[+-](?:(?:0[0-9]|1[0-3]):[0-5][0-9]|14:00))?",
+                    stamp,
+                ),
+                "GPX 时间不是完整日期时间",
+            )
+            try:
+                datetime.fromisoformat(stamp[:19])
+            except ValueError:
+                raise ValueError("GPX 日期时间无效") from None
+
+    def reject(*_):
+        raise ValueError("GPX 不接受 DTD、外部实体或处理指令")
+
+    def declaration(version, encoding, standalone):
+        need(
+            version == "1.0" and (encoding or "UTF-8").lower() == "utf-8",
+            "GPX 应为 UTF-8 XML 1.0",
+        )
+
+    parser = expat.ParserCreate("UTF-8", "}", intern=None)
+    parser.XmlDeclHandler = declaration
+    parser.StartDoctypeDeclHandler = parser.ExternalEntityRefHandler = reject
+    parser.ProcessingInstructionHandler = reject
+    parser.StartElementHandler = start
+    parser.CharacterDataHandler = content
+    parser.EndElementHandler = end
+    need(b"\0" not in raw, "GPX 不接受 NUL 或 UTF-16")
+    try:
+        parser.Parse(raw, True)
+    except expat.ExpatError as err:
+        raise ValueError("GPX XML 损坏或并非 UTF-8") from err
+    need(segment == len(sizes), "GPX 段数不符")
+    for key, total in counts.items():
+        need(key not in expected or expected[key] == total, f"GPX {key} 数量不符")
+
+
+def _gpx_zip(raw, plans):
+    # Bound the central directory before ZipFile allocates a ZipInfo for each entry.
+    need(
+        len(raw) >= 22
+        and raw.startswith(b"PK\x03\x04")
+        and raw[-22:-18] == b"PK\x05\x06",
+        "分段包需为无附加内容的 ZIP",
+    )
+    disk, origin, local, total, size, offset, comment = struct.unpack_from(
+        "<4H2LH", raw, -18
+    )
+    need(
+        not (disk or origin or comment)
+        and total == local == len(plans)
+        and size <= 256 * 1024
+        and offset + size == len(raw) - 22,
+        "分段包目录大小、结构或文件数量不符",
+    )
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            entries = archive.infolist()
+            need(
+                len(entries) == total
+                and {i.orig_filename for i in entries} == set(plans),
+                "分段包文件名重复、缺少或有额外文件",
+            )
+            need(
+                sum(i.file_size for i in entries) <= LIMIT, "分段包解压总量超过 16 MiB"
+            )
+            for item in entries:
+                need(
+                    item.orig_filename == item.filename
+                    and not item.comment
+                    and stat.S_IFMT(item.external_attr >> 16) in {0, stat.S_IFREG}
+                    and not item.external_attr & 0x10
+                    and not item.flag_bits & 1
+                    and item.compress_type
+                    in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED),
+                    "分段包只允许未加密的普通 GPX 文件",
+                )
+                with archive.open(item) as member:
+                    data = member.read(item.file_size + 1)
+                need(len(data) == item.file_size, "分段包内容不完整")
+                _gpx(data, plans[item.filename])
+    except (
+        zipfile.BadZipFile,
+        RuntimeError,
+        OSError,
+        EOFError,
+        zlib.error,
+        UnicodeError,
+        struct.error,
+    ) as err:
+        raise ValueError("分段包 ZIP 数据损坏") from err
+
+
 def validate(raw, rule):
     need(len(raw) <= LIMIT, "结构化导出超过 16 MiB，请使用小样本或专门的性能测试")
+    if isinstance(rule, dict) and rule.get("format") in ("gpx", "gpx-zip"):
+        plans = gpx_plans(rule)
+        if rule["format"] == "gpx":
+            return _gpx(raw, plans[None])
+        return _gpx_zip(raw, plans)
     if isinstance(rule, dict) and rule.get("format") == "png":
         return _png(raw, rule)
     readers = {"json": _json, "csv": _csv, "svg": _svg, "ini": _ini}
     need(
         isinstance(rule, dict) and rule.get("format") in readers,
-        "导出核验仅支持 json、csv、svg、png 或 ini",
+        "导出核验仅支持 json、csv、svg、png、ini、gpx 或 gpx-zip",
     )
     try:
         readers[rule["format"]](raw.decode("utf-8-sig"), rule)

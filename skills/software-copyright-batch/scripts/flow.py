@@ -661,10 +661,16 @@ def inputs(base, plan, case):
     return cfg, root, scenes, files, fingerprint
 
 
-def probe(base, plan, case):
+def probe(base, plan, case, *, design=False):
     need(case.is_dir(), "请先 prepare")
-    save(case / "probe.json", dict(stamp=None, status="pending"))
     cfg, root, scenes, files, stamp = inputs(base, plan, case)
+    if design:
+        # Use the delivery rule before touching existing screenshots or the receipt.
+        import scope_review
+
+        entry = checked(root, cfg["entry"])
+        scope_review.entry_title(entry.read_text(encoding="utf-8-sig"), cfg)
+    save(case / "probe.json", dict(stamp=None, status="pending"))
     evidence = replay(root, cfg["entry"], scenes, case, **replay_args(plan, scenes))
     need(inputs(base, plan, case)[-1] == stamp, "测试期间输入变化")
     evidence.update(stamp=stamp, files=files)
@@ -1197,6 +1203,10 @@ def main():
             sub.add_argument(
                 "--history", type=Path, help="只读导入已授权的产品特征数组"
             )
+        if cmd == "probe":
+            sub.add_argument(
+                "--design", action="store_true", help="采图前按设计交付规则核对网页标题"
+            )
         if cmd == "checklist":
             sub.add_argument(
                 "--platform", action="store_true", help="起草桌面或本地服务的空白实录"
@@ -1419,7 +1429,7 @@ def main():
                 message = "填写 project.json 和 scenes.json"
             elif args.cmd == "probe":
                 with batch.writer(plan):
-                    message = probe(base, plan, case)
+                    message = probe(base, plan, case, design=args.design)
             elif args.cmd == "checklist":
                 import product_review
 

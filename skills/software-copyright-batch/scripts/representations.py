@@ -1,6 +1,7 @@
 """Content-aware views for the same redacted rows. Never infer a data type from a label."""
 
 from dataclasses import dataclass
+from decimal import Decimal
 from difflib import SequenceMatcher
 from html import escape as e
 import math
@@ -14,6 +15,7 @@ ICONS = {
     "detail": "message-square-text",
     "timeline": "audio-lines",
     "bars": "chart-bar",
+    "path": "compass",
     "compare": "file-diff",
 }
 OPTIONS = {
@@ -22,6 +24,8 @@ OPTIONS = {
     "bars": {"unit"},
     "timeline": {"start", "end", "peaks"},
 }
+LINKED = {"list", "compare", "bars", "timeline", "path"}
+COORDINATE = re.compile(r"[+-]?(?:\d{1,12}(?:\.\d{1,12})?|\.\d{1,12})", re.ASCII)
 TONES = {"quiet", "success", "attention", "error"}
 TIME = re.compile(r"(?:(\d{1,3}):)?(\d{1,3}):([0-5]\d(?:\.\d{1,3})?)")
 
@@ -179,6 +183,17 @@ def _validate(specimen, other):
             )
             unit = item.get("unit", "")
             need(isinstance(unit, str) and len(unit) <= 14, f"{area} 请核对单位")
+        if kind == "path":
+            need(
+                len(head) in (3, 4)
+                and all(COORDINATE.fullmatch(v) for row in data for v in row[1:3]),
+                f"{area} 路径按标识、横坐标、纵坐标和可选段号填写，坐标为十进制数",
+            )
+            need(
+                len({row[0].strip() for row in data}) == len(data)
+                and all(row[0] == row[0].strip() for row in data),
+                f"{area} 路径点的首列标识须唯一且没有首尾空白",
+            )
         if kind == "timeline":
             need(len(head) == 2, f"{area} 应提供时码和事件名两列")
             stops = [seconds(row[0]) for row in data]
@@ -207,7 +222,7 @@ def _validate(specimen, other):
                     ),
                     f"{area} 的等距峰值须在 0 到 1 内且指定真实终点",
                 )
-    if views.get("主区", {}).get("kind") in {"list", "compare", "bars", "timeline"}:
+    if views.get("主区", {}).get("kind") in LINKED:
         keys = [r[0] for r in panels["主区"][1:]]
         need(
             len(set(keys)) == len(keys) and all(s == s.strip() for s in keys),
@@ -236,6 +251,12 @@ class Context:
         ]
         return min(0, *values), max(0, *values)
 
+    def extent(self, area):
+        domain = self.panels[area][1:] + self.changed.get(area, [])[1:]
+        x = [Decimal(r[1]) for r in domain]
+        y = [Decimal(r[2]) for r in domain]
+        return min(x), min(y), max(x), max(y)
+
     def ref(self, row):
         return self.ids.get(row[0])
 
@@ -256,7 +277,7 @@ class Context:
 def context(specimen, locator):
     panels, views = specimen["panels"], specimen.get("views", {})
     ids = {}
-    if views.get("主区", {}).get("kind") in {"list", "compare", "bars", "timeline"}:
+    if views.get("主区", {}).get("kind") in LINKED:
         # Finite, small samples. Outsize sets keep every record visible, without
         # expanding the selector list or hiding any evidence on page load.
         data = panels["主区"][1:]
@@ -273,6 +294,7 @@ def binding(ctx):
         '<fieldset class="record-switch sr"><legend>跟随对象，方向键切换</legend>'
     ]
     styles = []
+    has_path = any(view["kind"] == "path" for view in ctx.views.values())
     for key, i in ctx.ids.items():
         start = " checked" if i == 0 else ""
         controls.append(
@@ -280,6 +302,18 @@ def binding(ctx):
         )
         prefix = f".desk:has(#track-{i}:checked)"
         ref = f'[data-ref="{i}"]'
+        if has_path:
+            styles.extend(
+                [
+                    f"{prefix} .path-point{ref}" + "{z-index:2}",
+                    f"{prefix} .path-point{ref}::before"
+                    + "{width:13px;height:13px;background:var(--accent);"
+                    + "box-shadow:0 0 0 2px var(--paper),0 0 0 5px var(--accent)}",
+                    f"{prefix} .path-reading span:not({ref})" + "{display:none}",
+                    f"{prefix}:has(#spot:checked) .path-point:not({ref})"
+                    + "{opacity:.55}",
+                ]
+            )
         styles.extend(
             [
                 f"{prefix} .hit{ref}"
@@ -399,6 +433,65 @@ def bars(ctx, head, rows, view):
     return "".join(out)
 
 
+def path_shape(rows, extent, width, height, rim):
+    """Fit both scenarios on a common Cartesian plane without folding gap edges."""
+    x0, y0, x1, y1 = extent
+    scale = (
+        min(
+            (length - rim * 2) / float(span)
+            for length, span in ((width, x1 - x0), (height, y1 - y0))
+            if span
+        )
+        if x1 != x0 or y1 != y0
+        else 1
+    )
+    points = []
+    strokes = []
+    for i, row in enumerate(rows):
+        # Subtract before conversion so a short span at a large offset is not lost.
+        x = width / 2 + float(Decimal(row[1]) - (x0 + x1) / 2) * scale
+        y = height / 2 - float(Decimal(row[2]) - (y0 + y1) / 2) * scale
+        start = i == 0 or row[3:] != rows[i - 1][3:]
+        points.append((x, y, start))
+        strokes.append(f"{'M' if start else 'L'}{x:.4f} {y:.4f}")
+    return "".join(strokes), points
+
+
+def path(ctx, head, rows, view):
+    strokes, points = path_shape(rows, view["extent"], 600, 360, 16)
+    markers = []
+    keys = []
+    details = []
+    for row, (x, y, start) in zip(rows, points, strict=True):
+        ref = ctx.ref(row)
+        tag = "label" if ref is not None else "span"
+        target = f' for="track-{ref}"' if ref is not None else ""
+        at = f"left:{x / 6:.6f}%;top:{y / 3.6:.6f}%"
+        first = " begins" if start else ""
+        caption = e(" · ".join(row))
+        markers.append(
+            f'<{tag} class="path-point{first}" style="{at}" title="{caption}"'
+            f"{target}{ctx.attrs(row)}></{tag}>"
+        )
+        mark = f'<span class="stamp" title="{caption}">{e(row[0])}</span>'
+        keys.append(ctx.target(row, mark, "path-key" + first))
+        if ref is not None:
+            details.append(f"<span{ctx.attrs(row)}>{caption}</span>")
+    count = sum(start for _, _, start in points)
+    heading = f"{e(head[1])} →　{e(head[2])} ↑"
+    readout = "".join(details)
+    return (
+        '<div class="path-view">'
+        f'<div class="path-axis"><span>{heading}</span><b>等比例 · {count} 段</b></div>'
+        '<div class="path-field"><div class="path-plane" aria-hidden="true">'
+        '<svg viewBox="0 0 600 360" preserveAspectRatio="xMidYMid meet">'
+        f'<path d="{strokes}" vector-effect="non-scaling-stroke"/></svg>'
+        f"{''.join(markers)}</div></div>"
+        f'<div class="path-reading">{readout}</div>'
+        f'<div class="path-keys">{"".join(keys)}</div></div>'
+    )
+
+
 def timeline(ctx, head, rows, view):
     # Event labels represent instants, not inferred durations. Only draw a
     # waveform if the sample supplied its own normalised peaks and end time.
@@ -452,6 +545,7 @@ RENDER = {
     "list": badges,
     "detail": detail,
     "bars": bars,
+    "path": path,
     "compare": compare,
     "timeline": timeline,
 }
@@ -475,6 +569,8 @@ def panel(ctx, area, table):
         return alternatives(ctx, area, lambda rows: table(rows, ctx.locator, ctx))
     if kind == "bars":
         item = {**item, "scale": ctx.scale(area)}
+    if kind == "path":
+        item = {**item, "extent": ctx.extent(area)}
     return alternatives(
         ctx, area, lambda rows: RENDER[kind](ctx, rows[0], rows[1:], item)
     )

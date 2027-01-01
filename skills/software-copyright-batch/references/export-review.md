@@ -58,6 +58,49 @@
 
 只将已核实可随包交接的虚构 JSON 作为试用样例。在 `download` 上附 `"sample":{"name":"装箱示例.json","instruction":"从备份页选择导入，核对件数。"}`，设置 `save_as` 和 `verify.format=json`，用非空 `expect` 比对业务值，并在同一轮从该槽位真正恢复。最终重放按接收人拿到的文件名和内容上传包内样例，同时检查本轮新导出结果。解压后按交付指南再次确认入口与导入步骤。示例另查个人数据和密钥，禁止加入真实客户资料。
 
+## GPX 轨迹与分段文件
+
+先在小型虚构轨迹上标记应保留的点和应分开的段。分别检查单文件和拆分包。即使总点数相同，分段错误或两个同长度文件装反也可能改变用途。优先抽查每个断点两侧的坐标。
+
+```json
+[
+  {
+    "action": "download", "selector": "#single", "suffix": ".gpx",
+    "verify": {
+      "format": "gpx", "tracks": 1, "segments": [2, 3],
+      "waypoints": 0, "times": 0, "elevations": 5,
+      "forbidden": ["metadata", "name", "desc", "extensions"],
+      "anchors": [
+        {"segment": 1, "point": 2, "lat": "0.5", "lon": "-0.001"},
+        {"segment": 2, "point": 1, "lat": "0.5", "lon": "0.004"}
+      ]
+    }
+  },
+  {
+    "action": "download", "selector": "#split", "suffix": ".zip",
+    "verify": {
+      "format": "gpx-zip", "tracks": 1, "waypoints": 0, "times": 0,
+      "forbidden": ["metadata", "name", "desc", "extensions"],
+      "files": {
+        "A.gpx": {
+          "segments": [2], "elevations": 2,
+          "anchors": [{"segment": 1, "point": 2, "lat": "0.5", "lon": "-0.001"}]
+        },
+        "B.gpx": {
+          "segments": [3], "elevations": 3,
+          "anchors": [{"segment": 1, "point": 1, "lat": "0.5", "lon": "0.004"}]
+        }
+      }
+    }
+  }
+]
+```
+
+- 每份文件必须写 `segments`，按文档顺序列出各段正整数点数，跨轨迹连续编号。可选 `anchors` 的段号和段内点号均从 1 起，经纬度填十进制字符串，按数值精确比对。纬度范围为 [−90, 90]，经度范围为 [−180, 180)。
+- `tracks`、`waypoints`、`times`、`elevations` 分别精确核对标准轨迹、航点、时间和高程元素数。时间包括元数据和航点时间，高程包括航点高程。`forbidden` 检查元素和属性的本地名，忽略大小写及命名空间前缀。禁用字段无法排除注释、自由文本或坐标泄露，另行核查敏感内容。
+- `files` 必须列全包内文件名。顶层数量约束对每份文件分别生效，成员可覆盖数量约束，禁用名单取并集。ZIP 在内存中逐份读取，仅接受根目录下 1 至 128 份无加密、无注释的普通 GPX 文件，采用存储或 Deflate，中央目录最多 256 KiB。下载量和解压总量各限 16 MiB。ZIP 使用 `verify`，不做 `contains` 文本比对。`sample` 随包试用仍只支持 JSON。
+- 按 [GPX 1.1 规范](https://www.topografix.com/GPX/1/1/index.htm) 的轨迹子集处理，要求 UTF-8 XML 1.0、标准命名空间、版本和非空 creator。不接受空轨迹、空段、路线、DTD、外部实体或处理指令。遵循 Python 对 [XML 解析](https://docs.python.org/3/library/xml.html#xml-security) 与 [ZIP 解压](https://docs.python.org/3/library/zipfile.html#decompression-pitfalls) 的安全建议，限制解析深度和文件规模。结构检查不涵盖完整 XSD 和接收端行为。若接收端会合并或忽略分段，另用目标程序核对实际读到的结果。
+
 ## 其他导出
 
 - PNG 示例为 `{"format":"png","size":[400,320],"min_colors":3,"opaque":true,"tile":[40,32]}`。按实际用途选择是否检查全不透明和周期平铺，不能用文件名代替像素验证。

@@ -1,8 +1,8 @@
-# 软著产品设计与交付 · V5.0
+# 软著产品设计与交付 · V5.1
 
 给 Codex 一个行业方向，或一份要改进的软件。它会找出用户在哪一步反复返工，拿同一笔任务对比成熟产品，再动手做功能和界面。需要登记材料时，从交付版本整理可编辑初稿与 PDF。**默认每款软件单独交付一个中文 ZIP。**
 
-[开始使用](#一句话开始)　·　[导览截图](docs/guide-v5.png)　·　[Skill 入口](skills/software-copyright-batch/SKILL.md)　·　[V5 设计与借鉴](docs/iteration-v5.md)　·　[安装](#安装)
+[开始使用](#一句话开始)　·　[导览截图](docs/guide-v5.png)　·　[Skill 入口](skills/software-copyright-batch/SKILL.md)　·　[V5.1 改进](docs/iteration-v51.md)　·　[V5 设计与借鉴](docs/iteration-v5.md)　·　[安装](#安装)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/studio-v5-dark.png">
@@ -10,6 +10,8 @@
 </picture>
 
 *内置评审页，使用虚构字幕。选一句话，换布局，看看还能不能找到对应的批注与复听位置。*
+
+**V5.1** 可以在布局比选中直接画出有断点的路径。网页实测可核对下载的 GPX 和分段 ZIP，附设计说明时可在采图前发现软件全称与版本不一致。[查看示例与适用范围](docs/iteration-v51.md)。
 
 ## 一句话开始
 
@@ -109,7 +111,7 @@ Copy-Item -LiteralPath 'skills/software-copyright-batch' -Destination $dest -Rec
 
 ## 版本与回退
 
-V5.0 沿用 `edition: 4`、`method: "4.1"` 的计划格式。保留旧版工作区和手改件，续做先查 `next`，只核历史成品用 `verify-history`。个人交付位置、工作区、身份和历史资料保存在仓库外。
+V5.1 沿用 `edition: 4`、`method: "4.1"` 的计划格式。保留旧版工作区和手改件，续做先查 `next`，只核历史成品用 `verify-history`。个人交付位置、工作区、身份和历史资料保存在仓库外。
 
 [升级前的 V4.1 分支](https://github.com/wyyqff/software-copyright-batch/tree/backup/v4.1-before-v5)可单独克隆用于恢复。回退前保存当前安装目录，按[回退步骤](docs/iteration-v5.md#回退)切换指令和脚本。
 

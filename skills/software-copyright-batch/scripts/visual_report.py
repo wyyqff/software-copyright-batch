@@ -65,7 +65,7 @@ def miniature(ctx, area, w, h, kind, source=None):
     if min(w, h) < 11:
         return ""
     item = ctx.views.get(area, {}) if ctx else {}
-    if kind == "bars" and source is None and area in ctx.changed:
+    if kind in {"bars", "path"} and source is None and area in ctx.changed:
         return views.alternatives(
             ctx, area, lambda rows: miniature(ctx, area, w, h, kind, rows), "g"
         )
@@ -77,6 +77,13 @@ def miniature(ctx, area, w, h, kind, source=None):
                 f'<rect x="{x:.2f}" y="{y:.2f}" width="{length:.2f}" height="{weight:.2f}" rx=".9" fill="{ink}"/>'
             )
 
+    if kind == "path":
+        strokes, nodes = views.path_shape(rows, ctx.extent(area), w, h, 3)
+        dots = "".join(
+            f'<circle cx="{x:.3f}" cy="{y:.3f}" r="1.25" fill="var(--stripe)"/>'
+            for x, y, _ in nodes
+        )
+        return f'<path d="{strokes}" fill="none" stroke="var(--stripe)" stroke-width="1.3"/>{dots}'
     if kind == "timeline":
         peaks = item.get("peaks", [])
         count = max(1, min(len(peaks), int((w - 6) / 1.45)))

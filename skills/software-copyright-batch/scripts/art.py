@@ -126,6 +126,7 @@ def _front(name, values):
 # Relationships survive a change of palette. Do not transfer sample text,
 # identifiers, project paths or screenshots into a reusable design document.
 PATTERNS = {
+    "path": "横纵轴等比例显示，逐行连接同一连续段的点。保留断点和点标识，换条件时固定范围。",
     "list": "把标识和正文首行对齐，换行缩进正文。状态紧跟对象，选中和键盘焦点要能区分。",
     "timeline": "同一时间用同一标尺。分清当前点与所选范围，密集处另列索引，不改变时间间隔。",
     "compare": "让原值与修订值按同一标识对齐。保留完整上下文，只强调实际变化的字符。",

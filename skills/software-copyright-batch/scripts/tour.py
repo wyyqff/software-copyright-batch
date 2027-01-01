@@ -349,7 +349,7 @@ def render(folder, blind):
     cap, changes = (preview(target, key, blind) for key in ("captions", "changes"))
     nav, content, rules = manual()
     extra = f'<span class="id-tag">{icon("lock-keyhole", 15)}离线导览</span><span class="sep"></span>'
-    head = ui.topbar("软著产品设计与交付", badge="V5.0", extra=extra)
+    head = ui.topbar("软著产品设计与交付", badge="V5.1", extra=extra)
     main = (
         f'<main class="tour"><nav aria-label="选择本次委托">{nav}</nav><div class="content">'
         f'<div class="routes">{content}</div>{examples(cap, changes)}</div></main>'

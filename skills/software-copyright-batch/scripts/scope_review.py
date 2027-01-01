@@ -238,6 +238,13 @@ def languages(paths, languages):
 def verified(step):
     rule = step.get("verify", {})
     fmt = rule.get("format")
+    if fmt in ("gpx", "gpx-zip"):
+        from export_checks import gpx_plans
+
+        try:
+            return bool(gpx_plans(rule))
+        except ValueError:
+            return False
     if fmt == "json":
         return bool(rule.get("expect") or rule.get("required") or "length" in rule)
     if fmt == "csv":

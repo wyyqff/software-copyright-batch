@@ -48,6 +48,36 @@ class ReviewStudio(unittest.TestCase):
         self.assertIn("<del>6</del>", first)
         self.assertIn('class="meter"', first)
 
+    def test_path_links_coordinates_without_inventing_edges(self):
+        plan = read_sample("changes")
+        spec = plan["specimen"]
+        spec["panels"]["主区"] = [
+            ["点号", "横", "纵", "分组"],
+            ["E-04", "0", "0", "甲"],
+            ["L-12", "4", "4", "甲"],
+            ["V-17", "4", "4", "乙"],
+            ["P-08", "0", "8", "甲"],
+        ]
+        spec["views"]["主区"] = {"kind": "path"}
+        spec["change"] = {
+            "labels": ["原始", "移点"],
+            "cells": [["主区", "L-12", "横", "20"]],
+        }
+        page, _ = visual_report.layout_page(plan, modern=True, blind=True)
+        paths = re.findall(r'<path d="([^"]+)" vector-effect=', page)
+        first, second = paths[:2]
+        # The first stroke is diagonal. Its two x/y changes must have equal length.
+        self.assertEqual(re.findall("[ML]", first), ["M", "L", "M", "M"])
+        x, y, a, b, *_ = map(float, re.findall(r"[\d.]+", first))
+        self.assertAlmostEqual(a - x, y - b)
+        self.assertEqual(first.split("L")[0], second.split("L")[0])
+        self.assertIn('class="path-point begins" style=', page)
+        self.assertIn('class="path-key hit" for="track-1"', page)
+        self.assertIn('class="data raw-data"', page)
+        spec["change"]["cells"][0][-1] = "NaN"
+        with self.assertRaisesRegex(ValueError, "坐标"):
+            visual_plan.validate_layout(plan, modern=True)
+
     def test_change_preserves_keys_shared_scale_and_the_original_specimen(self):
         plan = read_sample("changes")
         original = copy.deepcopy(plan)

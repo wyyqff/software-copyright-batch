@@ -848,6 +848,119 @@
 .tight .pin:not(:hover) b {
   display: none;
 }
+/* Cartesian samples have a fixed aspect ratio. Segment starts are square. */
+.path-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 238px;
+}
+.path-axis,
+.path-keys,
+.path-reading {
+  padding: 8px 15px;
+  font-size: 13px;
+}
+.path-axis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--sub);
+}
+.path-axis b {
+  font-weight: 550;
+}
+.path-field {
+  display: grid;
+  place-items: center;
+  container-type: size;
+  flex: 1;
+  min-height: 138px;
+  padding: 12px;
+  background-color: var(--soft);
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+.path-plane {
+  position: relative;
+  width: min(100cqw, 166.66667cqh);
+  aspect-ratio: 5 / 3;
+}
+.path-plane svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.path-point {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+}
+.path-point::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 2px solid var(--accent);
+}
+.path-point.begins::before {
+  border-radius: 2px;
+}
+.path-point:hover::before {
+  background: var(--accent);
+}
+.path-reading {
+  background: var(--soft);
+  font-variant-numeric: tabular-nums;
+  color: var(--body);
+}
+.path-reading:not(:has(span)) {
+  display: none;
+}
+.path-keys {
+  display: flex;
+  flex: none;
+  align-items: center;
+  overflow-x: auto;
+  gap: 5px;
+  border-top: 1px solid var(--divider);
+}
+.path-key {
+  padding: 5px 10px;
+  border-radius: 6px;
+  white-space: nowrap;
+  scroll-margin-inline: 12px;
+}
+.path-key.begins:not(:first-child) {
+  margin-left: 14px;
+  position: relative;
+}
+.path-key.begins:not(:first-child)::before {
+  content: "";
+  position: absolute;
+  left: -10px;
+  height: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  border-left: 1px solid var(--line);
+}
+@media (forced-colors: active) {
+  .path-plane svg {
+    stroke: CanvasText;
+  }
+}
+
 .events {
   flex: none;
   display: flex;

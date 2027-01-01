@@ -229,6 +229,16 @@ class Lifecycle(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "参数"):
             flow.rank(self.base, self.plan)
 
+    def test_design_title_precedes_capture_and_keeps_old_receipt(self):
+        self.setup_project()
+        proof = self.case / "probe.json"
+        before = proof.read_bytes()
+        with patch.object(flow, "replay") as runner:
+            with self.assertRaisesRegex(ValueError, "入口标题"):
+                flow.probe(self.base, self.plan, self.case, design=True)
+            runner.assert_not_called()
+        self.assertEqual(proof.read_bytes(), before)
+
     def test_validate_probe_before_requesting_visual_review(self):
         self.setup_project()
         (self.case / "review.json").unlink()
