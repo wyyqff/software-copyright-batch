@@ -114,6 +114,36 @@ class WindowFit(unittest.TestCase):
         )
         self.assertEqual(data["windows"][1]["unnamed_actions"], 1)
 
+    def test_plain_cli_prints_unnamed_counts_across_resize_and_restore(self):
+        small = self.table(
+            "小窗", "600x300", "8,8,90,30\tEdit\t\t输入\t示例内容\tTrue\n"
+        )
+        output = StringIO()
+        with redirect_stdout(output):
+            code = window_fit.main(
+                [
+                    str(self.wide),
+                    str(small),
+                    "--scale",
+                    "100",
+                    "150",
+                    "--track",
+                    "applyPrivate",
+                    "--restored",
+                    str(self.wide),
+                    "--restore-scale",
+                    "100",
+                ]
+            )
+        self.assertEqual(code, 0)
+        text = output.getvalue()
+        self.assertIn("基准 800×400 DIP（100%，无标识操作控件 0）", text)
+        self.assertIn("受限 400×200 DIP（150%，无标识操作控件 1）", text)
+        self.assertIn("恢复 800×400 DIP（100%，无标识操作控件 0）", text)
+        self.assertIn("missing", text)
+        for private in ("applyPrivate", "示例内容", str(self.root)):
+            self.assertNotIn(private, text)
+
     def test_bad_capture_and_missing_scale_are_sanitized(self):
         malformed = self.table("失效", "500x400", "1,2,-1,32\t" + self.button)
         with self.assertRaises(window_fit.FitError):

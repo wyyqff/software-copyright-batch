@@ -16,6 +16,21 @@
 4. 剩下的题才找独立印证。按 [Discovery Interview Prep](https://github.com/deanpeters/Product-Manager-Skills/blob/main/skills/discovery-interview-prep/SKILL.md)找最近反复遇到问题、已试过解决方案的人，按 [Office Hours](https://github.com/garrytan/gstack/blob/main/office-hours/SKILL.md.tmpl)追问谁还会再用、目前怎么处理、谁必须配合。至少两位不同当事人在过去一年各有真实记录。复述、转载、点赞、同一事件多端报错只算一件。往后看该版本是否修复，关闭或标为重复时追到原帖。
 5. 按 [PM Skills 的发现流程](https://github.com/phuryn/pm-skills/blob/main/pm-product-discovery/commands/discover.md)先验证最可能推翻选题的一项。能否拿到原始输入，能否在原有权限内操作，结果能否直接回到原工具使用？一次配置、数据整理或培训会不会抵消后续收益？[Juttu 的复盘](https://www.nikonoll.com/p/post-mortem-lessons-from-a-15-year)里，两个客户反复使用，复制到其他团队却需要大量集成与引导。优先选一个人能反复完成、有实际后果且能小样本复算的任务。删掉无关功能后没有独立价值就放弃。
 
+## 同数异义
+
+同行也写了“比较”或“核对”，先看当事人拿着结果要做哪一个决定。只想找缺失编号，有编号清单就够了。若原帖明说“都在，怎么数目还不对”，用 `flow methods discover --case 同数异义` 取下面的办法。不能给只要清单的人追加新的验收条件。
+
+用两种最小变化核对同行。基准是两行，甲的数量为 2，乙为 1。以下是 PowerShell 7.7 在合成输入上的观察。[Compare-Object](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/compare-object) 可指定比较字段，[Measure-Object](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/measure-object) 可对数量求和。
+
+| 对照输入 | 只比编号 | 比总量 | 同时比编号和数量 |
+| --- | --- | --- | --- |
+| 甲 3，乙 1 | 无差异行 | 从 3 到 4 | 甲的旧行 2 和新行 3，能定位增加处 |
+| 甲 1，乙 2 | 无差异行 | 都是 3 | 甲的旧行 2 和新行 1，乙的旧行 1 和新行 2，能看出两处变动相抵 |
+
+操作为 `Compare-Object $old $new -Property 编号`，再改为 `-Property 编号,数量`。对两端分别用 `Measure-Object -Property 数量 -Sum`。若任务只要求找到变化的明细，这条现成路径已经够用，淘汰。不能拿第一次空结果证明缺口。
+
+换回当事人的对象和输入，先从原帖固定应识别的变化及不应改变的项，再查同行最强设置、扩展或组合。把版本、实际入口、两组可观察输出、仍须手工判断的具体行放进已有的 `checks[].finding`，`url` 链接所据的原文。标明来自实测、官方样例还是文档推演。若一条真实路径已覆盖任务，立即停止，不必跑第二组。只看过功能名称、不能复原输出或无权访问的情况记 `unknown`。只有用户原本就要判断的关键事实在对照中确实缺失，才把这条办法记为 `gap` 并继续查其他工具。不得用额外格式、限定单文件、换平台或组合无关功能挽救同题。
+
 ## 记录和继续
 
 `flow scout <文件> --json` 只读一条候选、候选数组或 `brief.json`，也可用 `-` 读标准输入。它只检查已有记录，无法替你访问网页、辨别两条发言是否独立或证明市场空白。联网核完才填结论。以下展示**可提前结束**的单条记录，日期应换成实际复查日。

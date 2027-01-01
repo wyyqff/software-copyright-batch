@@ -1,12 +1,14 @@
-# 软著产品设计与交付 · V7.0
+# 软著产品设计与交付 · V7.1
 
 给 Codex 一个方向，先找**现成工具做不到、使用者还得反复手工处理**的事。优先做功能齐全的 Windows 小工具。让同一份真实任务贯穿首屏操作、例外处理、纠错、撤回和交付后的再使用。也能改进已有软件，或单独整理材料初稿。**默认每款软件单独交付一个中文 ZIP。**
 
-[开始使用](#一句话开始)　·　[使用导览](#先看怎么做)　·　[Skill 入口](skills/software-copyright-batch/SKILL.md)　·　[本版改进与依据](docs/iteration-v7.md)　·　[安装](#安装)
+[开始使用](#一句话开始)　·　[使用导览](#先看怎么做)　·　[Skill 入口](skills/software-copyright-batch/SKILL.md)　·　[本版改进与依据](docs/iteration-v71.md)　·　[安装](#安装)
 
 ![选题评审示例。对照真实的撤回批量改名求助和微软现行操作说明，淘汰已有解法的选题。](docs/guide-v7.png)
 
-**V7.0 先淘汰同题，再比较价值。** 只需查到一条能办成的现成路径即可淘汰。不足以判断就继续找。没有合格题目时可以零立项。通过筛选的任务才按使用者现在的手工办法核对收益。新增[筛选说明](skills/software-copyright-batch/references/demand.md)、[功能完整性](skills/software-copyright-batch/references/utility-depth.md)和[桌面小工具设计](skills/software-copyright-batch/references/windows-utility.md)。
+**V7.1 默认通过代码导入、测试和读回。** 不操作用户键盘和鼠标，不抢焦点，不向真实业务库写入。使用[隔离的程序视图](skills/software-copyright-batch/references/windows-offscreen.md)核对宽窄布局。正式验收的八个环节禁止借用演示图。选题增加“数值相同、含义不同”的反例，界面把当前对象和全局结果分开表达。
+
+**[V7.0](docs/iteration-v7.md) 先淘汰同题，再比较价值。** 只需查到一条能办成的现成路径即可淘汰。不足以判断就继续找。没有合格题目时可以零立项。通过筛选的任务才按使用者现在的手工办法核对收益。新增[筛选说明](skills/software-copyright-batch/references/demand.md)、[功能完整性](skills/software-copyright-batch/references/utility-depth.md)和[桌面小工具设计](skills/software-copyright-batch/references/windows-utility.md)。
 
 **V6.1** 可以只采集目标 Windows 窗口，把预期值定位到原图，提前找出同图重复、尺寸不符和只在其他场景出现的结果。更新了 C# 源码复核和原生操作指引。[改进记录和命令](docs/iteration-v61.md)。
 

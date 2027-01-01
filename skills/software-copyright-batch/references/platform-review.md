@@ -7,10 +7,12 @@
 | 使用情境 | 选择与反查 |
 | --- | --- |
 | Windows 单机 | 优先解压即用。核对系统版本、CPU 架构、运行时和原生 DLL。[.NET 单文件](https://learn.microsoft.com/en-us/dotnet/core/deploying/single-file/overview)可能仍依赖系统运行时。[Windows App SDK 自包含部署](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/self-contained-deploy/deploy-self-contained-apps)另核配套文件。需安装时写清前提 |
-| 原生窗口或混合应用 | 结合[微软 UI Automation](https://learn.microsoft.com/en-us/windows/win32/winauto/entry-uiauto-win32)与 [FlaUI](https://github.com/FlaUI/FlaUI)检查焦点、可见名称、控件值和键盘操作。自绘画布、原生选文件框、托盘与系统缩放用实机补测。[Electron](https://www.electronjs.org/docs/latest/tutorial/automated-testing)核启动的桌面进程及其窗口。[Tauri](https://tauri.app/distribute/windows-installer/)核 WebView2 和离线运行前提 |
+| 原生窗口或混合应用 | 结合[微软 UI Automation](https://learn.microsoft.com/en-us/windows/win32/winauto/entry-uiauto-win32)与 [FlaUI](https://github.com/FlaUI/FlaUI)检查焦点、可见名称、控件值和键盘操作。不使用桌面输入。对原生文件框、托盘、系统缩放等尚未覆盖的交互列出限制。[Electron](https://www.electronjs.org/docs/latest/tutorial/automated-testing)核启动的桌面进程及其窗口。[Tauri](https://tauri.app/distribute/windows-installer/)核 WebView2 和离线运行前提 |
 | 本机服务或数据库 | 明确启动器、绑定地址、依赖、测试库和退出方式。按[服务健康检查](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/health-checks)区分进程存活与业务可用。用一笔样本保存再读回。冲突测试用自有测试端口，不占用既有服务。关闭只处理本次启动的实例 |
 
 ## 实测一次完整工作
+
+以下平台步骤统一受[代码隔离边界](windows-offscreen.md)约束。用新进程直接加载发行程序的视图、导入和命令路径，重新打开文件验证结果。字段中注明“程序集内启动”或“系统启动”。若后者未测，不得互换结论。
 
 1. 用中文带空格的独立路径和普通账户从发行目录冷启动，检查工作目录变化、只读安装位置下的数据保存、字体与按钮显示。桌面缩放记录实际值。承诺断网可用时核实网络确实已禁用。[Windows 沙盒](https://learn.microsoft.com/en-us/windows/security/application-security/application-isolation/windows-sandbox/)默认允许联网。记录真实测试条件，未测系统不外推。
 2. 逐项对照[业务结果](capabilities.md)。新计划参照[功能完整性](utility-depth.md)让交付物进入下一流程，复用原有记录。一个样本可覆盖多项。检查修改引起的下游变化，制造一次无效输入，核实之前的有效结果未被污染，改正后重新核实输出。按[视觉复核](visual-plan.md)查看实际窗口、弹窗、空白、异常和恢复画面。保留选题时约定的同题样本，另记原生的操作数、错误或可达性与现场依据。
@@ -19,9 +21,9 @@
 
 ## 把一张图用对地方
 
-- 在 Windows 上，先准备有授权的隔离数据。只有需要采图且目标窗口可验证时才用[窗口采集](capture-window.md)，已留好图不必补跑。改址、换批、换型号这类场景，要看同一个对象的原值、调整值、对邻项的影响和交出去的文件。不要混用预览与已应用的结果。
+- 在 Windows 上，先准备有授权的隔离数据。默认以代码读取自己的视图，使用[离屏方法](windows-offscreen.md)。明确另行委托单窗采集时才查[窗口采集](capture-window.md)。已留好图不必补跑。改址、换批、换型号这类场景，要看同一个对象的原值、调整值、对邻项的影响和交出去的文件。不要混用预览与已应用的结果。
 - 用[证据定位](native-index.md)从已有控件表定位业务值。先核对图号和对应对象。同一位置的拒绝与恢复共用一次操作链，但必须分别展示有效状态。数字相同的另一条记录不会证明该对象未动。锁定、预留或上限这类条件，必要时撤掉一项再推演一次。
-- 真实检查一次键盘路径。聚焦入口，按 Enter 打开弹窗，Tab 到可操作字段，Esc 返回，再确认焦点和当前对象。有自绘表格或画布时，另看键盘可达的等价操作。窄窗按实测逻辑尺寸与缩放检查界面，保留原始像素，不把缩小截图当作缩放测试。已有同一任务的控件表时用 [window-fit](windows-utility.md) 同时定位贴靠后消失、缩窄、越界以及恢复后内容变化的控件，逐项看图判断。
+- 用代码核对快捷键映射、控件可用性、返回目标与当前对象。在 `keyboard` 填写验证层次和未覆盖的焦点、实体键盘行为，禁止发送系统输入。有自绘表格或画布时，另看键盘可达的等价操作。窄窗按实测逻辑尺寸与缩放检查界面，保留原始像素，不把缩小截图当作缩放测试。已有同一任务的控件表时用 [window-fit](windows-utility.md) 同时定位贴靠后消失、缩窄、越界以及恢复后内容变化的控件，逐项看图判断。
 - 导出后重新读取关键行、版本和标识。导出有域、组、楼层或机位等作用范围的编号时，特意放两条编号相同、范围不同的记录。检验变更表只包含该改的对象，完整表仍能区分两条记录。见[分享、复核和再编辑](export-review.md#先分清分享复核和再编辑)。
 
 ## 让记录和文件互相印证

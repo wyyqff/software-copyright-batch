@@ -40,10 +40,11 @@ class MethodSelection(unittest.TestCase):
     def test_decision_methods_are_stage_scoped_and_have_an_offline_guide(self):
         discovery = methods.resolve("discover", roots=[])
         self.assertIn("淘汰", discovery["evidence"])
-        self.assertEqual(discovery["cases"], ["求助", "同题", "旧故障"])
+        self.assertEqual(discovery["cases"], ["求助", "同题", "同数异义", "旧故障"])
         for stage, platform, key, marker in (
             ("discover", "auto", "求助", "commands/discover.md"),
             ("discover", "windows", "同题", "issues/12088"),
+            ("discover", "auto", "同数异义", "utility/compare-object"),
             ("discover", "auto", "旧故障", "issues/8483"),
             ("build", "windows", "预览", "power-rename.md"),
             ("design", "windows", "窄窗", "issues/14164"),
@@ -54,6 +55,14 @@ class MethodSelection(unittest.TestCase):
                 self.assertIn(marker, " ".join([result["source"], *result["related"]]))
                 self.assertTrue((SKILL / result["fallback"]).is_file())
                 self.assertTrue(result["action"] and result["evidence"])
+
+    def test_same_total_still_requires_actual_outputs_and_a_veto(self):
+        case = methods.resolve("discover", case="同数异义", roots=[])
+        self.assertEqual(case["fallback"], "references/demand.md")
+        for marker in ("甲3乙1", "甲1乙2", "真实输出"):
+            self.assertIn(marker, case["action"])
+        for marker in ("淘汰", "待查", "原帖"):
+            self.assertIn(marker, case["evidence"])
 
     def test_case_selection_keeps_general_ux_search_separate(self):
         parser = argparse.ArgumentParser()

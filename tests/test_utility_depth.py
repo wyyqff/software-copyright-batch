@@ -148,6 +148,13 @@ class UtilityDepth(unittest.TestCase):
             utility_depth.native(self.cover, data, images)
         receiver["control"] = "A17-3.csv 的待补明细"
         utility_depth.native(self.cover, data, images)
+        protected = data["results"][self.cover["protect"]]
+        for field in ("demo_image", "reset_image"):
+            demo = field + ".png"
+            results = data["results"] | {self.cover["protect"]: protected | {"image": demo}}
+            mixed = data | {"results": results, "workspace": {field: demo}}
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "演示或重置"):
+                utility_depth.native(self.cover, mixed, [demo, *images])
         for key, same_as in [
             ("reuse", "handoff"),
             ("correct", "exception"),

@@ -147,14 +147,18 @@ def native(cover, data, images):
     order = {file: n for n, file in enumerate(images)}
     records = {k: data["results"][name] for k, name in cover.items()}
     _order({k: order[row["image"]] for k, row in records.items()})
-    invalid = {
-        data["visual"]["states"]["error"],
+    demo = {
         data["workspace"].get("demo_image"),
         data["workspace"].get("reset_image"),
     }
     need(
-        all(records[k]["image"] not in invalid for k in ("handoff", "reuse")),
-        "交付与接收不能取拒绝、演示或重置截图",
+        all(row["image"] not in demo for row in records.values()),
+        "八个环节均须使用正式样本，不能引用演示或重置截图",
+    )
+    error = data["visual"]["states"]["error"]
+    need(
+        all(records[k]["image"] != error for k in ("handoff", "reuse")),
+        "交付与接收不能取拒绝现场的截图",
     )
     item = records["handoff"]["observed"]
     need(

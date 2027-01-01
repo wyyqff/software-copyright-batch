@@ -1021,7 +1021,7 @@ def main():
 
     parser = argparse.ArgumentParser(
         prog="flow.py",
-        description="软件与软著交付 · V7.0",
+        description="软件与软著交付 · V7.1",
         usage="%(prog)s 命令 [参数]",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""从这一行开始

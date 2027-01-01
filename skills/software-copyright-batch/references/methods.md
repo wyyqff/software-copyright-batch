@@ -2,7 +2,7 @@
 
 在技能目录运行，离线可用，无需作品或工作区。先选当前最有可能改变决定的一项。方法索引不会联网、运行作品或替你得出立项结论。
 
-## 五种容易做错的判断
+## 六种容易做错的判断
 
 在 `python -B scripts/flow.py methods` 后接下列一行参数即可。只想知道本阶段有哪些方法，省略 `--case`。
 
@@ -10,6 +10,7 @@
 | --- | --- |
 | `discover --case 求助` | 按 [gstack 的追问](https://github.com/garrytan/gstack/blob/main/office-hours/SKILL.md)还原上一次被迫手工补救，再按 [PM Skills 的发现流程](https://github.com/phuryn/pm-skills/blob/main/pm-product-discovery/commands/discover.md)找能推翻需求的证据。转发和点赞不能替代再次发生的记录 |
 | `discover --case 同题` | [PowerRename 用户想要撤销](https://github.com/microsoft/PowerToys/issues/12088)，[微软文档](https://learn.microsoft.com/en-us/windows/powertoys/powerrename)说明资源管理器可撤销上次重命名。跨出当前窗口再查，现成办法已完成核心任务就淘汰 |
+| `discover --case 同数异义` | [用两组输入核对同行的输出](demand.md#同数异义)。先试编号相同但数量改变，再试总数相同但分配错位。按原帖要做的决定检验最强现成路径，避免错杀或放过同题 |
 | `discover --case 旧故障` | [ShareX 的截图保存报告](https://github.com/ShareX/ShareX/issues/8483)末尾有报告人回测结果。拿掉已经解决的线索，单独核实仍有需求的证据 |
 | `build --case 预览` | 参考 [PowerToys 验证流程](https://github.com/microsoft/PowerToys/blob/main/.github/skills/powertoys-verification/references/modules/power-rename.md)对照原值、预览和写入状态。进一步把两次返回顺序颠倒，确认过期预览不能提交 |
 | `design --platform windows --case 窄窗` | 取 [PowerRename 改版反馈](https://github.com/microsoft/PowerToys/issues/14164)里的空间冲突，比较两种布局能保住哪些区分字符。按 [Windows 小工具指南](windows-utility.md)复核控件表和实图 |

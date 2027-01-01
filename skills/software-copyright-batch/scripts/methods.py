@@ -126,6 +126,20 @@ CASES = {
         ),
         "product-playbook",
     ),
+    "同数异义": Case(
+        "discover",
+        "先按原帖写明接收人要判断什么。拿甲2乙1分别对照甲3乙1和甲1乙2。"
+        "第一组编号相同但甲多一份，第二组总数相同但甲乙各反向差一份。"
+        "用同行现版本最强路径核对两组，记录输入、选项、真实输出和还要手工判断的行。",
+        "PowerShell 的 Compare-Object 只比较编号时两组都没有差异，连同数量比较能列出变化明细。"
+        "现成路径能支持原决定就淘汰。只有原帖确需而对方漏掉的结果才是缺口。"
+        "无法核实就待查，不靠附加功能或自设条件翻案。",
+        (
+            "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/compare-object",
+            "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/measure-object",
+        ),
+        "demand",
+    ),
     "旧故障": Case(
         "discover",
         "读到报告末尾，核对复现条件、版本、处理结果和原作者回访。ShareX #8483 的报告者在 20.1.0 复测原场景，确认可截图保存。",
@@ -488,7 +502,7 @@ def _options(parser):
     parser.add_argument(
         "--case",
         choices=CASES,
-        help="按阶段取一条内置做法。discover 查求助、同题或旧故障，build 查预览，design --platform windows 查窄窗",
+        help="按阶段取一条内置做法。discover 查求助、同题、同数异义或旧故障，build 查预览，design --platform windows 查窄窗",
     )
     parser.add_argument(
         "--issue",

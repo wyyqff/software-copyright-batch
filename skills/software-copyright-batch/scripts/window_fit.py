@@ -219,7 +219,8 @@ def _print(result, explicit):
     for v in result["windows"]:
         w, h = v["size_dip"]
         print(
-            f"{v['phase']} {w:g}×{h:g} DIP（{v['scale']}%，无标识操作控件 {v['unnamed']}）"
+            f"{v['phase']} {w:g}×{h:g} DIP（{v['scale']}%，"
+            f"无标识操作控件 {v['unnamed_actions']}）"
         )
     for note in result["notes"]:
         print(note)
